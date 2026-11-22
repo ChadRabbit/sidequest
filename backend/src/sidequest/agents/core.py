@@ -90,7 +90,8 @@ def assess_gaps(db: DB, llm: LLM, market_demand: list[tuple[str, float]], n_post
         "Compare a person's evidenced skills with what job postings for their target role demand. Match skills "
         "by meaning, not spelling ('LLM evaluation' = 'LLM evals'). Return the 8 most important gaps: high demand "
         "and low or no evidence. priority = demand x (how far below 'strong' they are), adjusted for how much "
-        "the gap blocks getting hired. `have` is their current level. `why` cites the demand share.",
+        "the gap blocks getting hired. `have` is their current level. `why` cites the demand share and speaks to the "
+        "user directly as 'you' (never 'he', 'she' or 'they').",
         prompt, Gaps, effort="high",
     ).gaps
     db.run("DELETE FROM gaps")
@@ -109,7 +110,8 @@ Rules:
   commits_since_start (target = repo folder name), file_exists (target = path inside the repo),
   command_passes (target = a test or build command such as 'uv run pytest' or 'npm run build'),
   url_live (target = 'deployed' if they should deploy it), self_report (target = a yes/no question; use at most once).
-- Never repeat a past task. Prefer work that would make a good public portfolio piece."""
+- Never repeat a past task. Prefer work that would make a good public portfolio piece.
+- Write why_now and brief_md to the user directly as "you" (never "he", "she" or "they")."""
 
 
 def plan_task(db: DB, llm: LLM, settings: Settings) -> dict | None:
