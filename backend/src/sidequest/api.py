@@ -5,8 +5,12 @@ from __future__ import annotations
 import io
 import threading
 
-from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
+from pathlib import Path
+
+from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from pypdf import PdfReader
 
@@ -15,10 +19,22 @@ from .db import now
 from .llm import LLMError, for_agent
 from .pipeline import open_db, run_daily
 
+ALLOWED_ORIGINS = {"http://localhost:3000", "http://127.0.0.1:3000"}
+
 app = FastAPI(title="Sidequest")
-app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
-                   allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(CORSMiddleware, allow_origins=sorted(ALLOWED_ORIGINS), allow_methods=["*"], allow_headers=["*"])
+# Local-only API: reject other Host headers (DNS rebinding) ...
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 db, settings = open_db()
+
+
+@app.middleware("http")
+async def same_origin_writes(request: Request, call_next):
+    # ... and cross-site form posts: a write from a browser must come from the Sidequest UI.
+    origin = request.headers.get("origin")
+    if request.method not in ("GET", "HEAD", "OPTIONS") and origin and origin not in ALLOWED_ORIGINS:
+        return JSONResponse({"detail": "origin not allowed"}, status_code=403)
+    return await call_next(request)
 _run_lock = threading.Lock()
 
 
@@ -123,6 +139,8 @@ class StartIn(BaseModel):
 @app.post("/api/tasks/{task_id}/start")
 def start(task_id: int, body: StartIn):
     t = _task(task_id)
+    if body.repo_path and not core.within_roots(Path(body.repo_path), settings):
+        raise HTTPException(400, f"repo path must be inside {settings['repo_roots']}")
     db.run("UPDATE tasks SET status='doing', started_at=COALESCE(started_at,?), repo_path=COALESCE(?,repo_path) WHERE id=?",
            now(), body.repo_path, task_id)
     db.task_event(task_id, "started", body.repo_path or t["repo_path"] or "")

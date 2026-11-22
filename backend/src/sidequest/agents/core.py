@@ -6,9 +6,14 @@ an allow-listed test command and an HTTP check. The LLM never grades its own ass
 
 from __future__ import annotations
 
+import ipaddress
 import json
+import re
 import shlex
+import socket
 import subprocess
+from urllib.parse import urlparse
+from datetime import datetime
 from pathlib import Path
 
 import httpx
@@ -122,6 +127,7 @@ def plan_task(db: DB, llm: LLM, settings: Settings) -> dict | None:
         TaskBrief, effort="high",
     )
     root = Path(settings["repo_roots"][0]).expanduser()
+    brief.repo_name = safe_repo_name(brief.repo_name)
     task_id = db.run(
         "INSERT INTO tasks(title,kind,gap_skill,why_now,hours,brief_md,repo_name,repo_path,done_checks,status,created_at)"
         " VALUES(?,?,?,?,?,?,?,?,?,?,?)",
@@ -133,31 +139,82 @@ def plan_task(db: DB, llm: LLM, settings: Settings) -> dict | None:
 
 # ---------------------------------------------------------------- verifier
 
-ALLOWED_COMMANDS = ("uv run pytest", "pytest", "python -m pytest", "npm test", "npm run build", "npm run test",
-                    "pnpm test", "pnpm build", "go test", "cargo test", "make test")
+# Exact argv only: the planner is an LLM, so its command strings are never run as given.
+ALLOWED_COMMANDS = {
+    ("uv", "run", "pytest"), ("pytest",), ("python", "-m", "pytest"), ("npm", "test"), ("npm", "run", "build"),
+    ("npm", "run", "test"), ("pnpm", "test"), ("pnpm", "build"), ("go", "test", "./..."), ("cargo", "test"),
+    ("make", "test"),
+}
+REPO_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+
+
+def safe_repo_name(name: str) -> str:
+    slug = re.sub(r"[^a-z0-9-]+", "-", name.lower()).strip("-")[:64]
+    return slug if REPO_NAME.match(slug or "") else "sidequest-task"
+
+
+def within_roots(path: Path, settings: Settings) -> bool:
+    p = path.expanduser().resolve()
+    return any(p.is_relative_to(Path(r).expanduser().resolve()) for r in settings["repo_roots"])
+
+
+def _commit_times(repo: Path) -> list[int]:
+    out = subprocess.run(["git", "-C", str(repo), "log", "--format=%ct", "-n", "500"],
+                         capture_output=True, text=True, timeout=30).stdout.split()
+    return [int(x) for x in out if x.isdigit()]
+
+
+def _public_http(url: str) -> bool:
+    """Only http(s) to public addresses: a deploy check must not probe localhost or the LAN."""
+    u = urlparse(url)
+    if u.scheme not in ("http", "https") or not u.hostname:
+        return False
+    try:
+        addrs = {ai[4][0] for ai in socket.getaddrinfo(u.hostname, u.port or 443)}
+    except socket.gaierror:
+        return False
+    return all(ipaddress.ip_address(a.split("%")[0]).is_global for a in addrs)
+
+
+def url_is_live(url: str, hops: int = 5) -> tuple[bool, str]:
+    for _ in range(hops):
+        if not _public_http(url):
+            return False, f"{url} is not a public http(s) address"
+        try:
+            r = httpx.get(url, timeout=20, follow_redirects=False)
+        except httpx.HTTPError as e:
+            return False, f"{url} unreachable: {e}"
+        if r.is_redirect and r.headers.get("location"):
+            url = str(r.next_request.url) if r.next_request else r.headers["location"]
+            continue
+        ok = r.status_code < 400
+        return ok, f"{url} {'is live' if ok else f'returned {r.status_code}'}"
+    return False, "too many redirects"
 
 
 def _check(task: dict, check: dict, db: DB) -> tuple[bool, str]:
-    repo = Path(task["repo_path"] or "")
+    repo = Path(task["repo_path"] or "").expanduser().resolve()
     kind, target = check["kind"], check["target"]
     if kind == "commits_since_start":
         if not (repo / ".git").exists():
             return False, f"no git repo at {repo}"
         since = task["started_at"] or task["created_at"]
-        out = subprocess.run(["git", "-C", str(repo), "log", f"--since={since}", "--oneline"],
-                             capture_output=True, text=True, timeout=30).stdout.strip()
-        n = len(out.splitlines()) if out else 0
+        since_ts = datetime.fromisoformat(since).timestamp()
+        n = sum(1 for t in _commit_times(repo) if t >= since_ts)
         return n > 0, f"{n} commits since {since}"
     if kind == "file_exists":
-        p = repo / target
+        p = (repo / target).resolve()
+        if not p.is_relative_to(repo):
+            return False, f"{target} points outside the repo"
         return p.exists(), f"{target} {'found' if p.exists() else 'missing'}"
     if kind == "command_passes":
-        if not target.startswith(ALLOWED_COMMANDS):
+        argv = tuple(shlex.split(target))
+        if argv not in ALLOWED_COMMANDS:
             return False, f"command not on allow-list: {target}"
         if not repo.exists():
             return False, f"no folder at {repo}"
         try:
-            r = subprocess.run(shlex.split(target), cwd=repo, capture_output=True, text=True, timeout=600)
+            r = subprocess.run(list(argv), cwd=repo, capture_output=True, text=True, timeout=600)
         except (OSError, subprocess.TimeoutExpired) as e:
             return False, f"{target} could not run: {e}"
         return r.returncode == 0, f"{target} exited {r.returncode}"
@@ -165,11 +222,7 @@ def _check(task: dict, check: dict, db: DB) -> tuple[bool, str]:
         url = task.get("url") or (target if target.startswith("http") else None)
         if not url:
             return False, "no deploy URL submitted yet"
-        try:
-            ok = httpx.get(url, timeout=20, follow_redirects=True).status_code < 400
-        except httpx.HTTPError as e:
-            return False, f"{url} unreachable: {e}"
-        return ok, f"{url} {'is live' if ok else 'returned an error'}"
+        return url_is_live(url)
     if kind == "self_report":
         ok = bool(db.one("SELECT 1 FROM task_events WHERE task_id=? AND kind='self_report_yes'", task["id"]))
         return ok, "confirmed by you" if ok else f"waiting for your answer: {target}"
