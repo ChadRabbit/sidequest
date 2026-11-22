@@ -6,13 +6,10 @@ an allow-listed test command and an HTTP check. The LLM never grades its own ass
 
 from __future__ import annotations
 
-import ipaddress
 import json
 import re
 import shlex
-import socket
 import subprocess
-from urllib.parse import urljoin, urlparse
 from datetime import datetime
 from pathlib import Path
 
@@ -21,6 +18,7 @@ import httpx
 from ..config import Settings
 from ..db import DB, now
 from ..llm import LLM
+from ..net import UnsafeURL, safe_get
 from ..schemas import AssessmentQuestions, DailyNote, Gaps, Goal, Profile, SkillClaims, TaskBrief
 
 # ---------------------------------------------------------------- onboarding
@@ -164,49 +162,15 @@ def _commit_times(repo: Path) -> list[int]:
     return [int(x) for x in out if x.isdigit()]
 
 
-def _vetted_ip(url: str) -> str | None:
-    """Resolve once; return an address only if every address is public. A deploy check must never
-    reach localhost or the LAN."""
-    u = urlparse(url)
-    if u.scheme not in ("http", "https") or not u.hostname:
-        return None
+def url_is_live(url: str) -> tuple[bool, str]:
     try:
-        addrs = [ai[4][0] for ai in socket.getaddrinfo(u.hostname, u.port or (443 if u.scheme == "https" else 80))]
-    except socket.gaierror:
-        return None
-    if not addrs or not all(ipaddress.ip_address(a.split("%")[0]).is_global for a in addrs):
-        return None
-    return addrs[0]
-
-
-def _get_pinned(url: str, ip: str) -> httpx.Response:
-    """Connect to the vetted IP (no second DNS lookup), keeping Host and TLS SNI/cert checks on the name."""
-    u = urlparse(url)
-    host_ip = f"[{ip}]" if ":" in ip else ip
-    netloc = host_ip + (f":{u.port}" if u.port else "")
-    pinned = u._replace(netloc=netloc).geturl()
-    host_header = u.hostname + (f":{u.port}" if u.port else "")
-    with httpx.Client(timeout=20, follow_redirects=False) as client:
-        req = client.build_request("GET", pinned, headers={"Host": host_header},
-                                   extensions={"sni_hostname": u.hostname})
-        return client.send(req)
-
-
-def url_is_live(url: str, hops: int = 5) -> tuple[bool, str]:
-    for _ in range(hops):
-        ip = _vetted_ip(url)
-        if not ip:
-            return False, f"{url} is not a public http(s) address"
-        try:
-            r = _get_pinned(url, ip)
-        except httpx.HTTPError as e:
-            return False, f"{url} unreachable: {e}"
-        if r.is_redirect and r.headers.get("location"):
-            url = urljoin(url, r.headers["location"])
-            continue
-        ok = r.status_code < 400
-        return ok, f"{url} {'is live' if ok else f'returned {r.status_code}'}"
-    return False, "too many redirects"
+        r, final = safe_get(url)
+    except UnsafeURL as e:
+        return False, str(e)
+    except httpx.HTTPError as e:
+        return False, f"{url} unreachable: {e}"
+    ok = r.status_code < 400
+    return ok, f"{final} {'is live' if ok else f'returned {r.status_code}'}"
 
 
 def _check(task: dict, check: dict, db: DB) -> tuple[bool, str]:

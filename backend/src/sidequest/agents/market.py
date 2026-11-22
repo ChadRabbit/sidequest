@@ -19,6 +19,7 @@ from pydantic import BaseModel
 from ..config import Settings
 from ..db import DB, now
 from ..llm import LLM
+from ..net import UnsafeURL, safe_get
 from ..schemas import PostingSkills
 
 UA = {"User-Agent": "sidequest/0.1 (personal job-market research)"}
@@ -138,29 +139,29 @@ def collect_career_sites(db: DB, settings: Settings, keywords: list[str]) -> tup
         return [], ["career-site-scraper: no runs yet (run `sidequest scrape-careers`)"]
     new, errors = [], []
     fetches = 0
-    with httpx.Client(headers=UA, timeout=20, follow_redirects=True) as client:
-        for job in read_career_run(path):
-            if not any(k in str(job["title"]).lower() for k in keywords):
-                continue
-            jid = f"cs-{_slug(job['company'])}-{_slug(str(job.get('job_id') or job.get('apply_url') or job['title']))[:80]}"
-            if db.one("SELECT 1 FROM postings WHERE id=?", jid):
-                continue
-            text = f"{job['title']}. Department: {job.get('department', '')}."
-            url = job.get("apply_url")
-            if url and fetches < int(settings["career_fetch_limit"]):
-                fetches += 1
-                try:
-                    r = client.get(url)
-                    if r.status_code < 400:
-                        page = _clean(r.text)
-                        if len(page) > 400:
-                            text = page
-                except httpx.HTTPError as e:
-                    errors.append(f"{job['company']}: {e}")
-                time.sleep(1.5)  # human pace, same spirit as the scraper itself
-            db.run("INSERT INTO postings(id,board,company,title,url,location,text,fetched_at) VALUES(?,?,?,?,?,?,?,?)",
-                   jid, "career-site", job["company"], job["title"], url, job.get("location", ""), text[:12000], now())
-            new.append({"id": jid, **job})
+    # job pages come from scraped data: fetched only through the public-address-only fetcher
+    for job in read_career_run(path):
+        if not any(k in str(job["title"]).lower() for k in keywords):
+            continue
+        jid = f"cs-{_slug(job['company'])}-{_slug(str(job.get('job_id') or job.get('apply_url') or job['title']))[:80]}"
+        if db.one("SELECT 1 FROM postings WHERE id=?", jid):
+            continue
+        text = f"{job['title']}. Department: {job.get('department', '')}."
+        url = job.get("apply_url")
+        if url and fetches < int(settings["career_fetch_limit"]):
+            fetches += 1
+            try:
+                r, _ = safe_get(str(url))
+                if r.status_code < 400:
+                    page = _clean(r.text)
+                    if len(page) > 400:
+                        text = page
+            except (httpx.HTTPError, UnsafeURL) as e:
+                errors.append(f"{job['company']}: {e}")
+            time.sleep(1.5)  # human pace, same spirit as the scraper itself
+        db.run("INSERT INTO postings(id,board,company,title,url,location,text,fetched_at) VALUES(?,?,?,?,?,?,?,?)",
+               jid, "career-site", job["company"], job["title"], url, job.get("location", ""), text[:12000], now())
+        new.append({"id": jid, **job})
     return new, errors
 
 

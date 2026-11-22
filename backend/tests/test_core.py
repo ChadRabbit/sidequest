@@ -114,3 +114,8 @@ def test_repo_digest_reads_recent_commits(tmp_path):
     digest = evidence.repo_digest(repo, days=7)
     assert "Python" in digest and "c1" in digest
     assert evidence.find_repos([str(tmp_path)]) == [repo]
+
+
+def test_strict_schema_keeps_fields_named_title():
+    s = strict_schema(TaskBrief)
+    assert "title" in s["properties"] and "title" in s["required"]
