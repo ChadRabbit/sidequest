@@ -5,15 +5,36 @@ from __future__ import annotations
 import traceback
 from collections.abc import Callable
 
+import importlib
+from types import ModuleType
+
 from . import config
 from .agents import core, evidence, market
 from .db import DB
 from .llm import for_agent
 
+# Feature modules (each: agents/<name>.py with ensure_schema + run, routes/<name>.py with router).
+# Loaded if present, so one broken or missing module never takes the core flow down.
+FEATURES = ["posts", "articles", "learning", "jobs", "news"]
+
+
+def feature_modules() -> dict[str, ModuleType]:
+    mods = {}
+    for name in FEATURES:
+        try:
+            mods[name] = importlib.import_module(f"sidequest.agents.{name}")
+        except ImportError:
+            continue
+    return mods
+
 
 def open_db(settings: config.Settings | None = None) -> tuple[DB, config.Settings]:
     settings = settings or config.load()
-    return DB(settings.db_path), settings
+    db = DB(settings.db_path)
+    for mod in feature_modules().values():
+        if hasattr(mod, "ensure_schema"):
+            mod.ensure_schema(db)
+    return db, settings
 
 
 def _stage(db: DB, name: str, fn: Callable[[], str], log: list[str]) -> None:
@@ -41,7 +62,6 @@ def run_daily(db: DB, settings: config.Settings, skip: set[str] | None = None) -
             return f"{len(items)} new/changed evidence items, {n} skill updates"
         _stage(db, "evidence", ev, log)
 
-    state: dict = {}
     if "market" not in skip:
         def mk():
             llm = for_agent(settings, "market")
@@ -70,12 +90,20 @@ def run_daily(db: DB, settings: config.Settings, skip: set[str] | None = None) -
         return f"task {task['id']} {'VERIFIED' if r['passed'] else 'not done yet'}"
     _stage(db, "verifier", verify, log)
 
+    mods = feature_modules()
+    if "posts" in mods and "posts" not in skip:
+        _stage(db, "posts", lambda: mods["posts"].run(db, settings), log)
+
     def plan():
         if db.active_task():
             return "task already active"
         t = core.plan_task(db, for_agent(settings, "planner"), settings)
         return f"new task: {t['title']}" if t else "no gaps to plan from"
     _stage(db, "planner", plan, log)
+
+    for name in ("articles", "learning", "jobs", "news"):
+        if name in mods and name not in skip:
+            _stage(db, name, lambda m=mods[name]: m.run(db, settings), log)
 
     _stage(db, "advisor", lambda: core.daily_note(db, for_agent(settings, "advisor"))["headline"], log)
     return log

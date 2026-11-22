@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import io
 import threading
 
@@ -17,7 +18,7 @@ from pypdf import PdfReader
 from .agents import core
 from .db import now
 from .llm import LLMError, for_agent
-from .pipeline import open_db, run_daily
+from .pipeline import FEATURES, open_db, run_daily
 
 ALLOWED_ORIGINS = {"http://localhost:3000", "http://127.0.0.1:3000"}
 
@@ -26,6 +27,12 @@ app.add_middleware(CORSMiddleware, allow_origins=sorted(ALLOWED_ORIGINS), allow_
 # Local-only API: reject other Host headers (DNS rebinding) ...
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 db, settings = open_db()
+
+for _name in FEATURES:
+    try:
+        app.include_router(importlib.import_module(f"sidequest.routes.{_name}").router)
+    except ImportError:
+        pass
 
 
 @app.middleware("http")
