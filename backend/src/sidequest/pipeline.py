@@ -47,8 +47,11 @@ def run_daily(db: DB, settings: config.Settings, skip: set[str] | None = None) -
             llm = for_agent(settings, "market")
             kw = market.title_keywords(db, llm, goal["target_role"])
             new, errors = market.collect(db, settings, kw)
+            new_cs, errors_cs = market.collect_career_sites(db, settings, kw)
             n = market.extract_skills(db, llm, int(settings["max_postings"]))
-            return f"titles {kw}; {len(new)} new postings, {n} parsed" + (f"; errors: {errors}" if errors else "")
+            errs = errors + errors_cs
+            return (f"titles {kw}; {len(new)} new from job boards, {len(new_cs)} from career-site-scraper, "
+                    f"{n} parsed" + (f"; errors: {errs[:5]}" if errs else ""))
         _stage(db, "market", mk, log)
 
     def gaps():

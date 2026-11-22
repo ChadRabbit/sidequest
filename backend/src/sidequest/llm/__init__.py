@@ -66,6 +66,8 @@ class LLM:
             text = self._ollama(system, [{"role": "user", "content": prompt}], js)
         elif self.provider == "claude_cli":
             text = self._claude_cli(system, prompt, js)
+        elif self.provider == "agy":
+            text = self._agy(system, prompt, js)
         else:
             raise LLMError(f"unknown provider {self.provider}")
         try:
@@ -81,6 +83,9 @@ class LLM:
         if self.provider == "claude_cli":
             transcript = "\n\n".join(f"{m['role'].upper()}: {m['content']}" for m in messages)
             return self._claude_cli(system, transcript + "\n\nASSISTANT:", None)
+        if self.provider == "agy":
+            transcript = "\n\n".join(f"{m['role'].upper()}: {m['content']}" for m in messages)
+            return self._agy(system, transcript + "\n\nASSISTANT:", None)
         raise LLMError(f"unknown provider {self.provider}")
 
     # ---------- providers ----------
@@ -152,6 +157,36 @@ class LLM:
         if schema and payload.get("structured_output") is not None:
             return json.dumps(payload["structured_output"])
         return payload.get("result", "")
+
+
+    def _agy(self, system: str, prompt: str, schema: dict | None) -> str:
+        """Antigravity CLI (Google AI Pro): Gemini, or Claude/GPT models from its separate quota.
+        Runs sandboxed in an empty temp folder and is told not to use tools."""
+        import os
+        import shutil
+        import tempfile
+
+        exe = shutil.which("agy") or os.path.expanduser("~/.local/bin/agy")
+        model = self.model
+        if model in ("claude-opus-5-5", "claude-sonnet-5-5"):  # agy names carry the effort level
+            model += "-medium"
+        if schema:
+            prompt += ("\n\nReply with ONLY a JSON object (no prose, no code fences) that matches this JSON schema:\n"
+                       + json.dumps(schema))
+        full = f"SYSTEM INSTRUCTIONS:\n{system}\n\nDo not use any tools; answer directly.\n\n{prompt}"
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                out = subprocess.run([exe, "--model", model, "--output-format", "json", "--sandbox", f"-p={full}"],
+                                     capture_output=True, text=True, timeout=900, cwd=tmp)
+            except FileNotFoundError as e:
+                raise LLMError("the `agy` CLI is not installed") from e
+        try:
+            payload = json.loads(out.stdout)
+        except json.JSONDecodeError as e:
+            raise LLMError(f"agy failed: {(out.stderr or out.stdout)[:500]}") from e
+        if payload.get("status") != "SUCCESS":
+            raise LLMError(f"agy error: {str(payload)[:500]}")
+        return payload.get("response", "")
 
 
 def for_agent(settings: Settings, agent: str) -> LLM:

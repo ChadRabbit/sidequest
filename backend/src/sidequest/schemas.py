@@ -47,6 +47,11 @@ class SkillClaims(BaseModel):
 class PostingSkills(BaseModel):
     must_have: list[str]
     nice_to_have: list[str]
+    certifications: list[str] = Field(
+        default_factory=list,
+        description="Certifications or exams the posting names (e.g. 'AWS Solutions Architect Associate'); empty if none")
+    seniority: str = Field(default="", description="intern / junior / mid / senior / staff+ as stated or implied")
+    remote_ok: bool = Field(default=False, description="True if remote or hybrid-remote is allowed")
 
 
 # ---------- assessor ----------

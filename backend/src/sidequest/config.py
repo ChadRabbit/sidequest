@@ -11,7 +11,7 @@ HOME = Path(os.environ.get("SIDEQUEST_HOME", Path.home() / ".sidequest"))
 CONFIG_PATH = HOME / "config.json"
 
 DEFAULTS: dict = {
-    # anthropic | ollama | claude_cli
+    # anthropic | ollama | claude_cli | agy
     "provider": "anthropic",
     "model": "claude-opus-5-5",
     "ollama_model": "qwen2.5:14b",
@@ -29,6 +29,9 @@ DEFAULTS: dict = {
         "ashby": ["openai", "cohere", "sierra", "decagon"],
     },
     "max_postings": 60,
+    # Saransh's own Playwright career-site scraper (read-only integration)
+    "career_scraper_dir": str(Path.home() / "workplace" / "career-site-scraper"),
+    "career_fetch_limit": 15,
 }
 
 
