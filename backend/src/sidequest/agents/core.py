@@ -12,7 +12,7 @@ import re
 import shlex
 import socket
 import subprocess
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 from datetime import datetime
 from pathlib import Path
 
@@ -164,28 +164,45 @@ def _commit_times(repo: Path) -> list[int]:
     return [int(x) for x in out if x.isdigit()]
 
 
-def _public_http(url: str) -> bool:
-    """Only http(s) to public addresses: a deploy check must not probe localhost or the LAN."""
+def _vetted_ip(url: str) -> str | None:
+    """Resolve once; return an address only if every address is public. A deploy check must never
+    reach localhost or the LAN."""
     u = urlparse(url)
     if u.scheme not in ("http", "https") or not u.hostname:
-        return False
+        return None
     try:
-        addrs = {ai[4][0] for ai in socket.getaddrinfo(u.hostname, u.port or 443)}
+        addrs = [ai[4][0] for ai in socket.getaddrinfo(u.hostname, u.port or (443 if u.scheme == "https" else 80))]
     except socket.gaierror:
-        return False
-    return all(ipaddress.ip_address(a.split("%")[0]).is_global for a in addrs)
+        return None
+    if not addrs or not all(ipaddress.ip_address(a.split("%")[0]).is_global for a in addrs):
+        return None
+    return addrs[0]
+
+
+def _get_pinned(url: str, ip: str) -> httpx.Response:
+    """Connect to the vetted IP (no second DNS lookup), keeping Host and TLS SNI/cert checks on the name."""
+    u = urlparse(url)
+    host_ip = f"[{ip}]" if ":" in ip else ip
+    netloc = host_ip + (f":{u.port}" if u.port else "")
+    pinned = u._replace(netloc=netloc).geturl()
+    host_header = u.hostname + (f":{u.port}" if u.port else "")
+    with httpx.Client(timeout=20, follow_redirects=False) as client:
+        req = client.build_request("GET", pinned, headers={"Host": host_header},
+                                   extensions={"sni_hostname": u.hostname})
+        return client.send(req)
 
 
 def url_is_live(url: str, hops: int = 5) -> tuple[bool, str]:
     for _ in range(hops):
-        if not _public_http(url):
+        ip = _vetted_ip(url)
+        if not ip:
             return False, f"{url} is not a public http(s) address"
         try:
-            r = httpx.get(url, timeout=20, follow_redirects=False)
+            r = _get_pinned(url, ip)
         except httpx.HTTPError as e:
             return False, f"{url} unreachable: {e}"
         if r.is_redirect and r.headers.get("location"):
-            url = str(r.next_request.url) if r.next_request else r.headers["location"]
+            url = urljoin(url, r.headers["location"])
             continue
         ok = r.status_code < 400
         return ok, f"{url} {'is live' if ok else f'returned {r.status_code}'}"

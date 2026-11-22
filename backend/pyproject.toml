@@ -2,7 +2,6 @@
 name = "sidequest"
 version = "0.1.0"
 description = "Sidequest: an agent that reads your real work, compares it with the job market, and assigns and verifies your next project."
-readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "anthropic>=2.12.0",
