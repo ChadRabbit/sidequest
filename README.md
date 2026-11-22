@@ -11,12 +11,21 @@ daily, fixed flow (each stage typed, logged, testable)
   Market     public job boards (Greenhouse / Lever / Ashby) for your target role → skills in demand
   Assessor   evidence vs demand → ranked gaps
   Verifier   plain code: commits since start, files exist, allow-listed tests pass, deploy URL is live
+  Posts      LinkedIn post draft for every verified task (drafts only, never posted)
   Planner    top gap + your hours → one project or mini-course with machine-checkable "done" criteria
+  Articles   a "read first" primer for that task; further-reading links kept only if they're live
+  Learning   courses, certifications, exams ranked by impact (cert demand counted from real postings)
+  Jobs       fit score + verdict per posting, tailored application kit, tracker (never applies for you)
+  News       AI news from a few trusted feeds, filtered to your gaps, one line on why it matters
   Advisor    today's note; also the chat you talk to
         │
         ▼
-UI with three views: Now · Chat · Tracker      MCP server: ask from Claude Code / Cursor / Codex
+UI: Now · Jobs · Chat · Tracker      MCP server: ask from Claude Code / Cursor / Codex
 ```
+
+Job postings come from two sources: public job-board APIs (Greenhouse, Lever, Ashby) and the latest run of
+[career-site-scraper](../career-site-scraper), my Playwright scraper that onboards any company's career page by
+clicking through it once. `uv run sidequest scrape-careers` runs it headless; the daily flow reads its export.
 
 Design notes and the eval plan are in [docs/DESIGN.md](docs/DESIGN.md).
 
@@ -43,6 +52,7 @@ Set the provider in `~/.sidequest/config.json` (or the `SIDEQUEST_PROVIDER` env 
 | `anthropic` (default) | `claude-opus-5-5` via the Anthropic SDK, JSON-schema structured output, server-side refusal fallback | `ANTHROPIC_API_KEY` |
 | `claude_cli` | your Claude subscription through `claude -p` (no session files written) | Claude Code logged in |
 | `ollama` | local models, fully offline | `ollama serve` |
+| `agy` | Antigravity CLI models (Gemini, or its Claude/GPT quota), run sandboxed in plan mode | `agy` logged in |
 
 You can override the provider per agent, e.g. `"agents": {"market": {"provider": "ollama", "model": "qwen2.5:14b"}}`.
 
@@ -54,7 +64,13 @@ Other settings: `repo_roots`, `session_roots`, `evidence_days`, `job_boards`, `m
 claude mcp add sidequest -- uv --directory ~/workplace/sidequest/backend run sidequest mcp
 ```
 
-Tools: `get_current_task`, `log_progress`, `submit_for_verification`, `get_skill_gaps`, `ask_advisor`.
+Tools: `get_current_task`, `get_reading`, `log_progress`, `submit_for_verification`, `get_skill_gaps`,
+`get_job_matches`, `get_learning_plan`, `ask_advisor`.
+
+## Run it every morning (opt-in)
+
+`./scripts/install-schedule.sh` installs a launchd job that runs the daily flow at 07:00 (it spends model quota
+daily). `./scripts/install-schedule.sh remove` takes it out.
 
 ## Privacy and safety
 
