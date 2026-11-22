@@ -6,6 +6,7 @@ import copy
 import json
 import re
 import subprocess
+import time
 from typing import TypeVar
 
 import httpx
@@ -178,23 +179,29 @@ class LLM:
         # Prompt goes over stdin (never argv). Plan mode + sandbox in an empty temp dir: tool calls need a
         # review nobody can give in print mode, so injected text in a posting can't run anything.
         msg = json.dumps({"event": "user", "message": {"role": "user", "content": full}})
-        with tempfile.TemporaryDirectory() as tmp:
-            try:
-                out = subprocess.run([exe, "--model", model, "--mode", "plan", "--sandbox", "--disable-slash-commands",
-                                      "--input-format", "stream-json", "--output-format", "stream-json", "-p="],
-                                     input=msg + "\n", capture_output=True, text=True, timeout=900, cwd=tmp)
-            except FileNotFoundError as e:
-                raise LLMError("the `agy` CLI is not installed") from e
-        result = None
-        for line in out.stdout.splitlines():
-            try:
-                ev = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if ev.get("event") == "result":
-                result = ev.get("result") or {}
-        if not result or result.get("status") != "SUCCESS":
-            raise LLMError(f"agy error: {str(result or out.stderr)[:500]}")
+        result, err = None, ""
+        for attempt in range(3):  # agy sometimes fails to open a conversation under load; retry briefly
+            with tempfile.TemporaryDirectory() as tmp:
+                try:
+                    out = subprocess.run([exe, "--model", model, "--mode", "plan", "--sandbox", "--disable-slash-commands",
+                                          "--input-format", "stream-json", "--output-format", "stream-json", "-p="],
+                                         input=msg + "\n", capture_output=True, text=True, timeout=900, cwd=tmp)
+                except FileNotFoundError as e:
+                    raise LLMError("the `agy` CLI is not installed") from e
+            result = None
+            for line in out.stdout.splitlines():
+                try:
+                    ev = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if ev.get("event") == "result":
+                    result = ev.get("result") or {}
+            if result and result.get("status") == "SUCCESS":
+                break
+            err = str(result or out.stderr)[:500]
+            time.sleep(10 * (attempt + 1))
+        else:
+            raise LLMError(f"agy error after 3 tries: {err}")
         payload = result
         return payload.get("response", "")
 
