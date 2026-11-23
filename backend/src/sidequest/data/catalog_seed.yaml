@@ -1,0 +1,689 @@
+# Hand-checked official resources for the prep engine (docs/PREP_ENGINE.md section 2).
+# key: stable id used for prerequisites. skills: canonical short skill name -> weight 0..1.
+# hours: realistic study hours including practice. cost/currency: list price (0 = free or free to audit).
+# aliases: names postings/community use for the same thing (used to match certification demand).
+# domains: official exam-guide domain weights in percent, only where known exactly.
+# load_seed() checks every URL with url_is_live and stores verified 0/1.
+
+# ---------- Cloud certifications ----------
+- key: aws-ccp
+  title: AWS Certified Cloud Practitioner
+  provider: Amazon Web Services
+  url: https://aws.amazon.com/certification/certified-cloud-practitioner/
+  kind: certification
+  skills: {AWS: 0.6}
+  level: intro
+  hours: 20
+  cost: 100
+  currency: USD
+  format: reading
+  aliases: [AWS Cloud Practitioner, CLF-C02]
+  domains: {Cloud concepts: 24, Security and compliance: 30, Cloud technology and services: 34, Billing pricing and support: 12}
+
+- key: aws-saa
+  title: AWS Certified Solutions Architect - Associate
+  provider: Amazon Web Services
+  url: https://aws.amazon.com/certification/certified-solutions-architect-associate/
+  kind: certification
+  skills: {AWS: 1.0, System design: 0.4}
+  level: intermediate
+  hours: 60
+  cost: 150
+  currency: USD
+  format: hands-on
+  aliases: [AWS Solutions Architect, AWS Certified Solutions Architect, SAA-C03]
+  domains: {Design secure architectures: 30, Design resilient architectures: 26, Design high-performing architectures: 24, Design cost-optimized architectures: 20}
+
+- key: aws-dva
+  title: AWS Certified Developer - Associate
+  provider: Amazon Web Services
+  url: https://aws.amazon.com/certification/certified-developer-associate/
+  kind: certification
+  skills: {AWS: 0.9}
+  level: intermediate
+  hours: 50
+  cost: 150
+  currency: USD
+  format: hands-on
+  aliases: [AWS Developer Associate, AWS Certified Developer, DVA-C02]
+
+- key: aws-aif
+  title: AWS Certified AI Practitioner
+  provider: Amazon Web Services
+  url: https://aws.amazon.com/certification/certified-ai-practitioner/
+  kind: certification
+  skills: {AWS: 0.4, LLM APIs: 0.3, Machine learning: 0.3}
+  level: intro
+  hours: 20
+  cost: 100
+  currency: USD
+  format: reading
+  aliases: [AWS AI Practitioner, AIF-C01]
+
+- key: aws-mla
+  title: AWS Certified Machine Learning Engineer - Associate
+  provider: Amazon Web Services
+  url: https://aws.amazon.com/certification/certified-machine-learning-engineer-associate/
+  kind: certification
+  skills: {AWS: 0.7, MLOps: 0.7, Machine learning: 0.5}
+  level: intermediate
+  hours: 60
+  cost: 150
+  currency: USD
+  format: hands-on
+  aliases: [AWS Machine Learning Engineer, MLA-C01, AWS ML Engineer]
+  prereqs: [aws-ccp]
+
+- key: gcp-ace
+  title: Google Cloud Associate Cloud Engineer
+  provider: Google Cloud
+  url: https://cloud.google.com/learn/certification/cloud-engineer
+  kind: certification
+  skills: {GCP: 0.9}
+  level: intermediate
+  hours: 50
+  cost: 125
+  currency: USD
+  format: hands-on
+  aliases: [Associate Cloud Engineer, GCP Associate Cloud Engineer]
+
+- key: gcp-pca
+  title: Google Cloud Professional Cloud Architect
+  provider: Google Cloud
+  url: https://cloud.google.com/learn/certification/cloud-architect
+  kind: certification
+  skills: {GCP: 1.0, System design: 0.5}
+  level: advanced
+  hours: 70
+  cost: 200
+  currency: USD
+  format: hands-on
+  aliases: [Professional Cloud Architect, GCP Cloud Architect]
+  prereqs: [gcp-ace]
+
+- key: gcp-pmle
+  title: Google Cloud Professional Machine Learning Engineer
+  provider: Google Cloud
+  url: https://cloud.google.com/learn/certification/machine-learning-engineer
+  kind: certification
+  skills: {GCP: 0.6, MLOps: 0.8, Machine learning: 0.6}
+  level: advanced
+  hours: 70
+  cost: 200
+  currency: USD
+  format: hands-on
+  aliases: [Professional Machine Learning Engineer, GCP ML Engineer]
+
+- key: az-900
+  title: Microsoft Certified - Azure Fundamentals (AZ-900)
+  provider: Microsoft
+  url: https://learn.microsoft.com/en-us/credentials/certifications/azure-fundamentals/
+  kind: certification
+  skills: {Azure: 0.6}
+  level: intro
+  hours: 15
+  cost: 99
+  currency: USD
+  format: reading
+  aliases: [Azure Fundamentals, AZ-900]
+
+- key: ai-102
+  title: Microsoft Certified - Azure AI Engineer Associate (AI-102)
+  provider: Microsoft
+  url: https://learn.microsoft.com/en-us/credentials/certifications/azure-ai-engineer/
+  kind: certification
+  skills: {Azure: 0.7, LLM APIs: 0.5, RAG: 0.3}
+  level: intermediate
+  hours: 50
+  cost: 165
+  currency: USD
+  format: hands-on
+  aliases: [Azure AI Engineer, AI-102]
+  prereqs: [az-900]
+
+- key: az-305
+  title: Microsoft Certified - Azure Solutions Architect Expert
+  provider: Microsoft
+  url: https://learn.microsoft.com/en-us/credentials/certifications/azure-solutions-architect/
+  kind: certification
+  skills: {Azure: 1.0, System design: 0.5}
+  level: advanced
+  hours: 80
+  cost: 165
+  currency: USD
+  format: hands-on
+  aliases: [Azure Solutions Architect, AZ-305]
+  prereqs: [az-900]
+
+- key: databricks-genai
+  title: Databricks Certified Generative AI Engineer Associate
+  provider: Databricks
+  url: https://www.databricks.com/learn/certification/genai-engineer-associate
+  kind: certification
+  skills: {Databricks: 0.8, RAG: 0.6, LLM evals: 0.3}
+  level: intermediate
+  hours: 40
+  cost: 200
+  currency: USD
+  format: hands-on
+  aliases: [Databricks Generative AI Engineer, Databricks GenAI Engineer]
+
+- key: databricks-de
+  title: Databricks Certified Data Engineer Associate
+  provider: Databricks
+  url: https://www.databricks.com/learn/certification/data-engineer-associate
+  kind: certification
+  skills: {Databricks: 0.8, Data engineering: 0.8, SQL: 0.4}
+  level: intermediate
+  hours: 40
+  cost: 200
+  currency: USD
+  format: hands-on
+  aliases: [Databricks Data Engineer Associate, Databricks Data Engineer]
+
+- key: cka
+  title: Certified Kubernetes Administrator (CKA)
+  provider: The Linux Foundation / CNCF
+  url: https://training.linuxfoundation.org/certification/certified-kubernetes-administrator-cka/
+  kind: certification
+  skills: {Kubernetes: 1.0}
+  level: advanced
+  hours: 60
+  cost: 445
+  currency: USD
+  format: hands-on
+  aliases: [CKA, Certified Kubernetes Administrator]
+  domains: {Troubleshooting: 30, Cluster architecture installation and configuration: 25, Services and networking: 20, Workloads and scheduling: 15, Storage: 10}
+  prereqs: [k8s-basics]
+
+- key: ckad
+  title: Certified Kubernetes Application Developer (CKAD)
+  provider: The Linux Foundation / CNCF
+  url: https://training.linuxfoundation.org/certification/certified-kubernetes-application-developer-ckad/
+  kind: certification
+  skills: {Kubernetes: 0.9}
+  level: intermediate
+  hours: 50
+  cost: 445
+  currency: USD
+  format: hands-on
+  aliases: [CKAD, Certified Kubernetes Application Developer]
+  domains: {Application design and build: 20, Application deployment: 20, Application observability and maintenance: 15, Application environment configuration and security: 25, Services and networking: 20}
+  prereqs: [k8s-basics]
+
+- key: terraform-associate
+  title: HashiCorp Certified Terraform Associate
+  provider: HashiCorp
+  url: https://developer.hashicorp.com/certifications/infrastructure-automation
+  kind: certification
+  skills: {Terraform: 1.0}
+  level: intermediate
+  hours: 30
+  cost: 70.5
+  currency: USD
+  format: hands-on
+  aliases: [Terraform Associate, HashiCorp Terraform]
+
+# ---------- Containers and infra docs ----------
+- key: docker-get-started
+  title: Docker - Get started
+  provider: Docker
+  url: https://docs.docker.com/get-started/
+  kind: docs
+  skills: {Docker: 0.8}
+  level: intro
+  hours: 6
+  format: hands-on
+
+- key: k8s-basics
+  title: Kubernetes Basics tutorial
+  provider: Kubernetes
+  url: https://kubernetes.io/docs/tutorials/kubernetes-basics/
+  kind: docs
+  skills: {Kubernetes: 0.5}
+  level: intro
+  hours: 6
+  format: hands-on
+  prereqs: [docker-get-started]
+
+# ---------- LLMs, agents, RAG, evals ----------
+- key: anthropic-prompt-eng
+  title: Anthropic prompt engineering guide
+  provider: Anthropic
+  url: https://docs.anthropic.com/en/docs/build-with-claude/prompt-engineering/overview
+  kind: docs
+  skills: {Prompt engineering: 0.8, LLM APIs: 0.4}
+  level: intro
+  hours: 4
+  format: reading
+
+- key: anthropic-courses
+  title: Anthropic courses (API fundamentals, prompt engineering, tool use)
+  provider: Anthropic
+  url: https://github.com/anthropics/courses
+  kind: course
+  skills: {LLM APIs: 0.8, Prompt engineering: 0.7, AI agents: 0.4}
+  level: intro
+  hours: 15
+  format: hands-on
+
+- key: anthropic-effective-agents
+  title: Building effective agents
+  provider: Anthropic
+  url: https://www.anthropic.com/research/building-effective-agents
+  kind: docs
+  skills: {AI agents: 0.6}
+  level: intermediate
+  hours: 2
+  format: reading
+
+- key: anthropic-quickstarts
+  title: Anthropic quickstarts (deployable reference apps)
+  provider: Anthropic
+  url: https://github.com/anthropics/anthropic-quickstarts
+  kind: project
+  skills: {LLM APIs: 0.6, AI agents: 0.5}
+  level: intermediate
+  hours: 10
+  format: hands-on
+  prereqs: [anthropic-courses]
+
+- key: mcp-docs
+  title: Model Context Protocol documentation
+  provider: Model Context Protocol
+  url: https://modelcontextprotocol.io/
+  kind: docs
+  skills: {MCP: 0.8, AI agents: 0.3}
+  level: intermediate
+  hours: 5
+  format: reading
+
+- key: dlai-mcp
+  title: "MCP: Build Rich-Context AI Apps with Anthropic"
+  provider: DeepLearning.AI
+  url: https://www.deeplearning.ai/short-courses/mcp-build-rich-context-ai-apps-with-anthropic/
+  kind: course
+  skills: {MCP: 0.9, AI agents: 0.3}
+  level: intermediate
+  hours: 4
+  format: video
+
+- key: openai-cookbook
+  title: OpenAI Cookbook
+  provider: OpenAI
+  url: https://cookbook.openai.com/
+  kind: practice
+  skills: {LLM APIs: 0.6, RAG: 0.4, LLM evals: 0.3}
+  level: intermediate
+  hours: 10
+  format: hands-on
+
+- key: dlai-prompt-eng
+  title: ChatGPT Prompt Engineering for Developers
+  provider: DeepLearning.AI
+  url: https://www.deeplearning.ai/short-courses/chatgpt-prompt-engineering-for-developers/
+  kind: course
+  skills: {Prompt engineering: 0.7, LLM APIs: 0.4}
+  level: intro
+  hours: 2
+  format: video
+
+- key: dlai-building-systems
+  title: Building Systems with the ChatGPT API
+  provider: DeepLearning.AI
+  url: https://www.deeplearning.ai/short-courses/building-systems-with-chatgpt/
+  kind: course
+  skills: {LLM APIs: 0.6, LLM evals: 0.3}
+  level: intro
+  hours: 2
+  format: video
+  prereqs: [dlai-prompt-eng]
+
+- key: dlai-langchain
+  title: LangChain for LLM Application Development
+  provider: DeepLearning.AI
+  url: https://www.deeplearning.ai/short-courses/langchain-for-llm-application-development/
+  kind: course
+  skills: {LLM APIs: 0.5, RAG: 0.4, AI agents: 0.3}
+  level: intro
+  hours: 2
+  format: video
+
+- key: dlai-langgraph-agents
+  title: AI Agents in LangGraph
+  provider: DeepLearning.AI
+  url: https://www.deeplearning.ai/short-courses/ai-agents-in-langgraph/
+  kind: course
+  skills: {AI agents: 0.8}
+  level: intermediate
+  hours: 3
+  format: video
+  prereqs: [dlai-langchain]
+
+- key: dlai-advanced-rag
+  title: Building and Evaluating Advanced RAG Applications
+  provider: DeepLearning.AI
+  url: https://www.deeplearning.ai/short-courses/building-evaluating-advanced-rag/
+  kind: course
+  skills: {RAG: 0.8, LLM evals: 0.5}
+  level: intermediate
+  hours: 2
+  format: video
+  prereqs: [dlai-prompt-eng]
+
+- key: dlai-eval-debug
+  title: Evaluating and Debugging Generative AI
+  provider: DeepLearning.AI
+  url: https://www.deeplearning.ai/short-courses/evaluating-debugging-generative-ai/
+  kind: course
+  skills: {LLM evals: 0.6, MLOps: 0.3}
+  level: intermediate
+  hours: 2
+  format: video
+
+- key: coursera-genai-llms
+  title: Generative AI with Large Language Models
+  provider: DeepLearning.AI and AWS on Coursera
+  url: https://www.coursera.org/learn/generative-ai-with-llms
+  kind: course
+  skills: {Deep learning: 0.5, LLM APIs: 0.4, NLP: 0.5}
+  level: intermediate
+  hours: 16
+  format: video
+
+- key: hamel-evals
+  title: Your AI Product Needs Evals
+  provider: Hamel Husain
+  url: https://hamel.dev/blog/posts/evals/
+  kind: docs
+  skills: {LLM evals: 0.7}
+  level: intermediate
+  hours: 2
+  format: reading
+
+- key: promptfoo-docs
+  title: promptfoo - LLM evals and red-teaming docs
+  provider: promptfoo
+  url: https://www.promptfoo.dev/docs/intro/
+  kind: practice
+  skills: {LLM evals: 0.8}
+  level: intermediate
+  hours: 6
+  format: hands-on
+  prereqs: [hamel-evals]
+
+- key: openai-evals-repo
+  title: OpenAI Evals framework
+  provider: OpenAI
+  url: https://github.com/openai/evals
+  kind: practice
+  skills: {LLM evals: 0.6}
+  level: intermediate
+  hours: 6
+  format: hands-on
+
+- key: aie-book
+  title: AI Engineering (Chip Huyen) - book resources
+  provider: O'Reilly / Chip Huyen
+  url: https://github.com/chiphuyen/aie-book
+  kind: book
+  skills: {LLM evals: 0.6, RAG: 0.5, AI agents: 0.4, MLOps: 0.4}
+  level: intermediate
+  hours: 25
+  cost: 60
+  currency: USD
+  format: reading
+
+- key: hf-llm-course
+  title: Hugging Face LLM Course
+  provider: Hugging Face
+  url: https://huggingface.co/learn/llm-course
+  kind: course
+  skills: {NLP: 0.8, Deep learning: 0.4}
+  level: intermediate
+  hours: 30
+  format: hands-on
+
+- key: hf-agents-course
+  title: Hugging Face AI Agents Course
+  provider: Hugging Face
+  url: https://huggingface.co/learn/agents-course
+  kind: course
+  skills: {AI agents: 0.8}
+  level: intermediate
+  hours: 20
+  format: hands-on
+
+- key: fsdl-llm-bootcamp
+  title: Full Stack LLM Bootcamp
+  provider: The Full Stack
+  url: https://fullstackdeeplearning.com/llm-bootcamp/
+  kind: video
+  skills: {LLM APIs: 0.5, RAG: 0.4, MLOps: 0.4}
+  level: intermediate
+  hours: 12
+  format: video
+
+- key: fastai-practical-dl
+  title: Practical Deep Learning for Coders
+  provider: fast.ai
+  url: https://course.fast.ai/
+  kind: course
+  skills: {Deep learning: 0.9, Machine learning: 0.5}
+  level: intro
+  hours: 40
+  format: hands-on
+
+- key: karpathy-zero-to-hero
+  title: "Neural Networks: Zero to Hero"
+  provider: Andrej Karpathy
+  url: https://karpathy.ai/zero-to-hero.html
+  kind: video
+  skills: {Deep learning: 0.8, NLP: 0.4}
+  level: intermediate
+  hours: 30
+  format: video
+
+- key: stanford-cs224n
+  title: "Stanford CS224N: NLP with Deep Learning"
+  provider: Stanford University
+  url: https://web.stanford.edu/class/cs224n/
+  kind: course
+  skills: {NLP: 1.0, Deep learning: 0.5}
+  level: advanced
+  hours: 80
+  format: video
+
+- key: mit-6s191
+  title: "MIT 6.S191: Introduction to Deep Learning"
+  provider: MIT
+  url: https://introtodeeplearning.com/
+  kind: course
+  skills: {Deep learning: 0.7}
+  level: intro
+  hours: 20
+  format: video
+
+# ---------- System design and distributed systems ----------
+- key: system-design-primer
+  title: The System Design Primer
+  provider: Donne Martin (GitHub)
+  url: https://github.com/donnemartin/system-design-primer
+  kind: docs
+  skills: {System design: 0.8}
+  level: intermediate
+  hours: 25
+  format: reading
+
+- key: ddia
+  title: Designing Data-Intensive Applications
+  provider: Martin Kleppmann / O'Reilly
+  url: https://dataintensive.net/
+  kind: book
+  skills: {System design: 0.8, Distributed systems: 0.8, Data engineering: 0.4}
+  level: advanced
+  hours: 40
+  cost: 45
+  currency: USD
+  format: reading
+
+- key: mit-6824
+  title: "MIT 6.824 / 6.5840: Distributed Systems"
+  provider: MIT
+  url: https://pdos.csail.mit.edu/6.824/
+  kind: course
+  skills: {Distributed systems: 1.0}
+  level: advanced
+  hours: 80
+  format: hands-on
+  prereqs: [ddia]
+
+- key: google-sre-book
+  title: Site Reliability Engineering (Google SRE book)
+  provider: Google
+  url: https://sre.google/sre-book/table-of-contents/
+  kind: book
+  skills: {Reliability engineering: 0.9, System design: 0.3}
+  level: intermediate
+  hours: 25
+  format: reading
+
+# ---------- SQL ----------
+- key: sqlbolt
+  title: SQLBolt interactive lessons
+  provider: SQLBolt
+  url: https://sqlbolt.com/
+  kind: practice
+  skills: {SQL: 0.6}
+  level: intro
+  hours: 4
+  format: hands-on
+
+- key: mode-sql
+  title: Mode SQL Tutorial
+  provider: Mode
+  url: https://mode.com/sql-tutorial/
+  kind: course
+  skills: {SQL: 0.7}
+  level: intermediate
+  hours: 8
+  format: hands-on
+  prereqs: [sqlbolt]
+
+- key: postgres-tutorial
+  title: PostgreSQL official tutorial
+  provider: PostgreSQL
+  url: https://www.postgresql.org/docs/current/tutorial.html
+  kind: docs
+  skills: {SQL: 0.5}
+  level: intro
+  hours: 4
+  format: reading
+
+- key: leetcode-sql50
+  title: LeetCode SQL 50 study plan
+  provider: LeetCode
+  url: https://leetcode.com/studyplan/top-sql-50/
+  kind: practice
+  skills: {SQL: 0.7}
+  level: intermediate
+  hours: 15
+  format: hands-on
+  prereqs: [sqlbolt]
+
+# ---------- Coding interviews ----------
+- key: neetcode-150
+  title: NeetCode 150
+  provider: NeetCode
+  url: https://neetcode.io/practice
+  kind: practice
+  skills: {Data structures and algorithms: 0.9}
+  level: intermediate
+  hours: 60
+  format: hands-on
+
+- key: leetcode-top150
+  title: LeetCode Top Interview 150
+  provider: LeetCode
+  url: https://leetcode.com/studyplan/top-interview-150/
+  kind: practice
+  skills: {Data structures and algorithms: 0.9}
+  level: intermediate
+  hours: 60
+  format: hands-on
+
+- key: tech-interview-handbook
+  title: Tech Interview Handbook
+  provider: Yangshun Tay
+  url: https://www.techinterviewhandbook.org/
+  kind: docs
+  skills: {Behavioral interviews: 0.6, Data structures and algorithms: 0.3}
+  level: intro
+  hours: 6
+  format: reading
+
+- key: interviewing-io
+  title: interviewing.io mock interviews
+  provider: interviewing.io
+  url: https://interviewing.io/
+  kind: mock_interview
+  skills: {Data structures and algorithms: 0.4, System design: 0.4, Behavioral interviews: 0.4}
+  level: intermediate
+  hours: 4
+  cost: 225
+  currency: USD
+  format: hands-on
+
+# ---------- Python and APIs ----------
+- key: python-tutorial
+  title: The Python Tutorial
+  provider: Python Software Foundation
+  url: https://docs.python.org/3/tutorial/
+  kind: docs
+  skills: {Python: 0.7}
+  level: intro
+  hours: 10
+  format: reading
+
+- key: fastapi-tutorial
+  title: FastAPI Tutorial - User Guide
+  provider: FastAPI
+  url: https://fastapi.tiangolo.com/tutorial/
+  kind: docs
+  skills: {FastAPI: 0.9, Python: 0.3}
+  level: intro
+  hours: 8
+  format: hands-on
+
+# ---------- Customer-facing / consulting ----------
+- key: wharton-communication
+  title: Improving Communication Skills
+  provider: Wharton (University of Pennsylvania) on Coursera
+  url: https://www.coursera.org/learn/wharton-communication-skills
+  kind: course
+  skills: {Customer-facing communication: 0.8}
+  level: intro
+  hours: 8
+  format: video
+
+- key: umich-negotiation
+  title: Successful Negotiation - Essential Strategies and Skills
+  provider: University of Michigan on Coursera
+  url: https://www.coursera.org/learn/negotiation-skills
+  kind: course
+  skills: {Negotiation: 0.9, Customer-facing communication: 0.3}
+  level: intro
+  hours: 12
+  format: video
+
+- key: mom-test
+  title: The Mom Test
+  provider: Rob Fitzpatrick
+  url: https://www.momtestbook.com/
+  kind: book
+  skills: {Discovery and requirements: 0.9, Customer-facing communication: 0.4}
+  level: intro
+  hours: 4
+  cost: 15
+  currency: USD
+  format: reading

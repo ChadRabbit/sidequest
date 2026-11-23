@@ -12,6 +12,7 @@ dependencies = [
     "pydantic>=2.14.4",
     "pypdf>=7.1.1",
     "python-multipart>=0.0.34",
+    "pyyaml>=6.0.4",
     "telethon>=1.46.0",
     "uvicorn[standard]>=0.54.0",
 ]
