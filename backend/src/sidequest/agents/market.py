@@ -7,6 +7,7 @@ companies use to publish openings, so there is no scraping of logged-in pages an
 from __future__ import annotations
 
 import html
+import inspect
 import json
 import re
 import time
@@ -21,6 +22,7 @@ from ..db import DB, now
 from ..llm import LLM
 from ..net import UnsafeURL, safe_get
 from ..schemas import PostingSkills
+from sidequest.agents import taxonomy
 
 UA = {"User-Agent": "sidequest/0.1 (personal job-market research)"}
 
@@ -192,30 +194,116 @@ def extract_skills(db: DB, llm: LLM, limit: int) -> int:
     return len(rows)
 
 
+def _call_canonical(db: DB, s: str) -> str:
+    fn = getattr(taxonomy, "canonical", None)
+    if not fn:
+        return s
+    try:
+        sig = inspect.signature(fn)
+        params = [p for p in sig.parameters.values() if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)]
+        if len(params) == 1:
+            return fn(s)
+    except Exception:
+        pass
+    try:
+        return fn(db, s)
+    except TypeError:
+        return fn(s)
+
+
+def _canon(db: DB, raw: str, cache: dict[str, str], fallback_norm=lambda s: s.strip()) -> str:
+    if not raw or not isinstance(raw, str):
+        return ""
+    s = raw.strip()
+    if not s:
+        return ""
+    if s in cache:
+        return cache[s]
+    if s.lower() in cache:
+        return cache[s.lower()]
+    try:
+        res = _call_canonical(db, s)
+        if not res:
+            res = fallback_norm(s) if callable(fallback_norm) else s
+    except Exception:
+        res = fallback_norm(s) if callable(fallback_norm) else s
+    cache[s] = res
+    cache[s.lower()] = res
+    return res
+
+
 def demand(db: DB) -> tuple[list[tuple[str, float]], int]:
     """Skill -> share of postings asking for it (must-have 1.0, nice-to-have 0.5)."""
+    cache: dict[str, str] = {}
     rows = db.all("SELECT skills FROM postings WHERE skills IS NOT NULL")
     counts: Counter = Counter()
     display: dict[str, str] = {}
     for r in rows:
-        ps = json.loads(r["skills"])
-        for weight, key in ((1.0, "must_have"), (0.5, "nice_to_have")):
-            for s in {x.strip() for x in ps.get(key, []) if x.strip()}:
-                k = s.lower()
-                display.setdefault(k, s)
-                counts[k] += weight
+        try:
+            ps = json.loads(r["skills"]) if isinstance(r["skills"], str) else r["skills"]
+        except Exception:
+            continue
+        if not isinstance(ps, dict):
+            continue
+
+        must_skills: set[str] = set()
+        for x in ps.get("must_have", []) or []:
+            if isinstance(x, str) and x.strip():
+                c = _canon(db, x, cache)
+                if c:
+                    must_skills.add(c)
+
+        nice_skills: set[str] = set()
+        for x in ps.get("nice_to_have", []) or []:
+            if isinstance(x, str) and x.strip():
+                c = _canon(db, x, cache)
+                if c:
+                    nice_skills.add(c)
+
+        nice_skills -= must_skills
+
+        for s in must_skills:
+            k = s.lower()
+            if k not in display or (display[k].islower() and not s.islower()):
+                display[k] = s
+            counts[k] += 1.0
+
+        for s in nice_skills:
+            k = s.lower()
+            if k not in display or (display[k].islower() and not s.islower()):
+                display[k] = s
+            counts[k] += 0.5
+
     n = max(len(rows), 1)
     return [(display[k], round(v / n, 3)) for k, v in counts.most_common(40)], len(rows)
 
 
 def cert_demand(db: DB) -> list[tuple[str, int]]:
     """Certification -> number of postings naming it."""
+    cache: dict[str, str] = {}
     counts: Counter = Counter()
     display: dict[str, str] = {}
     for r in db.all("SELECT skills FROM postings WHERE skills IS NOT NULL"):
-        for c in {x.strip() for x in json.loads(r["skills"]).get("certifications", []) if x.strip()}:
-            display.setdefault(c.lower(), c)
-            counts[c.lower()] += 1
+        try:
+            ps = json.loads(r["skills"]) if isinstance(r["skills"], str) else r["skills"]
+        except Exception:
+            continue
+        if not isinstance(ps, dict):
+            continue
+
+        certs: set[str] = set()
+        for x in ps.get("certifications", []) or []:
+            if isinstance(x, str) and x.strip():
+                c = _canon(db, x, cache)
+                if c:
+                    certs.add(c)
+
+        for c in certs:
+            k = c.lower()
+            if k not in display or (display[k].islower() and not c.islower()):
+                display[k] = c
+            counts[k] += 1
+
     return [(display[k], v) for k, v in counts.most_common(20)]
 
 

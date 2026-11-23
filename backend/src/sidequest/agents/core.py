@@ -6,6 +6,7 @@ an allow-listed test command and an HTTP check. The LLM never grades its own ass
 
 from __future__ import annotations
 
+import inspect
 import json
 import re
 import shlex
@@ -20,6 +21,7 @@ from ..db import DB, now
 from ..llm import LLM
 from ..net import UnsafeURL, safe_get
 from ..schemas import AssessmentQuestions, DailyNote, Gaps, Goal, Profile, SkillClaims, TaskBrief
+from sidequest.agents import taxonomy
 
 # ---------------------------------------------------------------- onboarding
 
@@ -77,15 +79,105 @@ def assess_from_onboarding(db: DB, llm: LLM) -> int:
 
 # ---------------------------------------------------------------- assessor
 
+LEVEL_RANK = {"none": 0, "exposure": 1, "working": 2, "strong": 3}
+
+
+def _call_canonical(db: DB, s: str) -> str:
+    fn = getattr(taxonomy, "canonical", None)
+    if not fn:
+        return s
+    try:
+        sig = inspect.signature(fn)
+        params = [p for p in sig.parameters.values() if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)]
+        if len(params) == 1:
+            return fn(s)
+    except Exception:
+        pass
+    try:
+        return fn(db, s)
+    except TypeError:
+        return fn(s)
+
+
+def _canon(db: DB, raw: str, cache: dict[str, str], fallback_norm=lambda s: s.strip()) -> str:
+    if not raw or not isinstance(raw, str):
+        return ""
+    s = raw.strip()
+    if not s:
+        return ""
+    if s in cache:
+        return cache[s]
+    if s.lower() in cache:
+        return cache[s.lower()]
+    try:
+        res = _call_canonical(db, s)
+        if not res:
+            res = fallback_norm(s) if callable(fallback_norm) else s
+    except Exception:
+        res = fallback_norm(s) if callable(fallback_norm) else s
+    cache[s] = res
+    cache[s.lower()] = res
+    return res
+
+
 def assess_gaps(db: DB, llm: LLM, market_demand: list[tuple[str, float]], n_postings: int) -> list[dict]:
-    goal = db.get_json("goal", {})
-    skills = db.all("SELECT skill,level,evidence FROM skills")
+    cache: dict[str, str] = {}
+    goal = db.get_json("goal", {}) or {}
+
+    raw_skills = db.all("SELECT skill,level,evidence FROM skills")
+    if not raw_skills:
+        profile = db.get_json("profile", {}) or {}
+        for s in profile.get("skills", []) or []:
+            if isinstance(s, str) and s.strip():
+                raw_skills.append({"skill": s.strip(), "level": "exposure", "evidence": "profile"})
+
+    canon_user_skills: dict[str, dict] = {}
+    for r in raw_skills:
+        s_name = r.get("skill", "")
+        if not s_name:
+            continue
+        c_name = _canon(db, s_name, cache)
+        if not c_name:
+            continue
+        lvl = (r.get("level") or "none").lower()
+        ev = r.get("evidence") or ""
+        k = c_name.lower()
+
+        if k not in canon_user_skills:
+            canon_user_skills[k] = {"skill": c_name, "level": lvl, "evidence": ev}
+        else:
+            if canon_user_skills[k]["skill"].islower() and not c_name.islower():
+                canon_user_skills[k]["skill"] = c_name
+            cur_lvl = canon_user_skills[k]["level"]
+            if LEVEL_RANK.get(lvl, 0) > LEVEL_RANK.get(cur_lvl, 0):
+                canon_user_skills[k]["level"] = lvl
+                if ev:
+                    canon_user_skills[k]["evidence"] = ev
+            elif ev and not canon_user_skills[k]["evidence"]:
+                canon_user_skills[k]["evidence"] = ev
+
+    canon_demand: dict[str, dict] = {}
+    for s, d in market_demand:
+        c_s = _canon(db, s, cache)
+        if c_s:
+            k = c_s.lower()
+            if k not in canon_demand:
+                canon_demand[k] = {"skill": c_s, "share": d}
+            else:
+                if canon_demand[k]["skill"].islower() and not c_s.islower():
+                    canon_demand[k]["skill"] = c_s
+                canon_demand[k]["share"] = min(1.0, round(canon_demand[k]["share"] + d, 3))
+
+    formatted_demand = [{"skill": v["skill"], "share_of_postings": v["share"]} for v in canon_demand.values()]
+    skills_context = list(canon_user_skills.values())
+
     prompt = json.dumps({
         "target_role": goal.get("target_role"),
         "postings_analysed": n_postings,
-        "market_demand": [{"skill": s, "share_of_postings": d} for s, d in market_demand],
-        "my_skills": skills,
+        "market_demand": formatted_demand,
+        "my_skills": skills_context,
     }, indent=1)
+
     gaps = llm.structured(
         "Compare a person's evidenced skills with what job postings for their target role demand. Match skills "
         "by meaning, not spelling ('LLM evaluation' = 'LLM evals'). Return the 8 most important gaps: high demand "
@@ -94,11 +186,50 @@ def assess_gaps(db: DB, llm: LLM, market_demand: list[tuple[str, float]], n_post
         "user directly as 'you' (never 'he', 'she' or 'they').",
         prompt, Gaps, effort="high",
     ).gaps
-    db.run("DELETE FROM gaps")
+
+    deduped_gaps: dict[str, dict] = {}
     for g in gaps:
-        db.run("INSERT INTO gaps(skill,demand,have,priority,why,updated_at) VALUES(?,?,?,?,?,?)",
-               g.skill, g.demand, g.have, g.priority, g.why, now())
-    return [g.model_dump() for g in gaps]
+        c_skill = _canon(db, g.skill, cache)
+        if not c_skill:
+            continue
+
+        k = c_skill.lower()
+        user_info = canon_user_skills.get(k)
+        user_lvl = user_info["level"] if user_info else None
+        g_lvl = (g.have or "none").lower()
+
+        if user_lvl is not None and LEVEL_RANK.get(user_lvl, 0) >= LEVEL_RANK.get(g_lvl, 0):
+            resolved_have = user_lvl
+        else:
+            resolved_have = g_lvl
+
+        gap_data = {
+            "skill": c_skill,
+            "demand": g.demand,
+            "have": resolved_have,
+            "priority": g.priority,
+            "why": g.why,
+        }
+
+        if k not in deduped_gaps:
+            deduped_gaps[k] = gap_data
+        else:
+            prev = deduped_gaps[k]
+            if gap_data["priority"] > prev["priority"]:
+                if LEVEL_RANK.get(prev["have"], 0) > LEVEL_RANK.get(gap_data["have"], 0):
+                    gap_data["have"] = prev["have"]
+                deduped_gaps[k] = gap_data
+            else:
+                if LEVEL_RANK.get(gap_data["have"], 0) > LEVEL_RANK.get(prev["have"], 0):
+                    prev["have"] = gap_data["have"]
+
+    db.run("DELETE FROM gaps")
+    for g in deduped_gaps.values():
+        db.run(
+            "INSERT INTO gaps(skill,demand,have,priority,why,updated_at) VALUES(?,?,?,?,?,?)",
+            g["skill"], g["demand"], g["have"], g["priority"], g["why"], now(),
+        )
+    return list(deduped_gaps.values())
 
 # ---------------------------------------------------------------- planner
 
