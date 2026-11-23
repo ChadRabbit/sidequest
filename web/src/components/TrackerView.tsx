@@ -3,6 +3,8 @@
 import React, { useState } from "react";
 import { Task, Gap, SkillItem, RunItem, Level, api, ApiError } from "@/lib/api";
 import { Tag } from "./Tag";
+import { LearningPlan } from "./LearningPlan";
+import { PostDrafts } from "./PostDrafts";
 
 interface TrackerViewProps {
   tasks: Task[];
@@ -92,7 +94,7 @@ export function TrackerView({
         </div>
       )}
 
-      {/* (a) Tasks grouped */}
+      {/* (a) Tasks grouped - Fix: Line 1 full title (no truncation), Line 2 mono meta */}
       <section className="space-y-4">
         <div className="flex items-baseline justify-between border-b border-border-subtle pb-2">
           <h2 className="font-serif text-xl font-normal text-ink">
@@ -122,20 +124,22 @@ export function TrackerView({
                     {group.tasks.map((task) => (
                       <div
                         key={task.id}
-                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 text-xs hover:bg-canvas/50 transition-colors"
+                        className="p-3 text-xs hover:bg-canvas/50 transition-colors space-y-1.5"
                       >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="font-medium text-ink truncate">
-                            {task.title}
-                          </span>
+                        {/* Line 1: full title, wrapping allowed, no truncation */}
+                        <div className="font-medium text-ink leading-snug break-words">
+                          {task.title}
+                        </div>
+                        {/* Line 2: mono meta (gap skill · hours · date) */}
+                        <div className="flex items-center gap-2 text-ink-secondary font-mono text-[11px] flex-wrap">
                           <Tag
                             label={task.gap_skill}
                             variant="neutral"
                             className="shrink-0 text-[10px]"
                           />
-                        </div>
-                        <div className="flex items-center gap-3 shrink-0 text-ink-secondary font-mono text-[11px]">
+                          <span>·</span>
                           <span>{task.hours}h</span>
+                          <span>·</span>
                           <span>
                             {(task.verified_at || task.started_at || task.created_at).slice(0, 10)}
                           </span>
@@ -149,6 +153,9 @@ export function TrackerView({
           })}
         </div>
       </section>
+
+      {/* Learning Plan Section */}
+      <LearningPlan />
 
       {/* (b) Skill gaps */}
       <section className="space-y-4">
@@ -253,6 +260,9 @@ export function TrackerView({
           </div>
         )}
       </section>
+
+      {/* LinkedIn Post Drafts Section */}
+      <PostDrafts />
 
       {/* Footer Line & Agent Runs */}
       <footer className="pt-8 border-t border-border-subtle space-y-4">

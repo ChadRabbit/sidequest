@@ -126,6 +126,131 @@ export interface ChatMessage {
   at: string;
 }
 
+// ----------------- Articles -----------------
+export interface ArticleSource {
+  title: string;
+  url: string;
+  why?: string;
+  verified: boolean;
+}
+
+export interface ArticleItem {
+  id: number;
+  task_id: number;
+  title: string;
+  reading_minutes: number;
+  body_md: string;
+  sources: ArticleSource[];
+  created_at: string;
+}
+
+// ----------------- Jobs -----------------
+export type JobVerdict = "apply" | "stretch" | "skip";
+
+export type ApplicationStatus =
+  | "saved"
+  | "preparing"
+  | "applied"
+  | "interview"
+  | "offer"
+  | "rejected"
+  | "withdrawn";
+
+export interface JobPosting {
+  posting_id: string;
+  board?: string;
+  company: string;
+  title: string;
+  url: string;
+  location: string;
+  fit: number; // 0..1
+  verdict: JobVerdict;
+  reasons: string[];
+  missing: string[];
+  scored_at: string;
+  application_status: ApplicationStatus | string | null;
+}
+
+export interface ApplicationKitRow {
+  id?: number;
+  posting_id: string;
+  status: ApplicationStatus | string;
+  resume_bullets_md?: string;
+  cover_note_md?: string;
+  talking_points_md?: string;
+  notes?: string | null;
+  applied_at?: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface JobApplication extends ApplicationKitRow {
+  title?: string;
+  company?: string;
+  url?: string;
+}
+
+// ----------------- Learning -----------------
+export type LearningKind = "course" | "certification" | "exam" | "book" | "practice";
+export type LearningStatus = "suggested" | "planned" | "in_progress" | "done" | "dismissed";
+
+export interface LearningRec {
+  id: number;
+  kind: LearningKind;
+  title: string;
+  provider: string;
+  url: string;
+  url_verified: number; // 0 | 1
+  cost: string;
+  hours: number;
+  impact: number; // 0..1
+  why: string;
+  gap_skill: string;
+  status: LearningStatus;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface LearningData {
+  summary: string;
+  recs: LearningRec[];
+}
+
+// ----------------- News -----------------
+export type NewsStatus = "new" | "saved" | "read" | "dismissed";
+
+export interface NewsItem {
+  id: string;
+  source: string;
+  title: string;
+  url: string;
+  published: string;
+  summary: string;
+  score: number;
+  why: string;
+  status: NewsStatus;
+}
+
+export interface NewsData {
+  items: NewsItem[];
+  errors?: unknown[];
+  summary?: string;
+}
+
+// ----------------- Posts -----------------
+export type PostStatus = "draft" | "posted" | "discarded";
+
+export interface PostDraft {
+  id: number;
+  task_id: number;
+  task_title?: string;
+  draft_md: string;
+  hook_options: string[];
+  status: PostStatus;
+  created_at: string;
+  updated_at: string;
+}
+
 export class ApiError extends Error {
   status: number;
   detail: string;
@@ -265,5 +390,126 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ message }),
     });
+  },
+
+  // ----------------- Articles Endpoints -----------------
+  async getArticles(taskId?: number): Promise<ArticleItem[]> {
+    const query = taskId !== undefined ? `?task_id=${taskId}` : "";
+    return request<ArticleItem[]>(`/api/articles${query}`);
+  },
+
+  async writePrimerForTask(taskId: number): Promise<ArticleItem> {
+    return request<ArticleItem>(`/api/articles/task/${taskId}`, {
+      method: "POST",
+    });
+  },
+
+  async getArticle(articleId: number): Promise<ArticleItem> {
+    return request<ArticleItem>(`/api/articles/${articleId}`);
+  },
+
+  // ----------------- Jobs Endpoints -----------------
+  async getJobs(verdict?: string, limit = 50): Promise<JobPosting[]> {
+    const params = new URLSearchParams();
+    if (verdict && verdict !== "all") {
+      params.set("verdict", verdict);
+    }
+    params.set("limit", String(limit));
+    return request<JobPosting[]>(`/api/jobs?${params.toString()}`);
+  },
+
+  async scoreJobs(): Promise<{ scored: number }> {
+    return request<{ scored: number }>("/api/jobs/score", {
+      method: "POST",
+    });
+  },
+
+  async prepareKit(postingId: string): Promise<ApplicationKitRow> {
+    const encodedId = encodeURIComponent(postingId);
+    return request<ApplicationKitRow>(`/api/jobs/${encodedId}/kit`, {
+      method: "POST",
+    });
+  },
+
+  async setApplicationStatus(
+    postingId: string,
+    status: string,
+    notes?: string | null
+  ): Promise<ApplicationKitRow> {
+    const encodedId = encodeURIComponent(postingId);
+    return request<ApplicationKitRow>(`/api/jobs/${encodedId}/application`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status, notes: notes ?? null }),
+    });
+  },
+
+  async getApplications(): Promise<JobApplication[]> {
+    return request<JobApplication[]>("/api/jobs/applications");
+  },
+
+  // ----------------- Learning Endpoints -----------------
+  async getLearning(): Promise<LearningData> {
+    return request<LearningData>("/api/learning");
+  },
+
+  async updateLearningStatus(id: number, status: string): Promise<LearningRec> {
+    return request<LearningRec>(`/api/learning/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    });
+  },
+
+  async refreshLearning(): Promise<LearningData> {
+    return request<LearningData>("/api/learning/refresh", {
+      method: "POST",
+    });
+  },
+
+  // ----------------- News Endpoints -----------------
+  async getNews(): Promise<NewsData> {
+    return request<NewsData>("/api/news");
+  },
+
+  async updateNewsStatus(id: string, status: NewsStatus): Promise<NewsItem> {
+    const encodedId = encodeURIComponent(id);
+    return request<NewsItem>(`/api/news/${encodedId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    });
+  },
+
+  async refreshNews(): Promise<NewsData> {
+    return request<NewsData>("/api/news/refresh", {
+      method: "POST",
+    });
+  },
+
+  // ----------------- Posts Endpoints -----------------
+  async getPosts(): Promise<PostDraft[]> {
+    return request<PostDraft[]>("/api/posts");
+  },
+
+  async updatePost(
+    id: number,
+    update: { status?: string; draft_md?: string }
+  ): Promise<PostDraft> {
+    return request<PostDraft>(`/api/posts/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(update),
+    });
+  },
+
+  async draftPostForTask(taskId: number): Promise<PostDraft> {
+    return request<PostDraft>(`/api/posts/task/${taskId}`, {
+      method: "POST",
+    });
+  },
+
+  async getPost(id: number): Promise<PostDraft> {
+    return request<PostDraft>(`/api/posts/${id}`);
   },
 };

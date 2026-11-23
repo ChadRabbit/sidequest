@@ -5,6 +5,7 @@ import { api, AppState, ApiError } from "@/lib/api";
 import { Header, TabType } from "@/components/Header";
 import { Onboarding } from "@/components/Onboarding";
 import { NowView } from "@/components/NowView";
+import { JobsView } from "@/components/JobsView";
 import { ChatView } from "@/components/ChatView";
 import { TrackerView } from "@/components/TrackerView";
 
@@ -94,7 +95,7 @@ export default function Home() {
 
   return (
     <main className="min-h-screen max-w-2xl mx-auto px-4 py-8">
-      {/* Header with Serif title & tabs */}
+      {/* Header with Serif title & tabs: Now · Jobs · Chat · Tracker */}
       <Header
         currentTab={activeTab}
         onSelectTab={setActiveTab}
@@ -111,6 +112,8 @@ export default function Home() {
             onRefresh={loadState}
           />
         )}
+
+        {activeTab === "jobs" && <JobsView />}
 
         {activeTab === "chat" && <ChatView />}
 

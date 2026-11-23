@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 import hashlib
+from urllib.parse import urlparse
 import html
 import json
 import re
@@ -268,8 +269,9 @@ def fetch_items(
 
         for item in feed_items:
             item_url = (item.get("url") or "").strip()
-            if not item_url:
-                continue
+            parsed = urlparse(item_url)
+            if parsed.scheme not in ("http", "https") or not parsed.netloc:
+                continue  # feed content is third-party: never store javascript:, data: or relative links
 
             pub = item.get("published") or ""
             if not is_within_days(pub, days=3, now_dt=now_dt):

@@ -4,6 +4,8 @@ import React, { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { Task, DailyNote, PipelineState, api, ApiError } from "@/lib/api";
 import { TaskCard } from "./TaskCard";
+import { ArticleCard } from "./ArticleCard";
+import { NewsList } from "./NewsList";
 
 interface NowViewProps {
   dailyNote: DailyNote | null;
@@ -63,7 +65,12 @@ export function NowView({
         </section>
       ) : null}
 
-      {/* 2. Active Task Card */}
+      {/* 2. Read first (ArticleCard) shown above task card when there is an active task */}
+      {activeTask && (
+        <ArticleCard taskId={activeTask.id} />
+      )}
+
+      {/* 3. Current Assignment */}
       <section className="space-y-4">
         <div className="flex items-center justify-between">
           <span className="font-mono text-xs uppercase tracking-wider text-ink-secondary">
@@ -115,6 +122,9 @@ export function NowView({
           </div>
         )}
       </section>
+
+      {/* 4. For you today (NewsList) */}
+      <NewsList />
     </div>
   );
 }

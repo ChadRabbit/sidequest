@@ -1,6 +1,6 @@
 import React from "react";
 
-export type TabType = "now" | "chat" | "tracker";
+export type TabType = "now" | "jobs" | "chat" | "tracker";
 
 interface HeaderProps {
   currentTab: TabType;
@@ -11,13 +11,14 @@ interface HeaderProps {
 export function Header({ currentTab, onSelectTab, isRunning }: HeaderProps) {
   const tabs: { key: TabType; label: string }[] = [
     { key: "now", label: "Now" },
+    { key: "jobs", label: "Jobs" },
     { key: "chat", label: "Chat" },
     { key: "tracker", label: "Tracker" },
   ];
 
   return (
     <header className="border-b border-border-subtle py-4 mb-8">
-      <div className="flex items-baseline justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-3">
         <div className="flex items-baseline gap-2">
           <h1 className="font-serif text-2xl font-normal tracking-tight text-ink">
             Sidequest
@@ -33,7 +34,7 @@ export function Header({ currentTab, onSelectTab, isRunning }: HeaderProps) {
         </div>
 
         <nav
-          className="flex items-center gap-4 sm:gap-6 text-sm"
+          className="flex items-center gap-2.5 sm:gap-5 text-xs sm:text-sm flex-wrap"
           aria-label="Main tabs"
           role="tablist"
         >
@@ -51,7 +52,7 @@ export function Header({ currentTab, onSelectTab, isRunning }: HeaderProps) {
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => onSelectTab(tab.key)}
-                  className={`relative py-1 transition-colors text-sm focus:outline-none focus-visible:ring-1 focus-visible:ring-ink ${
+                  className={`relative py-1 transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-ink cursor-pointer ${
                     isActive
                       ? "text-ink font-medium border-b-2 border-ink"
                       : "text-ink-secondary hover:text-ink"
