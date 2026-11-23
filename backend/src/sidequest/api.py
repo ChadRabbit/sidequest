@@ -201,6 +201,13 @@ def events(task_id: int):
     return db.all("SELECT kind,detail,at FROM task_events WHERE task_id=? ORDER BY id", task_id)
 
 
+@app.get("/api/market/salaries")
+def salaries():
+    """Pay ranges stated in the collected postings (yearly)."""
+    from .agents.market import posting_salaries
+    return posting_salaries(db)
+
+
 @app.get("/api/chat")
 def chat_history():
     return db.all("SELECT role,content,at FROM chat ORDER BY id")

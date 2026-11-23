@@ -52,6 +52,10 @@ class PostingSkills(BaseModel):
         description="Certifications or exams the posting names (e.g. 'AWS Solutions Architect Associate'); empty if none")
     seniority: str = Field(default="", description="intern / junior / mid / senior / staff+ as stated or implied")
     remote_ok: bool = Field(default=False, description="True if remote or hybrid-remote is allowed")
+    comp_low: float | None = Field(default=None, description="Lowest base pay stated in the posting, as a number; null if none")
+    comp_high: float | None = Field(default=None, description="Highest base pay stated; null if none")
+    currency: str = Field(default="", description="ISO code of the stated pay, e.g. USD, INR, GBP; empty if none")
+    comp_period: str = Field(default="", description="year or hour or month, as stated; empty if none")
 
 
 # ---------- assessor ----------

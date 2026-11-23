@@ -169,7 +169,8 @@ SYSTEM = (
     "You extract the skills a job posting requires. Use short common skill names (e.g. 'Python', "
     "'LLM evals', 'RAG', 'Customer-facing communication', 'System design', 'Kubernetes'). "
     "must_have = stated requirements; nice_to_have = preferred/bonus. Skip perks, benefits and degrees. "
-    "List any named certifications or exams separately. If the text is only a title, infer conservatively."
+    "List any named certifications or exams separately. If the text is only a title, infer conservatively. "
+    "Fill comp_low/comp_high/currency/comp_period ONLY when the posting states a pay range or number; never estimate."
 )
 
 
@@ -206,3 +207,21 @@ def cert_demand(db: DB) -> list[tuple[str, int]]:
             display.setdefault(c.lower(), c)
             counts[c.lower()] += 1
     return [(display[k], v) for k, v in counts.most_common(20)]
+
+
+def posting_salaries(db: DB) -> list[dict]:
+    """Pay ranges stated in postings (pay-transparency laws make many US postings list them).
+    Grouped by company and title, yearly figures only, with the posting as the source."""
+    out = []
+    for r in db.all("SELECT company, title, location, url, skills FROM postings WHERE skills IS NOT NULL"):
+        ps = json.loads(r["skills"])
+        lo, hi, cur, per = ps.get("comp_low"), ps.get("comp_high"), ps.get("currency"), ps.get("comp_period")
+        if not (lo or hi) or not cur:
+            continue
+        if per == "hour":
+            lo, hi, per = (lo or 0) * 2080 or None, (hi or 0) * 2080 or None, "year"
+        if per not in ("year", ""):
+            continue
+        out.append({"company": r["company"], "title": r["title"], "location": r["location"], "url": r["url"],
+                    "low": lo, "high": hi, "currency": cur, "seniority": ps.get("seniority", "")})
+    return sorted(out, key=lambda x: (x["currency"], -(x["high"] or x["low"] or 0)))

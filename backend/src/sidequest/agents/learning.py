@@ -109,7 +109,8 @@ SYSTEM_PROMPT = (
     "Be honest: if job postings for their target role rarely ask for certifications, state that clearly in the summary "
     "and prioritize courses, books, or practice over expensive credentials. "
     "Provide at most 8 recommendations. For each recommendation, cite concrete data in `why` "
-    "(e.g. 'named in 3 of 58 postings' or 'closes your top gap: LLM evals'). "
+    "(e.g. 'named in 3 of 58 postings', 'closes your top gap: LLM evals', or 'praised in 9 Reddit threads, "
+    "criticised in 2' from community_course_signal when present). "
     "Do not repeat any existing planned, in-progress, done, or dismissed learning items. "
     "Never invent URLs: provide a URL only if it is real and known, otherwise leave it as empty string ''."
 )
@@ -134,6 +135,8 @@ def recommend(db: DB, llm: LLM) -> dict:
         "skills": skills,
         "cert_counts": cert_data[:15],
         "postings_analysed": n_postings,
+        # what practitioners on Reddit/Telegram said about courses and certs (mentions, sentiment, upvotes)
+        "community_course_signal": (db.get_json("community_courses_top") or [])[:10],
         "existing_recommendations": existing,
     }
 

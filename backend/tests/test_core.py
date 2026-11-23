@@ -119,3 +119,15 @@ def test_repo_digest_reads_recent_commits(tmp_path):
 def test_strict_schema_keeps_fields_named_title():
     s = strict_schema(TaskBrief)
     assert "title" in s["properties"] and "title" in s["required"]
+
+
+def test_posting_salaries_reads_stated_ranges_only(db):
+    rows = [{"must_have": [], "nice_to_have": [], "comp_low": 180000, "comp_high": 240000, "currency": "USD", "comp_period": "year"},
+            {"must_have": [], "nice_to_have": [], "comp_low": 90, "comp_high": 110, "currency": "USD", "comp_period": "hour"},
+            {"must_have": [], "nice_to_have": []}]
+    for i, sk in enumerate(rows):
+        db.run("INSERT INTO postings(id,board,company,title,skills,fetched_at) VALUES(?,?,?,?,?,?)",
+               f"s{i}", "x", "c", "FDE", json.dumps(sk), now())
+    out = market.posting_salaries(db)
+    assert len(out) == 2
+    assert {o["high"] for o in out} == {240000, 110 * 2080}
