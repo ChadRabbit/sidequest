@@ -251,6 +251,85 @@ export interface PostDraft {
   updated_at: string;
 }
 
+// ----------------- Market & Community -----------------
+export interface PostingSalary {
+  company: string;
+  title: string;
+  location?: string;
+  url?: string;
+  low?: number | null;
+  high?: number | null;
+  currency: string;
+  seniority?: string;
+}
+
+export interface CommunityStatus {
+  sources?: Record<string, boolean>;
+  configured?: Record<string, boolean>;
+  last_run?: {
+    id?: number;
+    stage?: string;
+    status?: string;
+    detail?: string;
+    started_at?: string;
+    finished_at?: string;
+  } | null;
+  counts?: {
+    raw?: number;
+    unprocessed?: number;
+    facts?: number;
+  };
+  [key: string]: unknown;
+}
+
+export interface CommunitySalary {
+  role: string;
+  level?: string;
+  location?: string;
+  currency: string;
+  n: number;
+  median_low?: number | null;
+  median_high?: number | null;
+  median?: number | null;
+  min?: number | null;
+  max?: number | null;
+  urls: string[];
+}
+
+export interface CommunityCourse {
+  subject: string;
+  mentions: number;
+  positive: number;
+  negative: number;
+  score?: number;
+  sum_scores?: number;
+  urls: string[];
+  rank?: number;
+}
+
+export interface CommunityInterviewNote {
+  id?: number | string;
+  raw_id?: string;
+  kind?: string;
+  company?: string;
+  role?: string;
+  detail?: string;
+  subject?: string;
+  sentiment?: string;
+  url?: string;
+  created_at?: string;
+  [key: string]: unknown;
+}
+
+export interface CommunityQuestion {
+  question: string;
+  count: number;
+  companies?: string[];
+  roles?: string[];
+  urls?: string[];
+  [key: string]: unknown;
+}
+
 export class ApiError extends Error {
   status: number;
   detail: string;
@@ -511,5 +590,32 @@ export const api = {
 
   async getPost(id: number): Promise<PostDraft> {
     return request<PostDraft>(`/api/posts/${id}`);
+  },
+
+  // ----------------- Market & Community Endpoints -----------------
+  async getPostingSalaries(): Promise<PostingSalary[]> {
+    return request<PostingSalary[]>("/api/market/salaries");
+  },
+
+  async getCommunityStatus(): Promise<CommunityStatus> {
+    return request<CommunityStatus>("/api/community/status");
+  },
+
+  async getCommunitySalaries(role?: string): Promise<CommunitySalary[]> {
+    const query = role ? `?role=${encodeURIComponent(role)}` : "";
+    return request<CommunitySalary[]>(`/api/community/salaries${query}`);
+  },
+
+  async getCommunityCourses(): Promise<CommunityCourse[]> {
+    return request<CommunityCourse[]>("/api/community/courses");
+  },
+
+  async getCommunityInterviews(company?: string): Promise<CommunityInterviewNote[]> {
+    const query = company ? `?company=${encodeURIComponent(company)}` : "";
+    return request<CommunityInterviewNote[]>(`/api/community/interviews${query}`);
+  },
+
+  async getCommunityQuestions(): Promise<CommunityQuestion[]> {
+    return request<CommunityQuestion[]>("/api/community/questions");
   },
 };

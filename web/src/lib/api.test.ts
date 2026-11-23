@@ -619,3 +619,146 @@ test("api posts: getPosts, updatePost, draftPostForTask", async () => {
     globalThis.fetch = originalFetch;
   }
 });
+
+test("api market & community: getPostingSalaries, getCommunityStatus, getCommunitySalaries, getCommunityCourses, getCommunityInterviews, getCommunityQuestions", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    const urlsCalled: string[] = [];
+
+    globalThis.fetch = async (input: RequestInfo | URL) => {
+      const url = String(input);
+      urlsCalled.push(url);
+
+      if (url.endsWith("/api/market/salaries")) {
+        return new Response(
+          JSON.stringify([
+            {
+              company: "Acme",
+              title: "Senior AI Engineer",
+              location: "Remote, US",
+              url: "https://acme.com/jobs/1",
+              low: 180000,
+              high: 240000,
+              currency: "USD",
+              seniority: "senior",
+            },
+          ]),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+
+      if (url.endsWith("/api/community/status")) {
+        return new Response(
+          JSON.stringify({
+            sources: { reddit: true, telegram: false },
+            configured: { reddit: true, telegram: false },
+            counts: { raw: 10, unprocessed: 2, facts: 8 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+
+      if (url.includes("/api/community/salaries")) {
+        return new Response(
+          JSON.stringify([
+            {
+              role: "AI Engineer",
+              level: "Senior",
+              location: "US",
+              currency: "USD",
+              n: 4,
+              median_low: 190000,
+              median_high: 220000,
+              median: 205000,
+              min: 180000,
+              max: 230000,
+              urls: ["https://reddit.com/r/cscareerquestions/1"],
+            },
+          ]),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+
+      if (url.endsWith("/api/community/courses")) {
+        return new Response(
+          JSON.stringify([
+            {
+              subject: "DeepLearning.AI",
+              mentions: 12,
+              positive: 10,
+              negative: 1,
+              score: 25,
+              urls: ["https://reddit.com/r/MachineLearning/1"],
+              rank: 9.5,
+            },
+          ]),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+
+      if (url.includes("/api/community/interviews")) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: 1,
+              company: "Acme",
+              role: "AI Engineer",
+              detail: "System design asked about vector index scaling",
+              sentiment: "positive",
+              url: "https://reddit.com/r/interviews/1",
+            },
+          ]),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+
+      if (url.endsWith("/api/community/questions")) {
+        return new Response(
+          JSON.stringify([
+            {
+              question: "How to evaluate agent workflows?",
+              count: 7,
+              urls: ["https://t.me/c/1"],
+            },
+          ]),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+
+      return new Response(JSON.stringify({ error: "not found" }), {
+        status: 404,
+        headers: { "Content-Type": "application/json" },
+      });
+    };
+
+    const postings = await api.getPostingSalaries();
+    assert.equal(postings.length, 1);
+    assert.equal(postings[0].company, "Acme");
+    assert.equal(postings[0].low, 180000);
+
+    const status = await api.getCommunityStatus();
+    assert.equal(status.configured?.reddit, true);
+    assert.equal(status.counts?.facts, 8);
+
+    const commSalaries = await api.getCommunitySalaries("AI Engineer");
+    assert.equal(commSalaries.length, 1);
+    assert.equal(commSalaries[0].n, 4);
+    assert.ok(urlsCalled.some((u) => u.includes("role=AI%20Engineer")));
+
+    const courses = await api.getCommunityCourses();
+    assert.equal(courses.length, 1);
+    assert.equal(courses[0].subject, "DeepLearning.AI");
+    assert.equal(courses[0].positive, 10);
+
+    const interviews = await api.getCommunityInterviews("Acme");
+    assert.equal(interviews.length, 1);
+    assert.equal(interviews[0].company, "Acme");
+    assert.ok(urlsCalled.some((u) => u.includes("company=Acme")));
+
+    const questions = await api.getCommunityQuestions();
+    assert.equal(questions.length, 1);
+    assert.equal(questions[0].count, 7);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

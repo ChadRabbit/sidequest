@@ -4,6 +4,7 @@ import { safeHref } from "@/lib/safeHref";
 import React, { useState, useEffect, useCallback } from "react";
 import { api, LearningData, LearningRec, ApiError } from "@/lib/api";
 import { Tag } from "./Tag";
+import { CommunitySignal } from "./CommunitySignal";
 
 export function LearningPlan() {
   const [data, setData] = useState<LearningData | null>(null);
@@ -73,7 +74,7 @@ export function LearningPlan() {
   };
 
   if (hidden) {
-    return null;
+    return <CommunitySignal />;
   }
 
   if (loading) {
@@ -87,7 +88,7 @@ export function LearningPlan() {
   }
 
   if (!data) {
-    return null;
+    return <CommunitySignal />;
   }
 
   const recs = data.recs || [];
@@ -239,6 +240,9 @@ export function LearningPlan() {
           </div>
         )}
       </div>
+
+      {/* Community Signal: What practitioners say */}
+      <CommunitySignal />
     </section>
   );
 }

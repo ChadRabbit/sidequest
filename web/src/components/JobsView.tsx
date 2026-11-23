@@ -8,9 +8,11 @@ import {
   JobPosting,
   JobApplication,
   ApplicationKitRow,
+  CommunityInterviewNote,
   ApiError,
 } from "@/lib/api";
 import { Tag } from "./Tag";
+import { PayRanges } from "./PayRanges";
 
 export function JobsView() {
   const [jobs, setJobs] = useState<JobPosting[]>([]);
@@ -31,6 +33,10 @@ export function JobsView() {
   // Scoring state
   const [isScoring, setIsScoring] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  // Community interview notes cache & loading state (keyed by lowercase company)
+  const [interviewNotes, setInterviewNotes] = useState<Record<string, CommunityInterviewNote[]>>({});
+  const [fetchingInterviewCompanies, setFetchingInterviewCompanies] = useState<Record<string, boolean>>({});
 
   const loadData = useCallback(async () => {
     try {
@@ -60,6 +66,34 @@ export function JobsView() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  // Lazily fetch community interview notes when a job row expands
+  useEffect(() => {
+    if (!expandedId) return;
+    const job = jobs.find((j) => j.posting_id === expandedId);
+    if (!job || !job.company) return;
+
+    const companyKey = job.company.toLowerCase().trim();
+    if (interviewNotes[companyKey] !== undefined || fetchingInterviewCompanies[companyKey]) {
+      return;
+    }
+
+    setFetchingInterviewCompanies((prev) => ({ ...prev, [companyKey]: true }));
+    api
+      .getCommunityInterviews(job.company)
+      .then((res) => {
+        setInterviewNotes((prev) => ({
+          ...prev,
+          [companyKey]: Array.isArray(res) ? res : [],
+        }));
+      })
+      .catch(() => {
+        setInterviewNotes((prev) => ({ ...prev, [companyKey]: [] }));
+      })
+      .finally(() => {
+        setFetchingInterviewCompanies((prev) => ({ ...prev, [companyKey]: false }));
+      });
+  }, [expandedId, jobs, interviewNotes, fetchingInterviewCompanies]);
 
   const handleScoreJobs = async () => {
     setActionError(null);
@@ -376,6 +410,64 @@ export function JobsView() {
                         </div>
                       </div>
 
+                      {/* Community Interview Notes */}
+                      {(() => {
+                        const companyKey = (job.company || "").toLowerCase().trim();
+                        const notes = interviewNotes[companyKey] || [];
+                        if (notes.length === 0) return null;
+
+                        return (
+                          <div className="space-y-2 pt-3 border-t border-border-subtle">
+                            <span className="font-mono text-[11px] uppercase tracking-wider text-ink-secondary block">
+                              Interview notes from the community
+                            </span>
+                            <div className="space-y-2">
+                              {notes.slice(0, 3).map((note, nIdx) => {
+                                const noteHref = safeHref(note.url);
+                                const sentimentVariant =
+                                  (note.sentiment || "").toLowerCase() === "positive"
+                                    ? "verified"
+                                    : (note.sentiment || "").toLowerCase() === "negative"
+                                    ? "failed"
+                                    : "neutral";
+
+                                return (
+                                  <div
+                                    key={note.id || nIdx}
+                                    className="p-3 rounded border border-border-subtle bg-canvas-card space-y-1.5"
+                                  >
+                                    <div className="flex items-start justify-between gap-2">
+                                      <p className="text-xs text-ink leading-relaxed flex-1 break-words">
+                                        {note.detail || note.subject || "Interview experience reported"}
+                                      </p>
+                                      {note.sentiment && (
+                                        <Tag
+                                          label={note.sentiment}
+                                          variant={sentimentVariant}
+                                          className="text-[10px] shrink-0"
+                                        />
+                                      )}
+                                    </div>
+                                    {noteHref && (
+                                      <div className="pt-0.5">
+                                        <a
+                                          href={noteHref}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="text-[11px] font-mono text-ink-secondary hover:text-ink underline inline-flex items-center gap-1"
+                                        >
+                                          Source ↗
+                                        </a>
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })()}
+
                       {/* Prepared Application Kit blocks */}
                       {kit && (
                         <div className="space-y-4 pt-3 border-t border-border-subtle">
@@ -476,6 +568,9 @@ export function JobsView() {
           </div>
         )}
       </section>
+
+      {/* Pay ranges: Stated in postings & Reported by people */}
+      <PayRanges />
 
       {/* Section: Your applications */}
       {applications.length > 0 && (
