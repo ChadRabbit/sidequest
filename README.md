@@ -67,6 +67,24 @@ claude mcp add sidequest -- uv --directory ~/workplace/sidequest/backend run sid
 Tools: `get_current_task`, `get_reading`, `log_progress`, `submit_for_verification`, `get_skill_gaps`,
 `get_job_matches`, `get_learning_plan`, `ask_advisor`.
 
+## Community: Reddit and Telegram (optional)
+
+Sidequest reads what practitioners say (courses worth it, real salaries, interview experiences, recurring
+questions, job leads) through the platforms' **official APIs**. Nothing is scraped from logged-in pages.
+
+**Reddit** (free for personal use):
+1. Go to https://www.reddit.com/prefs/apps → "create another app" → type **script**, any name, redirect `http://localhost`.
+2. Put these in `~/.sidequest/.env` (outside the repo, one `KEY=value` per line):
+   `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`, `REDDIT_USERNAME`, `REDDIT_PASSWORD`.
+
+**Telegram:**
+1. Get `api_id` and `api_hash` at https://my.telegram.org → API development tools; add them to `~/.sidequest/.env` as `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`.
+2. Log in once yourself (it asks for your phone number and the code Telegram sends):
+   `cd backend && uv run python -m sidequest.agents.community telegram-login`
+3. List the channels/groups to read in `~/.sidequest/config.json`: `"community": {"telegram": ["channel_username", ...]}`.
+
+Either source is skipped (with a note in the run log) until it is set up.
+
 ## Run it every morning (opt-in)
 
 `./scripts/install-schedule.sh` installs a launchd job that runs the daily flow at 07:00 (it spends model quota

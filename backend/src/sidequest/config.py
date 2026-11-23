@@ -35,6 +35,23 @@ DEFAULTS: dict = {
 }
 
 
+def load_env_file(path: Path | None = None) -> None:
+    """KEY=VALUE lines from ~/.sidequest/.env (outside the repo, so secrets never get committed).
+    Existing environment variables win."""
+    path = path or HOME / ".env"
+    if not path.exists():
+        return
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+load_env_file()
+
+
 @dataclass
 class Settings:
     data: dict = field(default_factory=dict)
