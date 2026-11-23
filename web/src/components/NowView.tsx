@@ -6,6 +6,8 @@ import { Task, DailyNote, PipelineState, api, ApiError } from "@/lib/api";
 import { TaskCard } from "./TaskCard";
 import { ArticleCard } from "./ArticleCard";
 import { NewsList } from "./NewsList";
+import { PrepWeek } from "./PrepWeek";
+import { ReviewCards } from "./ReviewCards";
 
 interface NowViewProps {
   dailyNote: DailyNote | null;
@@ -123,7 +125,13 @@ export function NowView({
         )}
       </section>
 
-      {/* 4. For you today (NewsList) */}
+      {/* 4. This week's prep sprint */}
+      <PrepWeek onProgressLogged={onRefresh} />
+
+      {/* 5. Spaced-repetition due review cards */}
+      <ReviewCards />
+
+      {/* 6. For you today (NewsList) */}
       <NewsList />
     </div>
   );

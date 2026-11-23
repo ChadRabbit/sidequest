@@ -5,6 +5,9 @@ import { Task, Gap, SkillItem, RunItem, Level, api, ApiError } from "@/lib/api";
 import { Tag } from "./Tag";
 import { LearningPlan } from "./LearningPlan";
 import { PostDrafts } from "./PostDrafts";
+import { Readiness } from "./Readiness";
+import { Roadmap } from "./Roadmap";
+import { QuizFlow } from "./QuizFlow";
 
 interface TrackerViewProps {
   tasks: Task[];
@@ -28,6 +31,20 @@ export function TrackerView({
   const [expandedSkill, setExpandedSkill] = useState<string | null>(null);
   const [isAgentRunning, setIsAgentRunning] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [prepRefreshKey, setPrepRefreshKey] = useState(0);
+
+  const handlePrepRefresh = () => {
+    setPrepRefreshKey((k) => k + 1);
+    onRefresh();
+  };
+
+  const knownSkills = Array.from(
+    new Set([
+      ...gaps.map((g) => g.skill),
+      ...skills.map((s) => s.skill),
+      ...tasks.map((t) => t.gap_skill),
+    ].filter(Boolean))
+  );
 
   const handleRunAgents = async () => {
     setActionError(null);
@@ -93,6 +110,21 @@ export function TrackerView({
           {actionError}
         </div>
       )}
+
+      {/* Role Readiness Gauge & Per-Skill Breakdown */}
+      <Readiness refreshKey={prepRefreshKey} />
+
+      {/* Prep Strategy Roadmap & Hour Logging */}
+      <Roadmap
+        refreshKey={prepRefreshKey}
+        onProgressLogged={handlePrepRefresh}
+      />
+
+      {/* Interactive Skill Quiz Flow */}
+      <QuizFlow
+        skills={knownSkills}
+        onQuizCompleted={() => handlePrepRefresh()}
+      />
 
       {/* (a) Tasks grouped - Fix: Line 1 full title (no truncation), Line 2 mono meta */}
       <section className="space-y-4">

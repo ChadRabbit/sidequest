@@ -2,6 +2,17 @@
  * Sidequest API Client & TypeScript Schema Definitions
  */
 
+/** Links come from third-party feeds, job boards and model output: only render http(s) URLs as links. */
+export function safeHref(url: string | null | undefined): string | undefined {
+  if (!url) return undefined;
+  try {
+    const u = new URL(url);
+    return u.protocol === "http:" || u.protocol === "https:" ? u.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export type Level = "none" | "exposure" | "working" | "strong";
 
 export interface Profile {
@@ -330,6 +341,182 @@ export interface CommunityQuestion {
   [key: string]: unknown;
 }
 
+// ----------------- Prep Engine -----------------
+export interface PrepPick {
+  resource_id: number;
+  title: string;
+  kind: string;
+  url?: string;
+  verified?: number;
+  hours: number;
+  cost_inr?: number;
+  skills?: Record<string, number>;
+  value?: number;
+  cert_bonus?: number;
+  required_by?: number | null;
+}
+
+export interface PrepWeekItem {
+  id?: number | string;
+  resource_id?: number;
+  title: string;
+  kind: string;
+  skill?: string;
+  skills?: Record<string, number> | string[];
+  url?: string;
+  hours: number;
+  logged_hours?: number;
+  done?: boolean;
+}
+
+export interface PrepWeekBlock {
+  week?: number;
+  start?: string;
+  hours: number;
+  items: PrepWeekItem[];
+}
+
+export interface PrepMilestone {
+  id?: number | string;
+  index: number;
+  title: string;
+  start_week: number;
+  end_week: number;
+  hours: number;
+  items: number[];
+  skills?: string[];
+  status?: "completed" | "current" | "upcoming" | string;
+  check?: {
+    kind: string;
+    resource_id: number;
+    target: string;
+  };
+  capstone?: {
+    task_id?: number;
+    title?: string;
+    check?: string;
+  } | null;
+}
+
+export interface PrepPlanDetail {
+  id?: number;
+  version?: number;
+  created_at?: string;
+  reason?: string;
+  rationale_md?: string;
+  start_date?: string;
+  weeks_to_deadline?: number;
+  hours_per_week?: number;
+  hours_budget?: number;
+  money_budget_inr?: number | null;
+  hours_planned?: number;
+  cost_planned_inr?: number;
+  needs?: Record<string, number>;
+  coverage?: number;
+  picks?: PrepPick[];
+  order?: number[];
+  milestones?: PrepMilestone[];
+  weekly?: PrepWeekBlock[];
+  skipped?: Array<{ resource_id: number; title: string; reason: string }>;
+  notes?: string[];
+}
+
+export interface PrepPlan extends PrepPlanDetail {
+  plan?: PrepPlanDetail | null;
+  this_week?: PrepWeekBlock | PrepWeekItem[] | null;
+  history?: Array<{
+    id: number;
+    version: number;
+    created_at: string;
+    reason: string;
+    hours_budget: number;
+  }>;
+}
+
+export interface PrepSkillReadiness {
+  skill: string;
+  demand: number; // 0..1
+  level: Level | string;
+  level_score: number; // 0..3
+  contribution: number; // 0..100
+}
+
+export interface PrepReadiness {
+  score: number; // 0..100
+  by_skill: PrepSkillReadiness[];
+  trend: number[];
+  projected_date_80?: string | null;
+}
+
+export interface PrepProgressPayload {
+  resource_id?: number;
+  item_id?: number | string;
+  kind?: "started" | "hours" | "quiz" | "finished" | "certificate" | "dropped" | string;
+  skill?: string;
+  hours?: number;
+  score?: number;
+  note?: string;
+  done?: boolean;
+}
+
+export interface PrepProgressResult {
+  id: number;
+  [key: string]: unknown;
+}
+
+// ----------------- Quizzes & Review Cards -----------------
+export interface ReviewCard {
+  id: number;
+  skill: string;
+  question: string;
+  answer_key?: string;
+  interval_days: number;
+  due: string;
+  reps: number;
+  lapses: number;
+  last_result?: string | null;
+}
+
+export interface ReviewCardAnswerResult extends ReviewCard {
+  score: number;
+  passed: boolean;
+  feedback: string;
+}
+
+export interface QuizQuestion {
+  question: string;
+  rubric?: string;
+  options?: string[];
+  answer_key?: string;
+}
+
+export interface Quiz {
+  id: number;
+  subject: string;
+  source: string;
+  skill: string;
+  questions: QuizQuestion[];
+  created_at?: string;
+}
+
+export interface QuizQuestionGrade {
+  score: number;
+  feedback: string;
+}
+
+export interface QuizAttemptResult {
+  id: number;
+  quiz_id: number;
+  answers: string[];
+  scores: number[];
+  grades: QuizQuestionGrade[];
+  total: number;
+  passed: boolean;
+  feedback_md: string;
+  cards_created: number;
+  at: string;
+}
+
 export class ApiError extends Error {
   status: number;
   detail: string;
@@ -618,4 +805,175 @@ export const api = {
   async getCommunityQuestions(): Promise<CommunityQuestion[]> {
     return request<CommunityQuestion[]>("/api/community/questions");
   },
+
+  // ----------------- Prep Endpoints -----------------
+  async getPrepPlan(): Promise<PrepPlan | null> {
+    try {
+      const raw = await request<PrepPlan>("/api/prep/plan");
+      if (!raw) return null;
+      const inner = raw.plan ?? null;
+      return {
+        ...(inner || {}),
+        ...raw,
+        plan: inner,
+        this_week: raw.this_week ?? null,
+        milestones: raw.milestones ?? inner?.milestones ?? [],
+        picks: raw.picks ?? inner?.picks ?? [],
+        weekly: raw.weekly ?? inner?.weekly ?? [],
+        rationale_md: raw.rationale_md ?? inner?.rationale_md ?? "",
+      };
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        return null;
+      }
+      throw err;
+    }
+  },
+
+  async getPrepReadiness(): Promise<PrepReadiness | null> {
+    try {
+      return await request<PrepReadiness>("/api/prep/readiness");
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        return null;
+      }
+      throw err;
+    }
+  },
+
+  async logPrepProgress(payload: PrepProgressPayload): Promise<PrepProgressResult> {
+    const rawId = payload.resource_id ?? payload.item_id ?? 0;
+    const resource_id = typeof rawId === "number" ? rawId : Number(rawId) || 0;
+    const kind = payload.kind ?? (payload.done ? "finished" : "hours");
+    const hours =
+      payload.hours !== undefined
+        ? payload.hours
+        : kind === "hours"
+        ? 1
+        : null;
+    const noteParts: string[] = [];
+    if (payload.skill && !payload.note?.includes(payload.skill)) {
+      noteParts.push(`[${payload.skill}]`);
+    }
+    if (payload.note) {
+      noteParts.push(payload.note);
+    }
+
+    return request<PrepProgressResult>("/api/prep/progress", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        resource_id,
+        kind,
+        hours,
+        score: payload.score ?? null,
+        note: noteParts.join(" ").trim(),
+      }),
+    });
+  },
+
+  // ----------------- Quiz & Flashcard Endpoints -----------------
+  async getDueCards(limit?: number): Promise<ReviewCard[] | null> {
+    try {
+      const cards = await request<ReviewCard[]>("/api/quiz/cards/due");
+      if (!Array.isArray(cards)) return [];
+      if (limit !== undefined && limit > 0) {
+        return cards.slice(0, limit);
+      }
+      return cards;
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        return null;
+      }
+      throw err;
+    }
+  },
+
+  async answerCard(
+    cardId: number | string,
+    payload: { quality?: number; rating?: string | number; answer?: string }
+  ): Promise<ReviewCardAnswerResult> {
+    const encodedId = encodeURIComponent(String(cardId));
+    const answer =
+      payload.answer ??
+      (payload.rating !== undefined ? String(payload.rating) : undefined) ??
+      (payload.quality !== undefined ? String(payload.quality) : "");
+
+    return request<ReviewCardAnswerResult>(`/api/quiz/cards/${encodedId}/answer`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...payload,
+        answer,
+      }),
+    });
+  },
+
+  async makeQuiz(payload: {
+    source?: string;
+    skill?: string;
+    subject_text?: string;
+    count?: number;
+  }): Promise<Quiz> {
+    const trimmedSkill = payload.skill?.trim() || undefined;
+    const source =
+      payload.source?.trim() ||
+      (trimmedSkill ? `skill:${trimmedSkill}` : "skill:general");
+
+    return request<Quiz>("/api/quiz/make", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        source,
+        skill: trimmedSkill ?? null,
+        subject_text: payload.subject_text ?? null,
+      }),
+    });
+  },
+
+  async getQuiz(quizId: number | string): Promise<Quiz> {
+    const encodedId = encodeURIComponent(String(quizId));
+    return request<Quiz>(`/api/quiz/${encodedId}`);
+  },
+
+  async submitQuizAttempt(
+    quizId: number | string,
+    payload: { answers: Record<string, unknown> | Array<unknown> }
+  ): Promise<QuizAttemptResult> {
+    const encodedId = encodeURIComponent(String(quizId));
+    let normalizedAnswers: string[] = [];
+
+    if (Array.isArray(payload.answers)) {
+      normalizedAnswers = payload.answers.map((item) => {
+        if (typeof item === "string") return item;
+        if (item && typeof item === "object" && "answer" in item) {
+          return String((item as { answer?: unknown }).answer ?? "");
+        }
+        return String(item ?? "");
+      });
+    } else if (payload.answers && typeof payload.answers === "object") {
+      const entries = Object.entries(payload.answers).sort(([a], [b]) => {
+        const na = Number(a);
+        const nb = Number(b);
+        if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb;
+        return a.localeCompare(b);
+      });
+      normalizedAnswers = entries.map(([, val]) => String(val ?? ""));
+    }
+
+    return request<QuizAttemptResult>(`/api/quiz/${encodedId}/attempt`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ answers: normalizedAnswers }),
+    });
+  },
 };
+
+export const getPrepPlan = api.getPrepPlan;
+export const getPrepReadiness = api.getPrepReadiness;
+export const logPrepProgress = api.logPrepProgress;
+export const getDueCards = api.getDueCards;
+export const answerCard = api.answerCard;
+export const makeQuiz = api.makeQuiz;
+export const getQuiz = api.getQuiz;
+export const submitQuizAttempt = api.submitQuizAttempt;
