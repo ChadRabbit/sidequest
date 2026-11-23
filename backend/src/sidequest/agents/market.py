@@ -24,6 +24,15 @@ from ..schemas import PostingSkills
 
 UA = {"User-Agent": "sidequest/0.1 (personal job-market research)"}
 
+# Job-board slugs -> how people write the company name (settings["company_names"] can add more).
+COMPANY_NAMES = {"openai": "OpenAI", "anthropic": "Anthropic", "scaleai": "Scale AI", "databricks": "Databricks",
+                 "palantir": "Palantir", "cohere": "Cohere", "sierra": "Sierra", "decagon": "Decagon"}
+
+
+def company_name(slug: str, settings: Settings | None = None) -> str:
+    extra = (settings["company_names"] if settings else None) or {}
+    return extra.get(slug) or COMPANY_NAMES.get(slug) or slug.replace("-", " ").title()
+
 
 class TitleKeywords(BaseModel):
     keywords: list[str]
@@ -98,7 +107,8 @@ def collect(db: DB, settings: Settings, keywords: list[str]) -> tuple[list[dict]
                         continue
                     db.run(
                         "INSERT INTO postings(id,board,company,title,url,location,text,fetched_at) VALUES(?,?,?,?,?,?,?,?)",
-                        j["id"], board, org, j["title"], j["url"], j["location"], j["text"][:12000], now(),
+                        j["id"], board, company_name(org, settings), j["title"], j["url"], j["location"],
+                        j["text"][:12000], now(),
                     )
                     new.append(j)
     return new, errors
