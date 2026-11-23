@@ -436,3 +436,28 @@ def test_routes(db, monkeypatch):
 
     st = db.one("SELECT * FROM host_state WHERE host='badsite.com'")
     assert st["blocked_until"] is None
+
+
+def test_long_retry_after_blocks_instead_of_sleeping(tmp_path, monkeypatch):
+    import pytest
+
+    from sidequest.agents import crawl
+    from sidequest.db import DB
+
+    db = DB(tmp_path / "c.db")
+    crawl.ensure_schema(db)
+    slept = []
+    monkeypatch.setattr(crawl.time, "sleep", lambda s: slept.append(s))
+    monkeypatch.setattr(crawl, "_get_robots", lambda *a, **k: (None, True, None), raising=False)
+    monkeypatch.setattr(crawl, "allowed", lambda *a, **k: True, raising=False)
+
+    class R:
+        status_code = 429
+        headers = {"retry-after": "999999"}
+        text = ""
+        content = b""
+
+    monkeypatch.setattr(crawl, "safe_get", lambda url, **k: (R(), url))
+    with pytest.raises(crawl.Blocked):
+        crawl.fetch(db, "https://example.com/jobs")
+    assert all(s <= crawl.MAX_SLEEP_S for s in slept)

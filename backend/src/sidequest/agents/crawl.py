@@ -64,6 +64,10 @@ CREATE TABLE IF NOT EXISTS host_state (
 """
 
 
+MAX_SLEEP_S = 120.0        # never sleep longer than this inside one fetch
+MAX_CRAWL_DELAY_S = 60.0   # clamp robots.txt Crawl-delay
+
+
 class Blocked(Exception):
     """Raised when a host presents a bot challenge or is currently blocked."""
     pass
@@ -293,7 +297,7 @@ def fetch(
     if st and st.get("next_allowed_at") and st["next_allowed_at"] > time.time():
         wait_s = st["next_allowed_at"] - time.time()
         if wait_s > 0:
-            time.sleep(wait_s)
+            time.sleep(min(wait_s, MAX_SLEEP_S))
 
     # Headers for conditional request
     req_headers = {"User-Agent": UA}
@@ -331,8 +335,18 @@ def fetch(
 
         if resp.status_code in (429, 503) and attempt < max_tries - 1:
             retry_after = parse_retry_after(resp.headers.get("retry-after"))
+            if retry_after is not None and retry_after > MAX_SLEEP_S:
+                # The server wants us gone for longer than we'll block a run: skip the host until then.
+                db.run(
+                    "INSERT INTO host_state(host, next_allowed_at, fail_streak, blocked_until, last_challenge) "
+                    "VALUES(?,?,?,?,?) ON CONFLICT(host) DO UPDATE SET blocked_until=excluded.blocked_until, "
+                    "last_challenge=excluded.last_challenge",
+                    host, time.time() + min(retry_after, 7 * 86400), 0, time.time() + min(retry_after, 7 * 86400),
+                    "retry_after_long",
+                )
+                raise Blocked(f"{host} asked us to wait {int(retry_after)}s; skipping it until then")
             if retry_after is not None:
-                wait_time = retry_after
+                wait_time = max(0.0, retry_after)
             else:
                 backoff = min(120.0, 2.0 * (2 ** attempt))
                 wait_time = random.uniform(0.0, backoff)
@@ -356,7 +370,7 @@ def fetch(
         (u.scheme == "https" and u.port != 443) or (u.scheme == "http" and u.port != 80)
     ) else ""
     _, _, crawl_delay = _get_robots(db, u.scheme or "https", host, port_str)
-    spacing = max(crawl_delay or 0.0, min_interval) + random.uniform(0.0, 0.5)
+    spacing = max(min(crawl_delay or 0.0, MAX_CRAWL_DELAY_S), min_interval) + random.uniform(0.0, 0.5)
     next_allowed = time.time() + spacing
 
     # 6. Challenge detection
