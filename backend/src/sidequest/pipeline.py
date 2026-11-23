@@ -15,7 +15,7 @@ from .llm import for_agent
 
 # Feature modules (each: agents/<name>.py with ensure_schema + run, routes/<name>.py with router).
 # Loaded if present, so one broken or missing module never takes the core flow down.
-FEATURES = ["community", "posts", "articles", "learning", "jobs", "news"]
+FEATURES = ["crawl", "taxonomy", "community", "posts", "articles", "learning", "prep", "quiz", "jobs", "news"]
 
 
 def feature_modules() -> dict[str, ModuleType]:
@@ -101,7 +101,7 @@ def run_daily(db: DB, settings: config.Settings, skip: set[str] | None = None) -
         return f"new task: {t['title']}" if t else "no gaps to plan from"
     _stage(db, "planner", plan, log)
 
-    for name in ("community", "articles", "learning", "jobs", "news"):
+    for name in ("taxonomy", "community", "articles", "learning", "prep", "quiz", "jobs", "news", "crawl"):
         if name in mods and name not in skip:
             _stage(db, name, lambda m=mods[name]: m.run(db, settings), log)
 
