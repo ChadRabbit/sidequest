@@ -517,6 +517,59 @@ export interface QuizAttemptResult {
   at: string;
 }
 
+// ----------------- System Health Types -----------------
+export interface ProviderHealth {
+  name: string;
+  ok: boolean;
+  detail?: string;
+}
+
+export interface StageHealth {
+  name: string;
+  ok: boolean;
+  status: string;
+  last_run?: string;
+  detail?: string;
+}
+
+export interface BlockedHostItem {
+  host: string;
+  blocked_until?: string | number | null;
+  last_challenge?: string | null;
+}
+
+export interface StaleDataItem {
+  name: string;
+  stale: boolean;
+  detail?: string;
+}
+
+export interface DoctorHealth {
+  ok?: boolean;
+  status?: string;
+  providers: ProviderHealth[];
+  stages: StageHealth[];
+  blocked_hosts: BlockedHostItem[];
+  stale_data: StaleDataItem[];
+}
+
+export interface DoctorBug {
+  id: string | number;
+  title: string;
+  count: number;
+  last_seen: string;
+  status?: string;
+}
+
+export interface CrawlHostStat {
+  host: string;
+  requests: number;
+  cache_hit_rate: number; // normalized to 0..100 percentage
+  challenges: number;
+  errors?: number;
+  median_ms?: number;
+}
+
 export class ApiError extends Error {
   status: number;
   detail: string;
@@ -967,6 +1020,19 @@ export const api = {
       body: JSON.stringify({ answers: normalizedAnswers }),
     });
   },
+
+  // ----------------- System Health Endpoints -----------------
+  async fetchDoctorHealth(): Promise<DoctorHealth | null> {
+    return fetchDoctorHealth();
+  },
+
+  async fetchDoctorBugs(): Promise<DoctorBug[] | null> {
+    return fetchDoctorBugs();
+  },
+
+  async fetchCrawlStats(): Promise<CrawlHostStat[] | null> {
+    return fetchCrawlStats();
+  },
 };
 
 export const getPrepPlan = api.getPrepPlan;
@@ -977,3 +1043,380 @@ export const answerCard = api.answerCard;
 export const makeQuiz = api.makeQuiz;
 export const getQuiz = api.getQuiz;
 export const submitQuizAttempt = api.submitQuizAttempt;
+
+// ----------------- System Health Normalizers & Fetchers -----------------
+
+export function normalizeDoctorHealth(raw: unknown): DoctorHealth {
+  if (!raw || typeof raw !== "object") {
+    return {
+      ok: false,
+      status: "unhealthy",
+      providers: [],
+      stages: [],
+      blocked_hosts: [],
+      stale_data: [],
+    };
+  }
+
+  const root = raw as Record<string, unknown>;
+  const data = (root.health && typeof root.health === "object"
+    ? root.health
+    : root.doctor && typeof root.doctor === "object"
+    ? root.doctor
+    : root) as Record<string, unknown>;
+
+  const HEALTHY_STATUSES = ["ok", "healthy", "done", "success", "ready"];
+
+  // Providers normalization
+  const providers: ProviderHealth[] = [];
+  const rawProviders = data.providers;
+
+  if (Array.isArray(rawProviders)) {
+    for (const item of rawProviders) {
+      if (typeof item === "string" && item.trim()) {
+        providers.push({ name: item.trim(), ok: true });
+      } else if (item && typeof item === "object") {
+        const obj = item as Record<string, unknown>;
+        const name = String(obj.name ?? obj.provider ?? obj.id ?? "").trim();
+        if (!name) continue;
+        const statusStr = typeof obj.status === "string" ? obj.status.toLowerCase().trim() : "";
+        const ok = obj.ok === true || (statusStr !== "" && HEALTHY_STATUSES.includes(statusStr));
+        const detail = typeof obj.detail === "string" ? obj.detail : (typeof obj.message === "string" ? obj.message : undefined);
+        providers.push({ name, ok: Boolean(ok), ...(detail ? { detail } : {}) });
+      }
+    }
+  } else if (rawProviders && typeof rawProviders === "object") {
+    for (const [key, val] of Object.entries(rawProviders)) {
+      const name = key.trim();
+      if (!name) continue;
+      if (typeof val === "boolean") {
+        providers.push({ name, ok: val });
+      } else if (typeof val === "string") {
+        const ok = HEALTHY_STATUSES.includes(val.toLowerCase().trim());
+        providers.push({ name, ok, detail: val });
+      } else if (val && typeof val === "object") {
+        const obj = val as Record<string, unknown>;
+        const statusStr = typeof obj.status === "string" ? obj.status.toLowerCase().trim() : "";
+        const ok = obj.ok === true || (statusStr !== "" && HEALTHY_STATUSES.includes(statusStr));
+        const detail = typeof obj.detail === "string" ? obj.detail : (typeof obj.message === "string" ? obj.message : undefined);
+        providers.push({ name: String(obj.name ?? name), ok: Boolean(ok), ...(detail ? { detail } : {}) });
+      }
+    }
+  }
+
+  // Stages normalization
+  const stages: StageHealth[] = [];
+  const rawStages = data.stages;
+
+  if (Array.isArray(rawStages)) {
+    for (const item of rawStages) {
+      if (typeof item === "string" && item.trim()) {
+        stages.push({ name: item.trim(), ok: true, status: "ok" });
+      } else if (item && typeof item === "object") {
+        const obj = item as Record<string, unknown>;
+        const name = String(obj.name ?? obj.stage ?? obj.id ?? "").trim();
+        if (!name) continue;
+        const rawStatus = typeof obj.status === "string" ? obj.status.trim() : (obj.ok ? "ok" : "error");
+        const statusLower = rawStatus.toLowerCase();
+        const ok = obj.ok === true || HEALTHY_STATUSES.includes(statusLower);
+        const last_run = typeof obj.last_run === "string" ? obj.last_run : (typeof obj.started_at === "string" ? obj.started_at : undefined);
+        const detail = typeof obj.detail === "string" ? obj.detail : (typeof obj.message === "string" ? obj.message : undefined);
+        stages.push({
+          name,
+          ok: Boolean(ok),
+          status: rawStatus,
+          ...(last_run ? { last_run } : {}),
+          ...(detail ? { detail } : {}),
+        });
+      }
+    }
+  } else if (rawStages && typeof rawStages === "object") {
+    for (const [key, val] of Object.entries(rawStages)) {
+      const name = key.trim();
+      if (!name) continue;
+      if (typeof val === "boolean") {
+        stages.push({ name, ok: val, status: val ? "ok" : "error" });
+      } else if (typeof val === "string") {
+        const ok = HEALTHY_STATUSES.includes(val.toLowerCase().trim());
+        stages.push({ name, ok, status: val });
+      } else if (val && typeof val === "object") {
+        const obj = val as Record<string, unknown>;
+        const rawStatus = typeof obj.status === "string" ? obj.status.trim() : (obj.ok ? "ok" : "error");
+        const statusLower = rawStatus.toLowerCase();
+        const ok = obj.ok === true || HEALTHY_STATUSES.includes(statusLower);
+        const last_run = typeof obj.last_run === "string" ? obj.last_run : (typeof obj.started_at === "string" ? obj.started_at : undefined);
+        const detail = typeof obj.detail === "string" ? obj.detail : (typeof obj.message === "string" ? obj.message : undefined);
+        stages.push({
+          name: String(obj.name ?? name),
+          ok: Boolean(ok),
+          status: rawStatus,
+          ...(last_run ? { last_run } : {}),
+          ...(detail ? { detail } : {}),
+        });
+      }
+    }
+  }
+
+  // Blocked hosts normalization
+  const blocked_hosts: BlockedHostItem[] = [];
+  const rawBlocked = data.blocked_hosts;
+
+  if (Array.isArray(rawBlocked)) {
+    for (const item of rawBlocked) {
+      if (typeof item === "string" && item.trim()) {
+        blocked_hosts.push({ host: item.trim() });
+      } else if (item && typeof item === "object") {
+        const obj = item as Record<string, unknown>;
+        const host = String(obj.host ?? obj.hostname ?? obj.domain ?? "").trim();
+        if (!host) continue;
+        blocked_hosts.push({
+          host,
+          blocked_until: (obj.blocked_until as string | number | null | undefined) ?? null,
+          last_challenge: (obj.last_challenge as string | null | undefined) ?? null,
+        });
+      }
+    }
+  } else if (rawBlocked && typeof rawBlocked === "object") {
+    for (const [key, val] of Object.entries(rawBlocked)) {
+      const host = key.trim();
+      if (!host) continue;
+      if (val && typeof val === "object") {
+        const obj = val as Record<string, unknown>;
+        blocked_hosts.push({
+          host,
+          blocked_until: (obj.blocked_until as string | number | null | undefined) ?? null,
+          last_challenge: (obj.last_challenge as string | null | undefined) ?? null,
+        });
+      } else {
+        blocked_hosts.push({ host });
+      }
+    }
+  }
+
+  // Stale data normalization
+  const stale_data: StaleDataItem[] = [];
+  const rawStale = data.stale_data;
+
+  if (Array.isArray(rawStale)) {
+    for (const item of rawStale) {
+      if (typeof item === "string" && item.trim()) {
+        stale_data.push({ name: item.trim(), stale: true });
+      } else if (item && typeof item === "object") {
+        const obj = item as Record<string, unknown>;
+        const name = String(obj.name ?? obj.table ?? obj.key ?? "").trim();
+        if (!name) continue;
+        const stale = obj.stale !== false;
+        let detail = typeof obj.detail === "string" ? obj.detail : undefined;
+        if (!detail && obj.age_hours !== undefined) {
+          detail = `${obj.age_hours}h old`;
+        }
+        if (stale) {
+          stale_data.push({ name, stale: true, ...(detail ? { detail } : {}) });
+        }
+      }
+    }
+  } else if (rawStale && typeof rawStale === "object") {
+    for (const [key, val] of Object.entries(rawStale)) {
+      const name = key.trim();
+      if (!name) continue;
+      if (val === false) continue;
+      if (typeof val === "boolean") {
+        stale_data.push({ name, stale: true });
+      } else if (val && typeof val === "object") {
+        const obj = val as Record<string, unknown>;
+        const stale = obj.stale !== false;
+        let detail = typeof obj.detail === "string" ? obj.detail : undefined;
+        if (!detail && obj.age_hours !== undefined) {
+          detail = `${obj.age_hours}h old`;
+        }
+        if (stale) {
+          stale_data.push({ name, stale: true, ...(detail ? { detail } : {}) });
+        }
+      } else if (typeof val === "string" || typeof val === "number") {
+        stale_data.push({ name, stale: true, detail: String(val) });
+      }
+    }
+  }
+
+  // Calculate ok / status
+  const rawOk = data.ok;
+  const rawStatus = typeof data.status === "string" ? data.status.trim() : undefined;
+  const allProvidersOk = providers.every((p) => p.ok);
+  const allStagesOk = stages.every((s) => s.ok);
+  const noBlocked = blocked_hosts.length === 0;
+  const computedOk = allProvidersOk && allStagesOk && noBlocked;
+
+  const ok = typeof rawOk === "boolean"
+    ? rawOk
+    : (computedOk && (rawStatus ? HEALTHY_STATUSES.includes(rawStatus.toLowerCase()) : true));
+
+  const status = rawStatus ?? (ok ? "ok" : "unhealthy");
+
+  return {
+    ok,
+    status,
+    providers,
+    stages,
+    blocked_hosts,
+    stale_data,
+  };
+}
+
+export function normalizeDoctorBugs(raw: unknown): DoctorBug[] {
+  let list: unknown[] = [];
+  if (Array.isArray(raw)) {
+    list = raw;
+  } else if (raw && typeof raw === "object") {
+    const obj = raw as Record<string, unknown>;
+    if (Array.isArray(obj.bugs)) {
+      list = obj.bugs;
+    } else if (Array.isArray(obj.items)) {
+      list = obj.items;
+    } else {
+      list = Object.entries(obj).map(([key, val]) => {
+        if (val && typeof val === "object") {
+          return { id: key, ...(val as object) };
+        }
+        return { id: key, title: key, count: typeof val === "number" ? val : 1 };
+      });
+    }
+  }
+
+  const CLOSED_STATUSES = ["resolved", "closed", "fixed"];
+  const bugs: DoctorBug[] = [];
+
+  list.forEach((item, index) => {
+    if (!item || typeof item !== "object") return;
+    const obj = item as Record<string, unknown>;
+    const statusStr = typeof obj.status === "string" ? obj.status.trim().toLowerCase() : "";
+    if (statusStr && CLOSED_STATUSES.includes(statusStr)) {
+      return;
+    }
+
+    const id = (obj.id ?? obj.bug_id ?? obj.key ?? index) as string | number;
+    const rawTitle = obj.title ?? obj.message ?? obj.detail ?? obj.signature ?? obj.stage ?? obj.kind ?? "bug";
+    const title = String(rawTitle).trim() || "bug";
+
+    const rawCount = obj.count ?? obj.occurrences ?? 1;
+    const parsedCount = typeof rawCount === "number" ? rawCount : parseInt(String(rawCount), 10);
+    const count = Number.isNaN(parsedCount) || parsedCount < 1 ? 1 : parsedCount;
+
+    const rawLastSeen = obj.last_seen ?? obj.updated_at ?? obj.at ?? "";
+    const last_seen = typeof rawLastSeen === "string" ? rawLastSeen : String(rawLastSeen || "");
+
+    bugs.push({
+      id,
+      title,
+      count,
+      last_seen,
+      ...(obj.status ? { status: String(obj.status) } : {}),
+    });
+  });
+
+  return bugs;
+}
+
+export function normalizeCrawlStats(raw: unknown): CrawlHostStat[] {
+  let list: Array<{ key?: string; obj: Record<string, unknown> }> = [];
+
+  if (Array.isArray(raw)) {
+    list = raw.map((item) => ({
+      obj: item && typeof item === "object" ? (item as Record<string, unknown>) : {},
+    }));
+  } else if (raw && typeof raw === "object") {
+    const root = raw as Record<string, unknown>;
+    if (Array.isArray(root.hosts)) {
+      list = root.hosts.map((item) => ({
+        obj: item && typeof item === "object" ? (item as Record<string, unknown>) : {},
+      }));
+    } else if (Array.isArray(root.stats)) {
+      list = root.stats.map((item) => ({
+        obj: item && typeof item === "object" ? (item as Record<string, unknown>) : {},
+      }));
+    } else {
+      list = Object.entries(root).map(([k, v]) => ({
+        key: k,
+        obj: v && typeof v === "object" ? (v as Record<string, unknown>) : {},
+      }));
+    }
+  }
+
+  function normalizeHitRate(rate: unknown): number {
+    if (rate === null || rate === undefined || rate === "") return 0;
+    const num = Number(rate);
+    if (Number.isNaN(num) || !Number.isFinite(num)) return 0;
+    if (num <= 0) return 0;
+    if (num > 0 && num <= 1) {
+      return Math.round(num * 100);
+    }
+    return Math.min(100, Math.round(num));
+  }
+
+  const stats: CrawlHostStat[] = [];
+  for (const { key, obj } of list) {
+    const rawHost = obj.host ?? obj.hostname ?? obj.domain ?? key ?? "";
+    const host = String(rawHost).trim();
+    if (!host) continue;
+
+    const rawReq = obj.requests ?? obj.reqs ?? obj.count;
+    const parsedReq = typeof rawReq === "number" ? rawReq : parseInt(String(rawReq), 10);
+    const requests = Number.isNaN(parsedReq) || parsedReq < 0 ? 0 : parsedReq;
+
+    const hitRate = obj.cache_hit_rate ?? obj.hit_rate ?? obj.cache_hit_pct;
+    const cache_hit_rate = normalizeHitRate(hitRate);
+
+    const rawChal = obj.challenges ?? obj.chals;
+    const parsedChal = typeof rawChal === "number" ? rawChal : parseInt(String(rawChal), 10);
+    const challenges = Number.isNaN(parsedChal) || parsedChal < 0 ? 0 : parsedChal;
+
+    const result: CrawlHostStat = {
+      host,
+      requests,
+      cache_hit_rate,
+      challenges,
+    };
+
+    if (obj.errors !== undefined) {
+      const err = Number(obj.errors);
+      result.errors = Number.isNaN(err) ? 0 : err;
+    }
+    if (obj.median_ms !== undefined) {
+      const med = Number(obj.median_ms);
+      result.median_ms = Number.isNaN(med) ? 0 : med;
+    }
+
+    stats.push(result);
+  }
+
+  return stats;
+}
+
+export async function fetchDoctorHealth(): Promise<DoctorHealth | null> {
+  try {
+    const data = await request<unknown>("/api/doctor/health");
+    if (data === null || data === undefined) return null;
+    return normalizeDoctorHealth(data);
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchDoctorBugs(): Promise<DoctorBug[] | null> {
+  try {
+    const data = await request<unknown>("/api/doctor/bugs");
+    if (data === null || data === undefined) return null;
+    return normalizeDoctorBugs(data);
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchCrawlStats(): Promise<CrawlHostStat[] | null> {
+  try {
+    const data = await request<unknown>("/api/crawl/stats");
+    if (data === null || data === undefined) return null;
+    return normalizeCrawlStats(data);
+  } catch {
+    return null;
+  }
+}
