@@ -1,4 +1,4 @@
-# Sidequest v2 architecture (v2.4, final for Slice 0)
+# Sidequest v2 architecture (v2.5)
 
 ## Promise
 "Clone it, run one command, and it uses the AI subscription you already have. Tell it your background and the jobs you want; for any role it builds a plan that fits your hours, gives you one block of work a day with the exact link, and nothing counts as done until you can defend it."
@@ -104,9 +104,41 @@ Saved postings, application log, "what came up"; interview topic -> prep block f
 - Grader calibration, frozen and authored separately from the grader: wrong, vague, AI-slop and injected answers rejected >= 90%; correct terse answers pass >= 90%; per provider.
 - Planner, Today selection and feasibility are pure functions with unit tests.
 
+## 11. Field watch, posting decoder, check-ins (v2.5, owner's core pain point)
+The owner's problem statement: busy people lose track of where they stand; their free time goes into researching what to study and digging through Reddit and Telegram for courses; their schedule goes stale because fields like AI move fast and they can't tell whether an update fits into or replaces their plan; few people know what postings actually ask for. Field watch, the decoder and check-ins answer this. Round 5 (Neon, Hydrogen) shaped the rules below; both reviewers wanted Reddit and Telegram cut for legal and account risk; the owner requires them, so they stay as opt-in connectors with the safeguards listed.
+
+### Field watch (`watch/`, Increment 1)
+- **Cadence:** weekly, on app open, plus a "Check now" button; lowest job priority (onboarding, Today and grading always go first); hard budget: at most 25 prefiltered items and 3 batched LLM calls per run, zero calls when nothing changed. OS scheduling later, only if needed.
+- **Official sources (may change the plan):** pinned URLs already in the plan (exam guides, docs, regulator/exam-board pages) diffed on their extracted outline only (headings, objectives, syllabus lists, dates/numbers/boilerplate stripped); GitHub release Atom feeds and package registry status (PyPI/npm) for tools in the plan; vendor changelog RSS confirmed by the user; saved postings re-checked (404/410 or "no longer accepting" text; JS shells marked "check manually").
+- **Community sources (inform, never mutate the started plan):**
+  - Hacker News via the Algolia API (engagement floor: 20 points).
+  - **Reddit (opt-in):** official Data API with the user's own free script app, personal use, read-only, within rate limits. Reddit content is processed by plain code only (outbound links, resource names matched against the catalog and the plan, score, "outdated/waste/recommend" keyword windows) and is never sent to any AI model, which keeps clear of Reddit's AI-use terms. Engagement floor: score >= 10.
+  - **Telegram (opt-in):** public channels through the public web preview, only when robots allows and the preview is enabled; channels the user joined through an optional read-only login the user performs (session file 0600 in SIDEQUEST_HOME, slow polling, never sends anything). The setup screen states the account and terms risk plainly.
+  - User-added RSS/Atom feeds (newsletters, blogs, an RSS bridge), YouTube channel feeds of channels already linked in the plan (title + description only, no transcript scraping).
+- **Classification:** the LLM (tool-less, data blocks) binds each relevant item to a plan entity: `(target: module | resource | tool | cert | skill, event: retired | deprecated | major_release | superseded | endorsement | warning, canonical_url, quote)`. Code dedupes by canonical URL and text SimHash; forwards and reposts count once; independence = distinct (platform, author/channel) and distinct URL.
+- **Impact rules (code decides):**
+  - `hard` (exam retired, API removed, posting closed, resource dead): one pinned official source, or 404/410 plus 3 independent sources -> immediate banner, user confirms.
+  - `replaces` (exam/syllabus v2 -> v3, library superseded, a better course for an unstarted module): official diff, or >= 5 independent community sources across >= 2 platforms and >= 2 calendar weeks with >= 3:1 agreement, and the alternative passes discovery checks (live, readable, not a content mill) -> at most 1 proposal per sprint, at the sprint boundary, unstarted modules only.
+  - `integrates` (new feature or change worth knowing for a must-have skill): official major/minor release, or >= 5 independent sources over >= 14 days -> at most 1 opt-in 15-minute briefing block per sprint, shown with its cost ("+15 min pushes Module 4 back a day").
+  - Community endorsements also re-rank discovery for gaps not yet built. Everything else is `fyi`.
+  - Dismissing a topic hides it for 90 days.
+- **Weekly brief:** 0-3 items, off the Today screen (a quiet "Weekly brief ready" badge), each tagged `Official` or `Community n=X` with a one-line plan impact; "Nothing changed this week that affects your plan" is a valid, celebrated result. Unverified items live in a separate "Radar" list, never in the brief.
+
+### Posting decoder (Slice 0, read-only, no extra LLM calls)
+- Per pasted posting: each requirement with its code-verified quote, must/nice, and a gap type: **Studyable** (skill/tool), **Unproven claim** (you said Familiar/Confident, not yet proven), or **Gate** (years of experience, active license; never pretended to be closed by a block).
+- Honest match line: "Must-haves: 3 defended / 4 in your plan / 9 total; missing license: CPC".
+- "Words to use": exact verified posting phrases, offered only for skills at Self-check or above.
+- Increment 1: resume bullets and interview talking points from Defended/Artifact-backed proof only, inside the Jobs tab.
+
+### Check-ins (tracking and motivation)
+- **Test out** (Increment 1, any module, any time): one applied scenario graded against that module's own rubric; passing skips the module and labels its skills by the usual rule (Defended if grounded, else Self-check).
+- **"Where do I stand?"** button on the Proof view (never pushed during onboarding): runs Test out for the 3 must-have skills you rate highest.
+- **Retrieval:** one quick drill from an open weakness or a module passed 2+ weeks ago may open a normal block; sprint review (Increment 1) adds a 5-10 minute retrieval step.
+- **Progress** (Slice 0, inside Proof): skills moving across proof tiers, posting fit over time ("Target A: 2/9 -> 5/9 defended"), blocks passed, hours. No vanity counts.
+
 ## Build order
-- **Slice 0:** layout + models; providers (claude_cli, gemini_cli, openai_compat) with isolation canary; fetcher + extraction + chunking; onboarding; track generator (outline + Sprint 1 now, rest in background); planner; Today; per-block check + 2-fail escape; Proof view; launcher with prebuilt UI and token auth; persona + grader evals.
-- **Increment 1:** sprint-end defense, codex_cli/agy/anthropic providers, Jobs and outcomes, advisory cards, Work & Practice Log, skip challenge, MCP server, .ics.
+- **Slice 0:** layout + models; providers (claude_cli, gemini_cli, openai_compat) with isolation canary; fetcher + extraction + chunking; onboarding; track generator (outline + Sprint 1 now, rest in background); planner; Today; per-block check + 2-fail escape; Proof view; launcher with prebuilt UI and token auth; persona + grader evals; posting decoder; progress summary.
+- **Increment 1:** Field watch (official sources, HN, Reddit and Telegram opt-in connectors, user RSS), Test out, sprint review retrieval, sprint-end defense, codex_cli/agy/anthropic providers, Jobs and outcomes, advisory cards, Work & Practice Log, skip challenge, MCP server, .ics.
 - **Increment 2:** public market snapshots (GitHub Actions -> Cloudflare Pages), landing page.
 - **Increment 3:** reviewed packs for common roles from generated tracks, community contribution flow.
 
@@ -114,4 +146,5 @@ Saved postings, application log, "what came up"; interview topic -> prep block f
 - Round 1 and 2 (Gemini 4 Neon xhigh, Gemini 4 Hydrogen xhigh): see v2.2 notes in git history; kept: one block a day, provisional vs proven skills, honest labels, pasted postings primary, no CIs or snapshot re-plans, fixed contract between languages, user-set work mix, advisory cards, Vite SPA, no upfront test.
 - Round 3: v2.2 blockers were the browser-only design (proxy SSRF, trial caps, CORS, Safari storage, key handling); the owner's decision to run locally on users' own subscriptions removes them. Still applied: block unit inside modules, 2-fail escape in Slice 0, LLM extraction of prose requirements.
 - Round 4: both reviewers said start once these are in: just-in-time generation, search-based discovery instead of LLM URLs, prebuilt UI and fewer Slice 0 providers, CLI isolation flags with a canary test, per-launch localhost token, per-plan skill canonicaliser, chunking fallbacks, `depends_on` edges, and the non-tech eval checks. All applied above.
+- Round 5 (field watch addition): weekly not daily, budgeted, lowest priority; official sources may change the plan, community only informs (strong thresholds for unstarted modules); 0-3 item brief off Today; decoder with gap types and honest match line in Slice 0; no upfront quiz (Test out + 'Where do I stand?' instead). Reddit and Telegram kept as opt-in by owner decision, with code-only Reddit processing and an explicit risk notice for Telegram login.
 - Full transcripts: `.orchestrator/debate/`.
