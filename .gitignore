@@ -9,3 +9,5 @@ node_modules/
 .orchestrator/pod-*.log
 .playwright-mcp/
 .orchestrator/wave2-*.log
+ui/node_modules/
+ui/dist/

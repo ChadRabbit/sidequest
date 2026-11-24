@@ -2,7 +2,7 @@
 import sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "backend/src"))
+sys.path.insert(0, str(ROOT / "v1/backend/src"))
 from sidequest import config  # noqa: E402
 from sidequest.llm import LLM  # noqa: E402
 
