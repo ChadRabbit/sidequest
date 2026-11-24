@@ -10,17 +10,21 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterator
+import contextlib
 import csv
 import io
 import math
+from pathlib import Path
 import re
 from typing import Any
+import urllib.parse
 
+import httpx
 import openpyxl
 
 from ..config import Settings
 from ..db import DB, now
-from ..net import UnsafeURL, safe_get
+from ..net import UA, UnsafeURL, safe_get, vetted_ip
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS salaries (
@@ -412,30 +416,183 @@ def target_role_keywords(db: DB, settings: Settings | None = None) -> list[str]:
     return keywords or list(DEFAULT_ROLE_KEYWORDS)
 
 
-def _iter_h1b_rows(resp: Any, url: str = "") -> Iterator[dict[str, str]]:
-    """Stream-iterate uppercased dict rows from an XLSX or CSV HTTP response."""
-    content = getattr(resp, "content", None)
-    text = getattr(resp, "text", None)
+def default_cache_dir() -> Path:
+    """Return the default cache directory for H-1B downloads."""
+    return Path.home() / ".sidequest" / "cache" / "h1b"
 
-    is_xlsx = url.lower().endswith(".xlsx") or (
-        isinstance(content, (bytes, bytearray)) and bytes(content[:4]) == b"PK\x03\x04"
-    )
 
-    if is_xlsx:
-        if not isinstance(content, (bytes, bytearray)):
-            raise ValueError("XLSX response missing binary content")
-        wb = openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)
+def get_cache_dir(cache_dir: Path | None = None) -> Path:
+    """Return and create the target cache directory."""
+    p = cache_dir or default_cache_dir()
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def validate_dol_url(url: str) -> str:
+    """Validate that the URL is HTTPS, hosted on dol.gov or *.dol.gov, and has a vetted IP.
+
+    Returns the vetted public IP string or raises UnsafeURL.
+    """
+    parsed = urllib.parse.urlsplit(url)
+    if (parsed.scheme or "").lower() != "https":
+        raise UnsafeURL(f"H-1B URL must be HTTPS: {url}")
+    hostname = (parsed.hostname or "").lower().rstrip(".")
+    if not hostname or not (hostname == "dol.gov" or hostname.endswith(".dol.gov")):
+        raise UnsafeURL(f"H-1B URL must be on dol.gov or *.dol.gov: {url}")
+    return vetted_ip(url)
+
+
+@contextlib.contextmanager
+def open_h1b_stream(
+    url: str,
+    hops: int = 5,
+    timeout: float = 60.0,
+    headers: dict[str, str] | None = None,
+) -> Iterator[Any]:
+    """Stream a vetted dol.gov URL with IP pinning, SSRF protection, and redirect validation."""
+    current_url = url
+    with httpx.Client(timeout=timeout, follow_redirects=False) as client:
+        for _ in range(hops):
+            ip = validate_dol_url(current_url)
+            u = urllib.parse.urlsplit(current_url)
+            host_ip = f"[{ip}]" if ":" in ip else ip
+            port = f":{u.port}" if u.port else ""
+            req_headers = {"Host": (u.hostname or "") + port, **UA}
+            if headers:
+                for k, v in headers.items():
+                    for existing_k in list(req_headers.keys()):
+                        if existing_k.lower() == k.lower():
+                            del req_headers[existing_k]
+                    req_headers[k] = v
+            req = client.build_request(
+                "GET",
+                u._replace(netloc=host_ip + port).geturl(),
+                headers=req_headers,
+                extensions={"sni_hostname": u.hostname},
+            )
+            resp = client.send(req, stream=True)
+            if resp.is_redirect and resp.headers.get("location"):
+                current_url = urllib.parse.urljoin(current_url, resp.headers["location"])
+                resp.close()
+                continue
+            try:
+                yield resp
+            finally:
+                resp.close()
+            return
+        raise UnsafeURL("too many redirects")
+
+
+def download_h1b_file(
+    url: str,
+    *,
+    cache_dir: Path | None = None,
+    timeout: float = 60.0,
+    hops: int = 5,
+) -> Path:
+    """Stream-download an H-1B disclosure file to disk cache with same-size resume check."""
+    validate_dol_url(url)
+
+    parsed = urllib.parse.urlsplit(url)
+    raw_name = Path(urllib.parse.unquote(parsed.path)).name
+    if not raw_name or ".." in raw_name or "/" in raw_name or "\\" in raw_name:
+        raise UnsafeURL(f"Invalid filename in URL: {url}")
+
+    suffix = Path(raw_name).suffix.lower()
+    if suffix not in (".csv", ".xlsx"):
+        raise UnsafeURL(f"Unsupported file format '{suffix}', expected .csv or .xlsx: {url}")
+
+    target_cache_dir = get_cache_dir(cache_dir)
+    dest_path = target_cache_dir / raw_name
+
+    with open_h1b_stream(url, hops=hops, timeout=timeout) as resp:
+        if hasattr(resp, "raise_for_status"):
+            resp.raise_for_status()
+
+        cl_val: str | None = None
+        resp_headers = getattr(resp, "headers", {}) or {}
+        for k, v in resp_headers.items():
+            if str(k).lower() == "content-length":
+                cl_val = str(v).strip()
+                break
+
+        # Same-size resume check:
+        # If dest_path exists, size > 0, and Content-Length matches exactly,
+        # return dest_path immediately without iterating resp.iter_bytes().
+        if (
+            dest_path.exists()
+            and dest_path.stat().st_size > 0
+            and cl_val is not None
+            and cl_val.isdigit()
+            and int(cl_val) == dest_path.stat().st_size
+        ):
+            return dest_path
+
+        part_path = dest_path.with_suffix(dest_path.suffix + ".part")
+        bytes_written = 0
+        try:
+            with open(part_path, "wb") as f:
+                try:
+                    chunks = resp.iter_bytes(chunk_size=65536)
+                except TypeError:
+                    chunks = resp.iter_bytes()
+                for chunk in chunks:
+                    if chunk:
+                        f.write(chunk)
+                        bytes_written += len(chunk)
+
+            if cl_val is not None and cl_val.isdigit():
+                expected_len = int(cl_val)
+                if bytes_written != expected_len:
+                    if part_path.exists():
+                        part_path.unlink()
+                    raise IOError(
+                        f"Incomplete download for {url}: expected {expected_len} bytes, got {bytes_written}"
+                    )
+
+            part_path.replace(dest_path)
+        except Exception:
+            if part_path.exists():
+                try:
+                    part_path.unlink()
+                except OSError:
+                    pass
+            raise
+
+    return dest_path
+
+
+def iter_h1b_file(path: Path) -> Iterator[dict[str, str]]:
+    """Stream-iterate uppercased dict rows directly from a cached CSV or XLSX file on disk."""
+    ext = path.suffix.lower()
+    if ext == ".csv":
+        with open(path, "r", encoding="utf-8-sig", errors="replace", newline="") as f:
+            reader = csv.DictReader(f)
+            for raw_row in reader:
+                if not raw_row or all(v is None or str(v).strip() == "" for v in raw_row.values()):
+                    continue
+                yield {
+                    str(k).strip().upper(): ("" if v is None else str(v).strip())
+                    for k, v in raw_row.items()
+                    if k is not None and str(k).strip()
+                }
+    elif ext == ".xlsx":
+        wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
         try:
             ws = wb.active
             if ws is None:
                 return
             rows_iter = ws.iter_rows(values_only=True)
-            header_row = next(rows_iter, None)
+            header_row = None
+            for row in rows_iter:
+                if row and any(v is not None and str(v).strip() != "" for v in row):
+                    header_row = row
+                    break
             if not header_row:
                 return
             headers = [str(h).strip().upper() if h is not None else "" for h in header_row]
             for row in rows_iter:
-                if not row or not any(v is not None and str(v).strip() != "" for v in row):
+                if not row or all(v is None or str(v).strip() == "" for v in row):
                     continue
                 yield {
                     k: ("" if v is None else str(v).strip())
@@ -445,20 +602,18 @@ def _iter_h1b_rows(resp: Any, url: str = "") -> Iterator[dict[str, str]]:
         finally:
             wb.close()
     else:
-        if text is None and isinstance(content, (bytes, bytearray)):
-            text = bytes(content).decode("utf-8-sig", errors="replace")
-        if not isinstance(text, str):
-            return
-        cleaned_text = text.lstrip("\ufeff")
-        reader = csv.DictReader(io.StringIO(cleaned_text))
-        for raw_row in reader:
-            if not raw_row:
-                continue
-            yield {
-                str(k).strip().upper(): ("" if v is None else str(v).strip())
-                for k, v in raw_row.items()
-                if k is not None and str(k).strip()
-            }
+        raise ValueError(f"Unsupported file format '{ext}' for file {path}")
+
+
+def _iter_h1b_rows(source: Path | str | Any, url: str = "") -> Iterator[dict[str, str]]:
+    """Compatibility wrapper that iterates rows from disk or delegated source."""
+    if isinstance(source, (Path, str)):
+        yield from iter_h1b_file(Path(source))
+        return
+    if hasattr(source, "suffix") or (isinstance(source, str) and Path(source).exists()):
+        yield from iter_h1b_file(Path(source))
+        return
+    raise ValueError(f"Expected file Path for disk-backed iteration, got {type(source)}")
 
 
 def ingest_h1b(
@@ -467,21 +622,23 @@ def ingest_h1b(
     *,
     settings: Settings | None = None,
     force: bool = False,
+    cache_dir: Path | None = None,
 ) -> int:
     """Download and stream-filter an H-1B LCA disclosure CSV or XLSX file once."""
     ensure_schema(db)
+    validate_dol_url(url)
     ingested = db.get_json("h1b_ingested_urls", default=[])
     if not isinstance(ingested, list):
         ingested = []
     if url in ingested and not force:
         return 0
 
-    resp, _ = safe_get(url)
+    cached_file = download_h1b_file(url, cache_dir=cache_dir)
     keywords = target_role_keywords(db, settings)
     fetched = now()
     stored = 0
 
-    for idx, row in enumerate(_iter_h1b_rows(resp, url)):
+    for idx, row in enumerate(iter_h1b_file(cached_file)):
         status = (row.get("CASE_STATUS") or row.get("STATUS") or "").strip().upper()
         if status != "CERTIFIED":
             continue
