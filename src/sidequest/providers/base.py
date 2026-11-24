@@ -67,13 +67,29 @@ class LLM:
         raise NotImplementedError
 
 
+def _salt() -> bytes:
+    """Per-install secret (in SIDEQUEST_HOME), so block tags are unpredictable to content authors yet stable
+    for the same text, which keeps the LLM cache effective."""
+    import secrets
+
+    from ..db import home
+
+    f = home() / ".tag_salt"
+    if not f.exists():
+        f.write_bytes(secrets.token_bytes(32))
+        f.chmod(0o600)
+    return f.read_bytes()
+
+
 def data_block(label: str, text: str) -> str:
     """Wrap untrusted text so models treat it as data.
 
-    The tag carries a random per-call nonce the text cannot predict, and every '<' and '>' inside the text is
-    escaped, so no content can close or forge the block."""
-    import secrets
+    The tag carries a keyed hash of the text that the text's author cannot predict, and every '<' and '>' inside
+    the text is escaped, so no content can close or forge the block."""
+    import hashlib
+    import hmac
 
-    tag = f"{label}-{secrets.token_hex(6)}"
+    nonce = hmac.new(_salt(), f"{label}\0{text}".encode(), hashlib.sha256).hexdigest()[:12]
+    tag = f"{label}-{nonce}"
     safe = text.replace("<", "&lt;").replace(">", "&gt;")
     return f"<{tag}>\n{safe}\n</{tag}>"
