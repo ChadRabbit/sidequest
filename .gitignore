@@ -8,3 +8,4 @@ node_modules/
 .orchestrator/logs/
 .orchestrator/pod-*.log
 .playwright-mcp/
+.orchestrator/wave2-*.log
