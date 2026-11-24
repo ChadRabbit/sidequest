@@ -8,6 +8,7 @@ import { PostDrafts } from "./PostDrafts";
 import { Readiness } from "./Readiness";
 import { Roadmap } from "./Roadmap";
 import { QuizFlow } from "./QuizFlow";
+import { HealthPanel } from "./HealthPanel";
 
 interface TrackerViewProps {
   tasks: Task[];
@@ -346,6 +347,9 @@ export function TrackerView({
           </div>
         )}
       </footer>
+
+      {/* System Health Panel */}
+      <HealthPanel />
     </div>
   );
 }

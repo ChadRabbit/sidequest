@@ -95,6 +95,25 @@ ITEMS = [
      "solving, no LinkedIn/Naukri/Indeed)."),
 ]
 
+def sh(cmd: str, **kw) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, shell=True, cwd=ROOT, env=ENV, capture_output=True, text=True, **kw)
+
+
+def log(msg: str) -> None:
+    print(time.strftime("%Y-%m-%d %H:%M:%S"), msg, flush=True)
+
+
+def gemini_left() -> int:
+    out = sh('agy -p "/usage"', timeout=120).stdout
+    m = re.search(r"Gemini Models\s+Five Hour Limit Remaining\s+(\d+)%", out)
+    return int(m.group(1)) if m else 100
+
+
+def save(status: dict) -> None:
+    STATUS.write_text(json.dumps(status, indent=1))
+
+
+
 WORKSPACES = {"sq": ROOT, "css": Path.home() / "workplace/career-site-scraper"}
 
 
