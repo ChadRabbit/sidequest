@@ -349,8 +349,8 @@ def test_spacing_between_calls(db, monkeypatch):
     crawl.fetch(db, "https://example.com/p2")
 
     assert len(sleeps) >= 1
-    # Minimum spacing default is 2.0s, so sleep must be >= 1.9s
-    assert any(s >= 1.9 for s in sleeps)
+    # Minimum spacing default is 1.0s, so sleep must be >= 0.9s
+    assert any(s >= 0.9 for s in sleeps)
 
 
 def test_crawl_delay_from_robots(db, monkeypatch):
