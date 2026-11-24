@@ -3,6 +3,12 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from email.utils import format_datetime
+
+# relative, so the 3-day news window never makes this test rot
+RECENT = format_datetime(datetime.now(timezone.utc) - timedelta(hours=6), usegmt=True)
+
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 
@@ -151,7 +157,7 @@ def test_deduplicate_by_url_hash_and_fault_tolerance(db: DB, monkeypatch: pytest
     feed1_xml = """<rss version="2.0"><channel><item>
         <title>Item 1</title>
         <link>https://example.com/item1</link>
-        <pubDate>Mon, 21 Nov 2026 10:00:00 GMT</pubDate>
+        <pubDate>""" + RECENT + """</pubDate>
         <description>Summary 1</description>
     </item></channel></rss>"""
 
@@ -159,7 +165,7 @@ def test_deduplicate_by_url_hash_and_fault_tolerance(db: DB, monkeypatch: pytest
         <item>
             <title>Item 1 Duplicate</title>
             <link>https://example.com/item1</link>
-            <pubDate>Mon, 21 Nov 2026 10:00:00 GMT</pubDate>
+            <pubDate>""" + RECENT + """</pubDate>
             <description>Duplicate summary</description>
         </item>
         <item>
@@ -375,7 +381,7 @@ def test_full_run_and_digest(db: DB, monkeypatch: pytest.MonkeyPatch) -> None:
         <item>
             <title>Building Evaluators for LLM Systems</title>
             <link>https://example.com/evals</link>
-            <pubDate>Mon, 21 Nov 2026 10:00:00 GMT</pubDate>
+            <pubDate>""" + RECENT + """</pubDate>
             <description>Eval harness guide</description>
         </item>
     </channel></rss>"""
