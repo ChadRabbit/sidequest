@@ -1,0 +1,352 @@
+/**
+ * Sidequest v2 TypeScript data contract.
+ * Mirrors src/sidequest/models.py and the FastAPI routes in .orchestrator/v2-contract.md.
+ */
+
+export type Level = 0 | 1 | 2;
+
+export const LEVEL_LABELS: Record<Level, string> = {
+  0: 'New',
+  1: 'Familiar',
+  2: 'Confident',
+};
+
+export type ProofStatus =
+  | 'self_assessed'
+  | 'self_check'
+  | 'defended'
+  | 'artifact_backed';
+
+export const PROOF_STATUS_LABELS: Record<ProofStatus, string> = {
+  self_assessed: 'Self-assessed',
+  self_check: 'Self-check',
+  defended: 'Defended',
+  artifact_backed: 'Artifact-backed',
+};
+
+export type Seniority = 'entry' | 'mid' | 'senior';
+export type WorkKind = 'learn' | 'build' | 'apply' | 'interview';
+export type TodayMinutes = 20 | 45 | 90;
+
+// ---------- profile and target ----------
+
+export interface Profile {
+  background_text: string;
+  clean_text: string;
+  role: string;
+  seniority: Seniority;
+  region: string;
+  hours_per_week: number;
+  deadline: string | null;
+  weekly_mix: Record<WorkKind, number>;
+  created_at: string | null;
+}
+
+export interface Requirement {
+  skill_id: string;
+  name: string;
+  kind: 'must' | 'nice';
+  category: 'skill' | 'tool' | 'certification' | 'license' | 'experience' | 'soft';
+  quote: string;
+}
+
+export interface Posting {
+  id: string;
+  source: 'pasted' | 'market';
+  url: string;
+  title: string;
+  company: string;
+  text: string;
+  requirements: Requirement[];
+}
+
+export interface Skill {
+  id: string;
+  name: string;
+  aliases: string[];
+}
+
+export interface SkillState {
+  skill_id: string;
+  name: string;
+  level: Level;
+  status: ProofStatus;
+  evidence: string[];
+}
+
+export interface Gap {
+  skill_id: string;
+  name: string;
+  current: Level;
+  target: Level;
+  must: boolean;
+  category: string;
+  posting_count: number;
+  total_postings: number;
+}
+
+// ---------- resources, modules, blocks ----------
+
+export interface Section {
+  title: string;
+  anchor_url: string;
+  words: number;
+  minutes: number;
+  text: string;
+}
+
+export type ResourceKind =
+  | 'docs'
+  | 'course'
+  | 'book'
+  | 'video'
+  | 'exam_guide'
+  | 'article'
+  | 'practice'
+  | 'pdf'
+  | 'user_text';
+
+export type ResourceOrigin =
+  | 'pack'
+  | 'catalog'
+  | 'search'
+  | 'index'
+  | 'user'
+  | 'posting_cert';
+
+export interface Resource {
+  id: string;
+  title: string;
+  publisher: string;
+  url: string;
+  kind: ResourceKind;
+  origin: ResourceOrigin;
+  live: boolean;
+  readable: boolean;
+  words: number;
+  duration_minutes: number;
+  duration_measured: boolean;
+  sections: Section[];
+  skills: string[];
+  region_note: string;
+  checked_at: string | null;
+}
+
+export interface Criterion {
+  id: string;
+  text: string;
+  must: boolean;
+}
+
+export interface Rubric {
+  criteria: Criterion[];
+  pass_rule: 'all_must';
+  version: number;
+}
+
+export type BlockStatus = 'todo' | 'in_progress' | 'passed' | 'deferred';
+export type EscapeStage = 0 | 1 | 2;
+
+export interface Block {
+  id: string;
+  module_id: string;
+  seq: number;
+  title: string;
+  url: string;
+  minutes: number;
+  minutes_measured: boolean;
+  concepts: string[];
+  prompt: string;
+  rubric: Rubric;
+  worked_example: string;
+  drill_prompt: string;
+  grounded: boolean;
+  kind: WorkKind;
+  status: BlockStatus;
+  attempts: number;
+  escape_stage: EscapeStage;
+}
+
+export type ModuleStatus = 'outline' | 'generating' | 'ready' | 'failed';
+
+export interface Module {
+  id: string;
+  title: string;
+  resource_id: string;
+  skills: string[];
+  reaches: Level;
+  hours: number;
+  hours_measured: boolean;
+  depends_on: string[];
+  must: boolean;
+  status: ModuleStatus;
+  error: string;
+}
+
+// ---------- plan ----------
+
+export interface Feasibility {
+  needed_hours: number;
+  available_hours: number;
+  fits: boolean;
+  options: string[];
+}
+
+export interface Sprint {
+  index: number;
+  start: string;
+  end: string;
+  module_ids: string[];
+  block_ids: string[];
+  locked: boolean;
+}
+
+export interface Plan {
+  version: number;
+  created_at: string;
+  reason: string;
+  module_order: string[];
+  sprints: Sprint[];
+  feasibility: Feasibility;
+}
+
+// ---------- proof ----------
+
+export interface CriterionResult {
+  criterion_id: string;
+  met: boolean;
+  note: string;
+}
+
+export interface Attempt {
+  id: string;
+  block_id: string;
+  answer: string;
+  results: CriterionResult[];
+  passed: boolean;
+  feedback: string;
+  model: string;
+  created_at: string;
+}
+
+export interface Weakness {
+  id: string;
+  skill_id: string;
+  text: string;
+  block_id: string;
+  open: boolean;
+  created_at: string;
+}
+
+// ---------- background jobs and UI views ----------
+
+export type JobKind = 'onboard' | 'plan' | 'generate_module' | 'grade' | 'hint';
+export type JobStatus = 'queued' | 'running' | 'paused' | 'done' | 'failed';
+
+export interface Job {
+  id: string;
+  kind: JobKind;
+  status: JobStatus;
+  step: string;
+  progress: number;
+  error: string;
+  payload: Record<string, unknown>;
+  result: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+}
+
+export type ProviderName = 'claude_cli' | 'gemini_cli' | 'openai_compat';
+
+export interface ProbeResult {
+  name: ProviderName;
+  installed: boolean;
+  version: string;
+  isolation_ok: boolean;
+  detail: string;
+}
+
+export interface ProviderConfig {
+  name: ProviderName;
+  model: string;
+  base_url: string;
+  api_key_env: string;
+}
+
+export interface TodayCard {
+  block: Block;
+  module_title: string;
+  resource_title: string;
+  why: string;
+  done_when: string;
+  proof_label: ProofStatus;
+}
+
+export interface SearchHit {
+  title: string;
+  url: string;
+  snippet: string;
+}
+
+// ---------- API route request/response envelopes ----------
+
+export interface AppState {
+  setup_done: boolean;
+  provider: ProviderConfig | null;
+  has_profile: boolean;
+  plan_version: number | null;
+  active_job: Job | null;
+}
+
+export interface ResumeUploadResponse {
+  text: string;
+}
+
+export interface OnboardingPostingInput {
+  text?: string;
+  url?: string;
+}
+
+export interface OnboardingRequest {
+  background_text: string;
+  role: string;
+  seniority: Seniority;
+  region: string;
+  hours_per_week: number;
+  deadline?: string | null;
+  postings: OnboardingPostingInput[];
+}
+
+export interface PlanResponse {
+  plan: Plan | null;
+  modules: Module[];
+  resources: Resource[];
+  gaps: Gap[];
+  blocks?: Block[];
+  profile?: Profile | null;
+}
+
+export type PlanAdjustChoice = 'extend' | 'add_hours' | 'narrow';
+
+export interface PlanAdjustRequest {
+  choice: PlanAdjustChoice;
+  value?: string | number;
+}
+
+export interface BlockHelpResponse {
+  worked_example?: string;
+  drill_prompt?: string;
+}
+
+export interface ProofResponse {
+  skills: SkillState[];
+  attempts: Attempt[];
+  weaknesses: Weakness[];
+}
+
+export interface AddResourceRequest {
+  skill_id: string;
+  url?: string;
+  text?: string;
+  title?: string;
+}

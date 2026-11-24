@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Database Indexing Fundamentals - Engineering Docs</title>
+  <meta property="og:site_name" content="Engineering Docs" />
+</head>
+<body>
+  <header>
+    <nav>
+      <a href="/">Home</a>
+      <a href="/docs">Docs</a>
+      <a href="/pricing">Pricing</a>
+    </nav>
+  </header>
+  <main>
+    <article>
+      <h1 id="database-indexing">Database Indexing Fundamentals</h1>
+      <p>
+        Relational databases store table rows across fixed-size disk pages, typically eight or sixteen kilobytes each.
+        When a query filters a large table without an index, the storage engine must perform a sequential scan over
+        every page on disk, reading millions of rows just to locate a handful of matching records. An index is an
+        auxiliary data structure maintained alongside the table that maps key values to physical tuple locations,
+        allowing the query planner to jump straight to relevant pages in logarithmic time rather than scanning linearly.
+        Choosing the right index structure depends heavily on your read-to-write ratio, predicate selectivity,
+        cardinality, and whether queries request point lookups, range scans, or prefix matches across multiple columns.
+      </p>
+
+      <h2 id="b-tree-structure">B-Tree Index Structure</h2>
+      <p>
+        The balanced search tree, usually implemented as a B+Tree in production systems like PostgreSQL, MySQL InnoDB,
+        and SQLite, keeps all row pointers at the leaf level while internal nodes store routing keys and child page
+        pointers. Because each internal node holds hundreds of separator keys, a tree storing one hundred million rows
+        often requires only three or four page reads from root to leaf. Leaf pages are also linked sequentially to their
+        neighbors so range predicates such as timestamps between two dates can traverse leaf nodes cleanly without
+        repeatedly walking back up to the root page.
+      </p>
+      <p>
+        Every write operation—insert, update of an indexed column, or delete—must keep every secondary index consistent
+        with the heap table. When a leaf page fills up, the engine performs a page split, allocating a new page and
+        promoting a median key to the parent node. Random primary keys such as version four UUIDs cause frequent random
+        page splits and lower buffer pool locality, whereas monotonically increasing keys or time-ordered identifiers
+        append neatly to the rightmost leaf page and reduce write amplification significantly.
+      </p>
+
+      <h3 id="composite-indexes">Composite Indexes and Column Order</h3>
+      <p>
+        A composite index on columns A and B sorts entries first by A and then by B within ties of A. This leftmost
+        prefix property means a query filtering on A alone or on both A and B can use the index efficiently, while a
+        query filtering only on B generally cannot use a standard B-Tree seek. Placing equality predicates before range
+        predicates lets the database narrow down to a single contiguous slice of leaf entries before scanning the range.
+        Covering indexes further include non-key payload columns so the engine can answer queries directly via an
+        index-only scan without touching the underlying heap pages at all.
+      </p>
+
+      <h2>Monitoring and Maintenance Notes</h2>
+      <p>
+        Over time, repeated updates and deletes leave behind dead tuples and sparse leaf pages, a condition known as
+        index bloat. Database administrators inspect query execution plans with EXPLAIN ANALYZE to verify whether the
+        planner chooses an index scan, bitmap heap scan, or sequential scan, and whether row estimates match actual
+        cardinalities. Keeping table statistics fresh through routine ANALYZE runs and dropping unused redundant
+        indexes preserves cache memory, speeds up vacuuming, and lowers overall write latency in production workloads.
+      </p>
+    </article>
+  </main>
+  <footer>
+    <p>Copyright Engineering Docs. All rights reserved.</p>
+  </footer>
+</body>
+</html>

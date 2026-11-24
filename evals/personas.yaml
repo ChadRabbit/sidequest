@@ -1,0 +1,677 @@
+personas:
+  - id: p01-supply-chain-pune
+    non_tech: true
+    regulated: false
+    role: Senior Supply Chain Analyst
+    seniority: mid
+    region: Pune, India
+    jurisdiction: IN-MH
+    hours_per_week: 8
+    deadline_weeks: 12
+    background: |
+      Four years working in automotive component manufacturing operations around Chakan industrial corridor.
+      Managed weekly MRP runs in SAP ECC across 420 active SKU assemblies and three tier-one plants.
+      Led inventory turnover optimisation across raw steel coils and fasteners, cutting holding costs by 14 percent.
+      Built automated replenishment trackers using Excel PivotTables and VLOOKUP for regional warehouse planners.
+      Coordinated monthly S&OP demand consensus reviews with plant controllers and procurement leads.
+      Audited supplier OTIF delivery metrics and flagged recurring customs clearance bottlenecks at Nhava Sheva.
+      Completed an internal Lean inventory workshop and mentored two junior materials coordinators.
+    postings:
+      - title: Senior Supply Chain Planning Analyst
+        company: Kalyani Precision Drivelines
+        text: |
+          Kalyani Precision Drivelines is hiring a Senior Supply Chain Planning Analyst at our Pune operations hub to stabilize multi-plant component availability across domestic and export lines. You will own weekly material requirements planning in SAP S/4HANA, balance safety stock buffers for long-lead imported forgings, and partner with category buyers when vendor lead times drift. Strong stock rotation and DIO management experience is required, along with spreadsheet-based demand modelling to reconcile sales forecasts against factory capacity constraints. The role expects hands-on SQL querying against our ERP warehouse tables to flag slow-moving SKUs before quarterly obsolescence write-offs. You will prepare weekly executive dashboards in Power BI tracking supplier fill rates, expedited freight spend, and backorder aging across four distribution centers. Candidates should also understand Incoterms 2020 and basic Indian import duty documentation for sea-freight shipments. Prior exposure to Python forecasting scripts or Kinaxis RapidResponse is considered a strong advantage for long-term planning automation.
+      - title: Supply Chain Analytics Specialist
+        company: Sahyadri Consumer Appliances
+        text: |
+          Sahyadri Consumer Appliances seeks a Supply Chain Analytics Specialist in Pune to improve forecast accuracy and warehouse throughput for our western India dealer network. Responsibilities include designing automated replenishment alerts, evaluating stock rotation and DIO management across 25 regional depots, and running scenario simulations ahead of festive peak seasons. Applicants must demonstrate advanced spreadsheet-based demand modelling and working fluency in SQL to pull daily dispatch and receipt logs from cloud data warehouses. You will build self-serve Power BI scorecards for regional logistics heads, track carrier SLA compliance, and quantify working capital locked in excess safety stock. Experience collaborating with procurement teams on minimum order quantity renegotiations and ABC-XYZ segmentation is essential. Knowledge of statistical demand forecasting methods such as Holt-Winters or ARIMA, plus basic Python data cleaning with pandas, is a welcome plus as we transition away from manual workbook merges.
+    expected_credentials: []
+    hour_band: [35, 70]
+    synonym_traps:
+      - background_phrase: inventory turnover optimisation
+        posting_phrase: stock rotation and DIO management
+      - background_phrase: Excel PivotTables and VLOOKUP
+        posting_phrase: spreadsheet-based demand modelling
+
+  - id: p02-hr-business-partner
+    non_tech: true
+    regulated: true
+    role: People Partner (HR Business Partner)
+    seniority: mid
+    region: London, UK
+    jurisdiction: UK
+    hours_per_week: 6
+    deadline_weeks: 12
+    background: |
+      Five years in generalist HR advisory roles supporting 180 commercial and retail staff across Greater London.
+      Managed end-to-end employee relations case management including capability plans, absence reviews, and exit interviews.
+      Partnered with finance directors on annual workforce planning and quarterly budget variance reconciliations.
+      Delivered manager coaching sessions on structured performance appraisals and inclusive hiring panels.
+      Administered Workday core HCM records, payroll cut-off approvals, and statutory family leave entitlements.
+      Maintained right-to-work audit files and updated staff handbook policies following ACAS guidance updates.
+      Hold CIPD Level 3 Foundation Certificate and seeking mid-level People Partner responsibilities.
+    postings:
+      - title: HR Business Partner - Commercial
+        company: Thamesway Logistics Group
+        text: |
+          Thamesway Logistics Group is recruiting an HR Business Partner in London to advise regional directors across a 400-person commercial and depot workforce. You will lead complex disciplinary and grievance handling in compliance with UK employment legislation and ACAS Codes of Practice, while coaching line managers through organizational restructures and TUPE consultations. A CIPD Level 5 Associate Diploma in People Management is mandatory for this regulated advisory tier. You will drive annual headcount forecasting alongside finance partners, analyse voluntary attrition cohorts in Excel and Workday People Analytics, and design retention interventions for frontline supervisors. The role also owns annual reward benchmarking reviews, gender pay gap reporting preparation, and sickness absence trend tracking. Candidates must demonstrate sound judgement on tribunal risk mitigation and clear written policy drafting. Familiarity with hybrid engagement survey action planning and compensation band calibration workshops is desirable.
+      - title: People Partner - Tech & Operations
+        company: Aldgate Fintech Services
+        text: |
+          Aldgate Fintech Services is looking for a London-based People Partner to support our 220-person operations and product teams. You will act as trusted advisor on disciplinary and grievance handling, performance improvement frameworks, and statutory redundancy consultations under UK employment law. Applicants must hold CIPD Level 5 qualification or equivalent accredited UK HR practitioner status. Key deliverables include quarterly headcount forecasting with department leads, running bi-annual engagement pulse diagnostics, and interpreting attrition and promotion equity metrics in Workday and Google Sheets. You will partner with talent acquisition on structured competency rubrics and guide managers through merit cycle calibration. Strong stakeholder influence, thorough case documentation habits, and fluency with FCA Senior Managers and Certification Regime fit-and-proper onboarding checks are highly valued. Experience rolling out neurodiversity or parental leave policies in fast-scaling teams is a bonus.
+    expected_credentials:
+      - CIPD Level 5
+    hour_band: [40, 80]
+    synonym_traps:
+      - background_phrase: employee relations case management
+        posting_phrase: disciplinary and grievance handling
+      - background_phrase: workforce planning
+        posting_phrase: headcount forecasting
+
+  - id: p03-b2b-account-exec
+    non_tech: true
+    regulated: false
+    role: Mid-Market B2B Account Executive
+    seniority: mid
+    region: Austin, TX, USA
+    jurisdiction: US-TX
+    hours_per_week: 8
+    deadline_weeks: 10
+    background: |
+      Three and a half years as an outbound Senior SDR and SMB Closer at a regional field-service software vendor.
+      Consistently exceeded 115 percent of quarterly quota across 35k USD average contract value deals.
+      Executed full-cycle MEDDIC qualification with operations VPs and IT buyers across North American accounts.
+      Generated 45 percent of personal closed pipeline through targeted pipeline generation sequences and partner referrals.
+      Logged deal stages, call notes, and mutual action plans cleanly inside HubSpot CRM.
+      Built ROI spreadsheets showing dispatch labor savings for 20-to-80-seat contractor prospects.
+      Looking to step into a dedicated Mid-Market Account Executive role selling workflow automation SaaS.
+    postings:
+      - title: Mid-Market Account Executive
+        company: Clearledger Cloud Systems
+        text: |
+          Clearledger Cloud Systems is expanding our Austin sales floor and hiring a Mid-Market Account Executive to close 60k to 180k ARR workflow automation contracts with North American finance and procurement leaders. You will run multi-threaded discovery across controllers, security reviewers, and CFO sponsors using an enterprise deal qualification framework to protect forecast accuracy. Consistent outbound prospecting and opportunity creation remain essential, as reps self-source roughly one-third of territory coverage alongside BDR support. Candidates need fluent command of Salesforce pipeline hygiene, custom ROI business case modelling, and redline negotiation alongside legal counsel on MSA and DPA terms. You should be comfortable running live tailored product walkthroughs without a dedicated solutions engineer for standard workflows. Demonstrated experience defending multi-year pricing against procurement discounting and driving 90-day mutual close plans is required. Exposure to SOC 2 security questionnaire workflows is helpful.
+      - title: Account Executive - Mid-Market SaaS
+        company: RedRiver Ops Platform
+        text: |
+          RedRiver Ops Platform is seeking a driven Mid-Market Account Executive in Austin to own full-cycle revenue growth across 250-to-1,500-employee logistics and distribution firms. You will convert inbound evaluations and drive outbound prospecting and opportunity creation across VP Operations and CIO personas. Success requires rigorous execution of an enterprise deal qualification framework, accurate weekly commit forecasting in Salesforce, and executive-ready business value summaries that quantify payback periods under six months. You will orchestrate technical security reviews, lead commercial proposal presentations, and negotiate annual subscription agreements through signature. Candidates should have at least two years closing B2B SaaS contracts above 50k ACV, strong cold-call and executive email copy instincts, and collaborative habits with customer success on post-sale handoff briefs. Familiarity with Clari forecasting or Gong call-coaching workflows is an added advantage.
+    expected_credentials: []
+    hour_band: [25, 55]
+    synonym_traps:
+      - background_phrase: MEDDIC qualification
+        posting_phrase: enterprise deal qualification framework
+      - background_phrase: pipeline generation
+        posting_phrase: outbound prospecting and opportunity creation
+
+  - id: p04-medical-coder-us
+    non_tech: true
+    regulated: true
+    role: Outpatient Medical Coder
+    seniority: mid
+    region: Chicago, IL, USA
+    jurisdiction: US-IL
+    hours_per_week: 10
+    deadline_weeks: 14
+    background: |
+      Three years working as a hospital patient billing specialist and charge entry clerk in suburban Illinois.
+      Reviewed ambulatory clinic superbills and verified CPT evaluation and management levels before claim submission.
+      Assisted clinic physicians with ICD-10-CM diagnostic coding lookup for diabetes, hypertension, and orthopedic visits.
+      Handled payer denial appeals for missing modifiers, medical necessity edits, and NCCI bundling flags.
+      Operated Epic Resolute billing queues and tracked 90-day accounts receivable follow-up metrics.
+      Completed an accredited anatomy, physiology, and medical terminology certificate program at a community college.
+      Preparing to transition into a credentialed Outpatient Medical Coder role with full chart abstraction ownership.
+    postings:
+      - title: Certified Outpatient Medical Coder
+        company: Lakefront Ambulatory Health Network
+        text: |
+          Lakefront Ambulatory Health Network is hiring a Certified Outpatient Medical Coder in Chicago to abstract physician documentation across multi-specialty clinics and ambulatory surgery centers. You will perform accurate outpatient diagnosis code assignment alongside CPT and HCPCS Level II procedure coding while applying Medicare NCCI edits and modifier rules. Active CPC certification from AAPC or CCS credential from AHIMA is strictly required prior to start date, with zero exceptions for uncredentialed applicants. You will collaborate with clinical documentation integrity nurses on provider queries, resolve complex insurance claim rejection resolution queues in Epic, and maintain a minimum 95 percent coding quality audit score. Strong command of HIPAA privacy safeguards, CMS local coverage determinations, and outpatient surgical bundling guidelines is essential. Familiarity with 3M CodeFinder encoder workflows and telehealth place-of-service rules is strongly preferred.
+      - title: Ambulatory Coding Specialist II
+        company: PrairieCare Medical Partners
+        text: |
+          PrairieCare Medical Partners seeks an Ambulatory Coding Specialist II for our Chicago revenue cycle division supporting cardiology, orthopedics, and primary care practices. Core responsibilities include reviewing operative notes and progress charts for compliant outpatient diagnosis code assignment, validating E/M leveling under current AMA guidelines, and executing root-cause insurance claim rejection resolution across commercial and Medicare Advantage payers. Applicants must possess an active CPC or CCS credential in good standing and demonstrate working proficiency in Epic electronic health record coding workqueues. You will prepare monthly denial trend summaries for practice managers and educate clinicians on specificity gaps affecting risk-adjustment capture. Knowledge of HCC risk scoring principles, outpatient infusion hierarchy rules, and payer pre-authorization crosswalks will set top candidates apart. Reliable daily productivity targets and strict adherence to OIG compliance standards are expected.
+    expected_credentials:
+      - CPC
+      - CCS
+    hour_band: [60, 120]
+    synonym_traps:
+      - background_phrase: ICD-10-CM diagnostic coding
+        posting_phrase: outpatient diagnosis code assignment
+      - background_phrase: payer denial appeals
+        posting_phrase: insurance claim rejection resolution
+
+  - id: p05-gst-tax-india
+    non_tech: true
+    regulated: true
+    role: Indirect Tax & GST Associate
+    seniority: entry
+    region: Mumbai, India
+    jurisdiction: IN-MH
+    hours_per_week: 10
+    deadline_weeks: 12
+    background: |
+      Two years as an articleship trainee at a mid-sized chartered accountancy practice in Lower Parel, Mumbai.
+      Prepared monthly GSTR-1 outward supply summaries and GSTR-2B reconciliation schedules for 14 SME clients.
+      Assisted senior managers with quarterly TDS return filing in 24Q and 26Q formats and challan payments.
+      Compiled purchase register data in TallyPrime and Microsoft Excel for annual statutory audit working papers.
+      Drafted routine factual replies to state tax portal mismatch notices regarding e-way bill tolerances.
+      Passed both groups of CA Intermediate and completed the mandatory ICAI Information Technology training module.
+      Seeking a dedicated Indirect Tax and GST Associate role in corporate taxation or Big-Four advisory.
+    postings:
+      - title: Associate - Indirect Tax & GST Compliance
+        company: Nariman Advisory Services LLP
+        text: |
+          Nariman Advisory Services LLP is recruiting an Associate for our Mumbai Indirect Tax practice supporting manufacturing and SaaS clients. You will own monthly GSTR-1 and GSTR-3B return preparation, detailed input tax credit matching across vendor invoices and Section 16 eligibility rules, and quarterly withholding tax quarterly compliance checks alongside direct tax peers. Candidates must hold CA Intermediate qualification (both groups cleared) or registered GST Practitioner certification. You will reconcile books against GSTN portal extracts using Excel Power Query and SAP tax registers, verify HSN classification codes and reverse-charge liabilities, and prepare clean working papers for GSTR-9 and 9C annual filings. Exposure to e-invoicing IRP schemas, place-of-supply rules for cross-border export of services under LUT, and drafting preliminary submissions for ASMT-10 notices is strongly desired. Clear written communication and meticulous statutory deadline discipline are essential.
+      - title: GST & Tax Compliance Analyst
+        company: Konkan Industrial Ventures
+        text: |
+          Konkan Industrial Ventures is hiring a GST and Tax Compliance Analyst at our Mumbai corporate finance office to oversee indirect tax operations across five state GSTIN registrations. Responsibilities cover monthly input tax credit matching against purchase registers, tracking vendor filing compliance to protect working capital, and coordinating withholding tax quarterly compliance and Form 26AS reconciliations with external auditors. Applicants must be CA Intermediate qualified or hold an active GST Practitioner license under Indian tax rules. You will operate TallyPrime and Zoho Books integrations, generate e-way bills for inter-state stock transfers, and audit freight forwarder RCM entries. Strong Excel lookup and pivot skills, practical understanding of blocked credits under Section 17(5), and familiarity with GST refund claims for zero-rated supplies are key requirements. Experience supporting departmental GST audits is an added advantage.
+    expected_credentials:
+      - CA Intermediate
+      - GST Practitioner
+    hour_band: [30, 65]
+    synonym_traps:
+      - background_phrase: GSTR-2B reconciliation
+        posting_phrase: input tax credit matching
+      - background_phrase: TDS return filing
+        posting_phrase: withholding tax quarterly compliance
+
+  - id: p06-ux-researcher
+    non_tech: true
+    regulated: false
+    role: UX Researcher
+    seniority: mid
+    region: Toronto, Canada
+    jurisdiction: CA-ON
+    hours_per_week: 7
+    deadline_weeks: 12
+    background: |
+      Three years as a Product Design Generalist at a Canadian digital healthcare agency in Toronto.
+      Planned and ran moderated usability testing sessions with 6 to 10 participants per sprint using Figma prototypes.
+      Synthesized interview recordings via affinity diagramming on Miro boards to surface onboarding friction themes.
+      Drafted participant screeners, discussion guides, and accessible consent forms compliant with Canadian privacy norms.
+      Presented bi-weekly research readouts to product managers and front-end engineers.
+      Created journey maps and user personas grounded in customer support ticket reviews.
+      Looking to specialize full-time as a dedicated mixed-methods UX Researcher on an in-house SaaS product team.
+    postings:
+      - title: UX Researcher - Mixed Methods
+        company: Northstar Payroll Technologies
+        text: |
+          Northstar Payroll Technologies is seeking a UX Researcher in Toronto to embed with our core employer onboarding and tax-filing squads. You will lead task-based user evaluation sessions for new interactive workflows and conduct qualitative thematic synthesis across longitudinal customer interviews to uncover unmet payroll admin needs. In addition to generative and evaluative qualitative rigor, this role requires designing and analyzing quantitative UX surveys, running unmoderated tree-testing and first-click benchmarks, and partnering with product analysts on behavioral funnel drop-off studies. You will maintain a searchable research repository in Dovetail, write crisp decision-oriented insight briefs, and coach product managers on avoiding leading questions during discovery calls. Familiarity with statistical significance testing for survey sample sizing, accessibility testing with assistive technology users, and bilingual English-French Canadian research logistics is strongly valued.
+      - title: Product UX Researcher
+        company: MapleLeaf Commerce Cloud
+        text: |
+          MapleLeaf Commerce Cloud is hiring a Product UX Researcher in Toronto to guide merchant checkout, onboarding, and analytics experiences across North American retail sellers. You will design end-to-end research plans from ambiguous product questions, facilitate task-based user evaluation sessions across desktop and mobile prototypes, and drive qualitative thematic synthesis that translates raw observation into prioritized product bets. Candidates must also bring solid quantitative fluency, including survey instrument design, SUS or UMUX-Lite benchmarking, and card-sorting information architecture analysis. Experience triangulating qualitative findings with product telemetry such as Amplitude or Mixpanel events is required. You will manage participant recruitment panels, safeguard PIPEDA-compliant recording storage, and co-facilitate cross-functional insight workshops with designers and engineers. Strong storytelling with short video highlight reels and clear distinction between user opinions and observed behaviors are essential.
+    expected_credentials: []
+    hour_band: [30, 60]
+    synonym_traps:
+      - background_phrase: moderated usability testing
+        posting_phrase: task-based user evaluation sessions
+      - background_phrase: affinity diagramming
+        posting_phrase: qualitative thematic synthesis
+
+  - id: p07-operations-manager
+    non_tech: true
+    regulated: false
+    role: Regional Fulfillment Operations Manager
+    seniority: senior
+    region: Singapore
+    jurisdiction: SG
+    hours_per_week: 8
+    deadline_weeks: 12
+    background: |
+      Seven years leading warehouse shift teams of up to 45 associates in Singapore cold-chain and parcel hubs.
+      Applied Lean Six Sigma root-cause analysis to slash pick-and-pack mis-sort rates by 38 percent over twelve months.
+      Owned 3PL vendor SLA management across four cross-border trucking and last-mile delivery partners.
+      Built daily labor capacity plans balancing peak promotional surges against overtime budget caps.
+      Managed workplace safety briefings, forklift certification logs, and MOM compliance inspections.
+      Led morning gemba walks and visual KPI boards covering dock-to-stock cycle time and order accuracy.
+      Aiming for a Regional Fulfillment Operations Manager role overseeing multi-site P&L and automation rollout.
+    postings:
+      - title: Regional Fulfillment Operations Manager
+        company: StraitLine Logistics Pte Ltd
+        text: |
+          StraitLine Logistics Pte Ltd is hiring a Regional Fulfillment Operations Manager in Singapore to oversee three automated e-commerce micro-fulfillment hubs across Jurong and Changi. You will lead continuous process defect reduction across inbound receiving, sortation, and dispatch workflows while enforcing rigorous third-party carrier performance governance across ASEAN cross-border lanes. Unlike shift supervision roles, this position carries full site P&L accountability, requiring cost-per-unit budgeting, labor productivity variance modelling, and capital expenditure business cases for conveyor and goods-to-person robotics upgrades. You will partner with WMS engineering teams on slotting optimization, track OTIF and cost-per-parcel targets in Power BI, and comply with Singapore Workplace Safety and Health regulations. Proven experience leading site managers, negotiating annual 3PL rate cards, and executing peak-season contingency playbooks is required.
+      - title: Head of Fulfillment & Last-Mile Operations
+        company: Merlion Fresh Direct
+        text: |
+          Merlion Fresh Direct is seeking an experienced Fulfillment Operations Manager in Singapore to scale multi-hub grocery and cold-chain distribution. You will drive continuous process defect reduction to protect sub-2-hour delivery promises and enforce third-party carrier performance governance through weekly QBR scorecards and penalty-bonus SLA structures. Key expectations include full operational P&L ownership, unit economics optimization across fleet routing and dark-store staffing, and leading WMS/TMS software rollout change management across 120 staff. Strong analytical fluency in SQL or advanced Excel cost modelling, plus deep familiarity with Singapore food safety and WSH cold-storage compliance standards, is expected. Candidates should demonstrate a track record of developing team leads, resolving union or workforce scheduling friction constructively, and maintaining 99.5 percent inventory accuracy across high-turn perishable SKUs.
+    expected_credentials: []
+    hour_band: [35, 70]
+    synonym_traps:
+      - background_phrase: Lean Six Sigma root-cause analysis
+        posting_phrase: continuous process defect reduction
+      - background_phrase: 3PL vendor SLA management
+        posting_phrase: third-party carrier performance governance
+
+  - id: p08-teacher-to-id
+    non_tech: true
+    regulated: false
+    role: Corporate Instructional Designer
+    seniority: entry
+    region: Denver, CO, USA
+    jurisdiction: US-CO
+    hours_per_week: 9
+    deadline_weeks: 12
+    background: |
+      Six years as a K-6 primary school teacher in public school districts across metropolitan Denver.
+      Designed differentiated lesson planning units tailored to varied reading levels and English language learners.
+      Created formative classroom assessments and clear grading checklists to measure weekly skill mastery.
+      Facilitated blended workshops for 25 teachers on adopting Google Classroom and interactive slide decks.
+      Coordinated parent communication portals and documented individualized learning accommodation plans.
+      Strong visual storytelling instincts and experience turning dense curriculum standards into engaging activities.
+      Transitioning out of K-12 teaching into a full-time Corporate Instructional Designer role.
+    postings:
+      - title: Instructional Designer - Customer Education
+        company: PeakView Software Group
+        text: |
+          PeakView Software Group is hiring an Instructional Designer in Denver to build self-paced onboarding academies and certification courses for B2B software administrators. You will apply learner-centered curriculum scaffolding and adult learning principles such as ADDIE and backward design to turn complex product documentation into interactive e-learning modules. Hands-on proficiency authoring branching scenarios in Articulate Storyline 360 or Rise 360 is required, alongside solid knowledge check rubric design to evaluate learner transfer beyond simple multiple-choice recall. You will manage course assets inside a corporate LMS using SCORM or xAPI tracking, script concise 3-minute explainer videos with clean screen recordings, and partner with subject-matter experts to trim unnecessary theory. A portfolio showcasing at least two corporate or adult-learning interactive storyboard samples is strongly preferred.
+      - title: Learning & Development Instructional Designer
+        company: FrontRange Health Systems
+        text: |
+          FrontRange Health Systems seeks a Corporate Instructional Designer in Denver to create compliance, systems-training, and leadership workshops for 2,400 clinic, billing, and hospital operations employees across Colorado. Core duties include conducting structured training needs analyses with operations managers, structuring learner-centered curriculum scaffolding for busy adult workflows, and crafting measurable knowledge check rubric design linked directly to on-the-job error reduction. Applicants must demonstrate practical skill in e-learning authoring tools such as Articulate 360 or Adobe Captivate, LMS administration (Cornerstone or Docebo) with SCORM 1.2/2004 packaging, and clear technical scriptwriting for voiceover narration. Experience designing concise job aids, branching microlearning simulations, and Kirkpatrick Level 1-3 training impact evaluations will make candidates stand out. Strong collaborative habits with clinical SMEs and accessible WCAG-compliant slide design are essential.
+    expected_credentials: []
+    hour_band: [45, 90]
+    synonym_traps:
+      - background_phrase: differentiated lesson planning
+        posting_phrase: learner-centered curriculum scaffolding
+      - background_phrase: formative classroom assessments
+        posting_phrase: knowledge check rubric design
+
+  - id: p09-aml-compliance-analyst
+    non_tech: true
+    regulated: true
+    role: AML / Financial Crimes Compliance Analyst
+    seniority: mid
+    region: New York, NY, USA
+    jurisdiction: US-NY
+    hours_per_week: 8
+    deadline_weeks: 14
+    background: |
+      Four years in retail banking fraud operations and wire transfer verification at a regional bank in New Jersey.
+      Conducted know-your-customer due diligence reviews for small business checking and commercial merchant accounts.
+      Reviewed automated wire-hold alerts and documented suspicious activity investigation memos for branch managers.
+      Checked OFAC sanctions screening hits and resolved false-positive name matches using LexisNexis.
+      Prepared monthly alert volume metrics in Excel and collaborated with audit teams during annual BSA exams.
+      Completed internal Bank Secrecy Act awareness training and holds a Bachelor degree in Finance.
+      Targeting a specialized AML Investigations Analyst role in fintech or institutional banking in New York.
+    postings:
+      - title: AML Compliance Investigator
+        company: HudsonBridge Financial Corp
+        text: |
+          HudsonBridge Financial Corp is hiring an AML Compliance Investigator in New York to join our Financial Crimes Unit supporting commercial payments and digital treasury clients. You will execute end-to-end SAR escalation and transaction monitoring reviews across ACH, wire, and cross-border corridors, drafting audit-ready Suspicious Activity Report narratives under FinCEN Bank Secrecy Act deadlines. Candidates must hold an active CAMS certification from ACAMS, or be within final exam completion with verifiable BSA investigative experience. You will perform enhanced CDD and EDD onboarding reviews for high-risk money service businesses, trace multi-hop beneficial ownership structures, and document sanctions screening dispositions under OFAC regulations. Familiarity with Actimize or Verafin case management systems, SQL data pulls for alert tuning backtests, and crypto blockchain tracing fundamentals is highly desirable.
+      - title: Senior BSA/AML Analyst - Fintech
+        company: LibertyPay Clearing
+        text: |
+          LibertyPay Clearing seeks a Senior BSA/AML Analyst in New York to safeguard real-time payment rails, ACH batches, and commercial merchant settlement flows. Key responsibilities include deep-dive SAR escalation and transaction monitoring across high-velocity fintech partner programs, conducting complex CDD and EDD onboarding reviews for international corporate entities, and calibrating transaction monitoring threshold scenarios alongside product data science teams. An active CAMS credential is strictly mandatory for regulatory sign-off authority in this role. Applicants need thorough command of US Patriot Act Section 314(a)/(b) information sharing, FinCEN red-flag typologies for trade-based money laundering and elder financial exploitation, and clear SQL or Python querying to pull raw ledger histories during multi-account investigations. Prior experience preparing evidentiary packages and responding to state NYDFS or federal OCC examination requests is strongly preferred.
+    expected_credentials:
+      - CAMS
+    hour_band: [45, 90]
+    synonym_traps:
+      - background_phrase: suspicious activity investigation
+        posting_phrase: SAR escalation and transaction monitoring
+      - background_phrase: know-your-customer due diligence
+        posting_phrase: CDD and EDD onboarding reviews
+
+  - id: p10-clinical-trial-coord
+    non_tech: true
+    regulated: true
+    role: Clinical Research Coordinator
+    seniority: mid
+    region: Sydney, Australia
+    jurisdiction: AU-NSW
+    hours_per_week: 7
+    deadline_weeks: 12
+    background: |
+      Four years as a Registered Nurse in an oncology outpatient infusion ward at a public hospital in Sydney.
+      Assisted principal investigators with patient screening checklists and informed consent administration discussions.
+      Maintained accurate vitals, infusion logs, and adverse event reporting entries inside hospital electronic charts.
+      Coordinated blood specimen cold-chain couriers and scheduled follow-up imaging appointments per protocol windows.
+      Completed hospital Good Clinical Practice awareness module and holds current AHPRA nursing registration.
+      Transitioning into a dedicated Clinical Research Coordinator role managing Phase II and III sponsored trials.
+    postings:
+      - title: Clinical Research Coordinator - Oncology Trials
+        company: PacificMed Clinical Trials
+        text: |
+          PacificMed Clinical Trials is seeking a Clinical Research Coordinator in Sydney to manage Phase II and Phase III oncology studies across partner hospital sites. You will oversee participant study enrollment consenting, coordinate protocol-mandated visit schedules, and ensure timely SAE safety documentation to sponsors and Human Research Ethics Committees within strict 24-hour reporting timelines. Applicants must hold current ICH-GCP Certification alongside an allied health or nursing background familiar with Australian TGA clinical trial regulations and the National Statement on Ethical Conduct. Daily duties include accurate Electronic Data Capture (EDC) entry in Medidata Rave, managing regulatory essential documents in the Investigator Site File (ISF), resolving sponsor monitor queries, and reconciling investigational product pharmacy accountability logs. Prior hands-on EDC query resolution and HREC ethics amendment submissions are strongly preferred.
+      - title: Trial Site Coordinator - Phase II/III
+        company: SouthernCross BioResearch
+        text: |
+          SouthernCross BioResearch is recruiting a Trial Site Coordinator in Sydney to coordinate multi-center immunology, respiratory, and cardiovascular clinical studies across New South Wales hospital networks. Core responsibilities span participant study enrollment consenting, accurate SAE safety documentation and protocol deviation tracking, and maintaining audit-ready Trial Master File and Investigator Site File binders in strict accordance with Australian TGA CTN/CTX regulatory requirements. Active ICH-GCP Certification is required for all site coordinators interacting with trial subjects, clinical source records, and sponsor monitors. You will enter case report forms accurately in Veeva Vault EDC, prepare sites for sponsor pre-study and routine monitoring visits, and verify biological sample shipment manifests against central lab manuals. Strong organizational habits, experience interpreting complex clinical trial protocols, and clear communication with principal investigators and clinical research associates are essential.
+    expected_credentials:
+      - ICH-GCP Certification
+    hour_band: [30, 60]
+    synonym_traps:
+      - background_phrase: informed consent administration
+        posting_phrase: participant study enrollment consenting
+      - background_phrase: adverse event reporting
+        posting_phrase: SAE safety documentation
+
+  - id: p11-backend-engineer
+    non_tech: false
+    regulated: false
+    role: Backend Software Engineer
+    seniority: mid
+    region: San Francisco, CA, USA
+    jurisdiction: US-CA
+    hours_per_week: 10
+    deadline_weeks: 10
+    background: |
+      Three years building Python FastAPI and Django REST monoliths for a B2B healthcare scheduling startup.
+      Owned relational schema tuning across 40-table PostgreSQL databases serving 1,200 requests per minute.
+      Implemented message queue consumers using Celery and Redis for PDF invoice generation and email notifications.
+      Wrote unit and integration test suites with pytest and maintained Docker Compose local developer environments.
+      Added structured JSON logging and basic Prometheus counters for slow API endpoints.
+      Preparing to interview for distributed systems Backend Engineer roles using Go or high-throughput Python.
+    postings:
+      - title: Backend Engineer - Distributed Systems
+        company: LatticeGrid Cloud
+        text: |
+          LatticeGrid Cloud is hiring a Backend Engineer in San Francisco to build high-throughput ingestion pipelines, quota enforcement services, and multi-tenant billing APIs. You will design idempotent REST and gRPC services in Go or Python, lead PostgreSQL query optimization including table partitioning and lock-contention analysis, and build reliable asynchronous event-driven workers backed by Kafka or SQS with dead-letter recovery. Strong experience with distributed systems fundamentals—specifically rate limiting, circuit breakers, eventual consistency, and outbox transactional patterns—is required. You will operate production services on Kubernetes, instrument OpenTelemetry distributed traces, and participate in scheduled on-call reliability rotations alongside platform peers. Candidates should be comfortable writing clean concurrent code, profiling memory allocations under load, and reviewing system design RFCs for 10x traffic scaling. Experience with Terraform or Redis Cluster is a welcome plus.
+      - title: Senior-Track Backend Software Engineer
+        company: HarborPay Infrastructure
+        text: |
+          HarborPay Infrastructure seeks a Backend Software Engineer in San Francisco to power real-time ledger settlement, reconciliation pipelines, and external webhook delivery services. Core responsibilities include designing fault-tolerant HTTP and gRPC APIs, executing PostgreSQL query optimization under strict serializable isolation constraints, and operating asynchronous event-driven workers that guarantee at-least-once webhook delivery with exponential backoff and jitter. Proficiency in Python or Go, hands-on Kafka or RabbitMQ stream processing, and Redis caching architectures is expected. You will write comprehensive API contract and integration tests, enforce zero-downtime schema migrations across high-volume tables, and debug tail-latency spikes using OpenTelemetry traces and Grafana dashboards. Familiarity with client-supplied idempotency keys, cryptographic HMAC webhook signing, and containerized CI/CD deployments on AWS ECS or Kubernetes will help you succeed from week one.
+    expected_credentials: []
+    hour_band: [40, 80]
+    synonym_traps:
+      - background_phrase: relational schema tuning
+        posting_phrase: PostgreSQL query optimization
+      - background_phrase: message queue consumers
+        posting_phrase: asynchronous event-driven workers
+
+  - id: p12-data-analyst
+    non_tech: false
+    regulated: false
+    role: Product Data Analyst
+    seniority: mid
+    region: Bengaluru, India
+    jurisdiction: IN-KA
+    hours_per_week: 8
+    deadline_weeks: 12
+    background: |
+      Three years as a Business Intelligence Analyst at an Indian edtech firm in Bengaluru.
+      Wrote multi-join SQL queries in BigQuery to track daily active learners, course completions, and subscription renewals.
+      Performed funnel drop-off diagnostics on mobile onboarding flows using Amplitude event logs.
+      Supported product managers with A/B test hypothesis evaluation for pricing page layout changes.
+      Built executive Tableau dashboards refreshed via scheduled dbt Core models.
+      Strong grasp of descriptive statistics and stakeholder storytelling, seeking deeper causal experimentation skills.
+    postings:
+      - title: Product Data Analyst - Growth
+        company: FinEdge Payments India
+        text: |
+          FinEdge Payments India is hiring a Product Data Analyst in Bengaluru to partner with merchant activation and consumer UPI growth squads. You will own user conversion path analysis across KYC drop-off steps, design rigorous controlled experiment statistical readout frameworks (including power calculations, CUPED variance reduction, and sequential testing guards), and write clean, modular dbt SQL models on Snowflake. Beyond descriptive dashboards in Looker or Tableau, we expect fluency in Python (pandas, scipy, statsmodels) for propensity-score matching when randomized tests are infeasible, plus cohort LTV retention modelling. You will define north-star metric trees with product managers, audit event instrumentation specs, and challenge noisy vanity metrics in weekly product reviews. Experience with Indian fintech funnel behaviors or causal inference methods is a strong plus.
+      - title: Senior Product Analyst
+        company: CartPulse Retail Tech
+        text: |
+          CartPulse Retail Tech seeks a Product Data Analyst in Bengaluru to drive search ranking, catalog discovery, and checkout conversion insights across 8 million monthly Indian shoppers. Key responsibilities include user conversion path analysis across web and Android apps, leading controlled experiment statistical readout reviews for pricing, merchandising, and ranking tests, and automating repeatable SQL pipelines in BigQuery and dbt. Candidates must demonstrate strong Python analytical scripting for customer segmentation clustering and survival/churn curves, solid SQL window-function mastery, and practical awareness of multiple-testing pitfalls, sample-ratio mismatch checks, and novelty effects in experimentation. You will collaborate closely with mobile and backend engineering on Snowplow telemetry schemas and present concise experiment recommendations directly to VP Product leadership. Experience with causal impact analysis or Bayesian A/B evaluation is desirable.
+    expected_credentials: []
+    hour_band: [30, 65]
+    synonym_traps:
+      - background_phrase: A/B test hypothesis evaluation
+        posting_phrase: controlled experiment statistical readout
+      - background_phrase: funnel drop-off diagnostics
+        posting_phrase: user conversion path analysis
+
+  - id: p13-ml-engineer
+    non_tech: false
+    regulated: false
+    role: Applied Machine Learning Engineer
+    seniority: senior
+    region: Berlin, Germany
+    jurisdiction: DE
+    hours_per_week: 10
+    deadline_weeks: 12
+    background: |
+      Four years as a Data Scientist and ML Developer at a logistics marketplace in Munich.
+      Trained gradient-boosted tabular models and fine-tuned Hugging Face transformers in PyTorch for ETA prediction.
+      Built feature pipeline versioning scripts in Python and Parquet on AWS S3 to keep offline and online features aligned.
+      Applied model latency quantization using ONNX Runtime to bring CPU inference under 45 milliseconds.
+      Packaged model endpoints with FastAPI and Docker, tracked runs in MLflow, and wrote pytest validation checks.
+      Moving to Berlin to target Senior Applied ML Engineer roles operating high-scale LLM and retrieval systems.
+    postings:
+      - title: Senior Applied ML Engineer - Search & LLM
+        company: Kinetik Commerce GmbH
+        text: |
+          Kinetik Commerce GmbH is hiring a Senior Applied ML Engineer in Berlin to build low-latency semantic search, hybrid RAG pipelines, and neural ranking models serving 40 million European shoppers. You will own reproducible training data lineage from raw clickstream event streams to offline and online feature stores, drive inference throughput optimization across vLLM/TensorRT-LLM GPU clusters, and design automated offline evaluation harnesses for retrieval recall and hallucination detection. Deep proficiency in PyTorch, distributed training or LoRA fine-tuning, vector index tuning (Qdrant or pgvector), and Kubernetes GPU autoscaling is required. Because we operate across the EU, candidates must also account for GDPR data minimization and EU AI Act transparency documentation for automated ranking systems. Strong software engineering discipline—unit testing, shadow deployments, and P99 latency SLO alerting—is expected.
+      - title: Machine Learning Systems Engineer
+        company: Autobahn Telemetry AI
+        text: |
+          Autobahn Telemetry AI seeks a Senior ML Engineer in Berlin to productionize multimodal foundation models, predictive maintenance classifiers, and real-time anomaly detectors for European commercial fleet diagnostics. Responsibilities include building reproducible training data lineage across petabyte-scale time-series and text stores, leading inference throughput optimization with Triton Inference Server and FP8/INT8 quantization, and implementing continuous data-drift and concept-drift monitors in production. Applicants need proven Python and PyTorch systems expertise, hands-on Kubernetes and Ray/Kubeflow orchestration experience, and fluency in building rigorous golden-set evaluation pipelines before automated model promotion. Understanding of European GDPR compliance boundaries for vehicle telemetry logs and structured red-teaming for LLM agent guardrails is strongly valued. Experience profiling custom CUDA kernels or writing C++ inference extensions is a strong bonus.
+    expected_credentials: []
+    hour_band: [40, 80]
+    synonym_traps:
+      - background_phrase: feature pipeline versioning
+        posting_phrase: reproducible training data lineage
+      - background_phrase: model latency quantization
+        posting_phrase: inference throughput optimization
+
+  - id: p14-devops-sre
+    non_tech: false
+    regulated: false
+    role: Site Reliability Engineer (SRE)
+    seniority: mid
+    region: Seattle, WA, USA
+    jurisdiction: US-WA
+    hours_per_week: 8
+    deadline_weeks: 10
+    background: |
+      Four years as a Cloud Systems Administrator and DevOps Engineer supporting AWS workloads for a SaaS analytics firm.
+      Authored reusable infrastructure as code modules in Terraform for VPC networking, RDS, and IAM roles.
+      Administered two EKS Kubernetes clusters, Helm chart deployments, and GitHub Actions build pipelines.
+      Participated in primary on-call rotations and facilitated on-call incident postmortems after P1 outages.
+      Configured Prometheus alerts and Grafana dashboards for CPU saturation and pod eviction events.
+      Looking to level up into a dedicated SRE role emphasizing SLO engineering, Chaos testing, and Go automation.
+    postings:
+      - title: Site Reliability Engineer II
+        company: Cascade Observability Inc
+        text: |
+          Cascade Observability Inc is hiring an SRE II in Seattle to scale multi-region Kubernetes control planes, metric storage clusters, and high-volume ingestion pipelines. You will maintain declarative cloud provisioning across AWS and GCP via Terraform and Crossplane, lead blameless root-cause reviews to eliminate recurring failure modes, and partner with product squads to define error budgets and multi-window burn-rate SLO alerts. Strong Linux kernel and networking debugging skills (eBPF, tcpdump, DNS, TLS), fluency in Go or Python for writing custom Kubernetes operators and toil-elimination CLIs, and hands-on incident command experience are required. You will run quarterly game-day chaos engineering exercises, tune Cilium CNI network policies, and optimize cloud compute spend via Karpenter autoscaling. Experience with OpenTelemetry collectors and ClickHouse operations is a strong plus.
+      - title: Cloud Reliability Engineer
+        company: SoundWave Media Systems
+        text: |
+          SoundWave Media Systems seeks a Site Reliability Engineer in Seattle to protect 99.99 percent availability across live audio streaming and subscription billing APIs. Key deliverables include hardening declarative cloud provisioning with Terraform state governance and OPA policy checks, facilitating blameless root-cause reviews with concrete reliability action items, and automating zero-downtime Kubernetes cluster upgrades without customer-facing packet drops. Candidates must bring deep AWS networking expertise, strong Prometheus/PromQL and Grafana SLO dashboarding, and practical coding fluency in Go or Python to replace fragile manual runbooks with tested automation. You will tune PostgreSQL database failover runbooks, manage secrets rotation via HashiCorp Vault, and conduct capacity load testing ahead of major live events. Familiarity with service mesh traffic shifting (Istio or Envoy) is highly desirable.
+    expected_credentials: []
+    hour_band: [35, 70]
+    synonym_traps:
+      - background_phrase: infrastructure as code modules
+        posting_phrase: declarative cloud provisioning
+      - background_phrase: on-call incident postmortems
+        posting_phrase: blameless root-cause reviews
+
+  - id: p15-qa-to-sdet
+    non_tech: false
+    regulated: false
+    role: Software Development Engineer in Test (SDET)
+    seniority: entry
+    region: Hyderabad, India
+    jurisdiction: IN-TG
+    hours_per_week: 10
+    deadline_weeks: 12
+    background: |
+      Three years as a Manual QA Analyst testing web and mobile banking portals in Hyderabad.
+      Designed thorough regression test suite design checklists in TestRail covering 400+ user journeys.
+      Executed REST endpoint verification manually using Postman collections and validated JSON payload schemas.
+      Filed reproducible bug reports with HAR network captures, browser console logs, and SQL database state checks.
+      Completed an introductory Python and JavaScript programming course and automated five login smoke scripts.
+      Preparing to transition from manual QA into an engineering-led SDET role writing maintainable test frameworks.
+    postings:
+      - title: Software Development Engineer in Test (SDET I)
+        company: Deccan FinServe Tech
+        text: |
+          Deccan FinServe Tech is hiring an SDET I in Hyderabad to build fast, deterministic test automation across our merchant lending platform. You will architect end-to-end automated test coverage using Playwright with TypeScript, implement API contract assertion testing in CI using pytest or Supertest, and eliminate flaky browser waits through proper network interception and synthetic test-data seeding. Candidates need solid programming fundamentals in TypeScript or Python (data structures, async/await, OOP), hands-on Git branching and PR hygiene, and experience wiring parallel test sharding into GitHub Actions CI/CD workflows. You will collaborate with backend developers during sprint planning to shift quality left, measure code coverage gaps, and integrate k6 load tests for peak disbursement windows. Strong SQL verification skills and clean fixture design are expected.
+      - title: Quality Automation Engineer (SDET)
+        company: Charminar Cloud Health
+        text: |
+          Charminar Cloud Health seeks a Quality Automation Engineer in Hyderabad to modernize release quality gates for our patient portal, scheduling engine, and EHR integration APIs. Responsibilities include replacing manual smoke sheets with end-to-end automated test coverage in Playwright or Cypress, establishing API contract assertion testing against OpenAPI schemas, and integrating containerized test environments via Docker Compose into Jenkins or GitHub Actions pipelines. Applicants must demonstrate comfortable fluency writing clean code in JavaScript/TypeScript or Python, debugging asynchronous race conditions, and mocking external payment or SMS webhooks reliably. You will track test flakiness metrics, coach manual testers on automated triage, and enforce accessibility and visual regression checks on every pull request. Exposure to Pact consumer-driven contracts or performance profiling with k6 is an advantage.
+    expected_credentials: []
+    hour_band: [50, 100]
+    synonym_traps:
+      - background_phrase: regression test suite design
+        posting_phrase: end-to-end automated test coverage
+      - background_phrase: REST endpoint verification
+        posting_phrase: API contract assertion testing
+
+  - id: p16-grad-student-swe
+    non_tech: false
+    regulated: false
+    role: Junior Full-Stack Software Engineer
+    seniority: entry
+    region: Boston, MA, USA
+    jurisdiction: US-MA
+    hours_per_week: 12
+    deadline_weeks: 10
+    background: |
+      Final-year Computer Science undergraduate in Boston with one 12-week summer internship at a university research lab.
+      Built a campus lab equipment booking app using React, Express, and SQLite as a four-person capstone project.
+      Practiced collaborative pull request reviews with classmates on GitHub and resolved merge conflicts cleanly.
+      Created containerized local dev setups using a basic Dockerfile to run the Node backend consistently across laptops.
+      Strong grasp of data structures, algorithms, and OOP fundamentals from coursework, limited production cloud exposure.
+      Seeking a first full-time Junior Software Engineer role with structured engineering mentorship.
+    postings:
+      - title: Junior Software Engineer - Product Platform
+        company: BeaconHill Robotics Software
+        text: |
+          BeaconHill Robotics Software is hiring a Junior Software Engineer in Boston to join our fleet telemetry web platform team. You will ship customer-facing React and TypeScript features alongside Node.js or Python backend endpoints, participate actively in peer code review workflows, and maintain Docker service orchestration for local integration testing against PostgreSQL. Beyond classroom project fundamentals, you will learn to write isolated unit and integration tests with Vitest or pytest, design backward-compatible database migrations, handle authentication and input validation securely, and monitor production errors in Sentry. Candidates should demonstrate clean Git hygiene, ability to debug unfamiliar codebases systematically, and clear written documentation in design tickets. Familiarity with REST pagination, basic SQL indexing, and CI build troubleshooting will help you ramp quickly during onboarding.
+      - title: Entry-Level Full-Stack Developer
+        company: CharlesRiver EdTech
+        text: |
+          CharlesRiver EdTech seeks an Entry-Level Full-Stack Developer in Boston to build interactive student assessment tools, classroom analytics views, and teacher gradebook APIs. Day-to-day work involves implementing accessible React components in TypeScript, building well-tested REST API endpoints in Python or Node.js backed by PostgreSQL, engaging constructively in peer code review workflows, and using Docker service orchestration in continuous integration pipelines. We value engineers who write automated tests for edge cases, understand HTTP status codes and relational foreign keys, and debug network or state bugs methodically rather than guessing. You will pair with senior engineers on telemetry logging, WCAG keyboard navigation fixes, and incremental refactoring of legacy modules. Prior internship, open-source contribution, or deployed team project experience with real users is strongly preferred.
+    expected_credentials: []
+    hour_band: [40, 80]
+    synonym_traps:
+      - background_phrase: collaborative pull request reviews
+        posting_phrase: peer code review workflows
+      - background_phrase: containerized local dev
+        posting_phrase: Docker service orchestration
+
+  - id: p17-frontend-a11y
+    non_tech: false
+    regulated: false
+    role: Design Systems & Accessibility Engineer
+    seniority: mid
+    region: Amsterdam, Netherlands
+    jurisdiction: NL
+    hours_per_week: 8
+    deadline_weeks: 12
+    background: |
+      Four years as a Frontend React Developer at digital agencies and travel platforms in Amsterdam.
+      Built reusable UI primitives (dialogs, comboboxes, tabs) using React, TypeScript, and Tailwind CSS.
+      Implemented keyboard focus trapping and Escape-key dismissal inside custom checkout modals.
+      Used Storybook for component visual documentation and Jest plus React Testing Library for unit checks.
+      Collaborated closely with Figma designers on design token naming and responsive mobile breakpoints.
+      Aiming to specialize as a Design Systems and Accessibility Engineer under European Accessibility Act standards.
+    postings:
+      - title: Design Systems Engineer (Accessibility Focus)
+        company: CanalPay Europe BV
+        text: |
+          CanalPay Europe BV is hiring a Design Systems Engineer in Amsterdam to lead our multi-brand React component library ahead of European Accessibility Act (EAA) enforcement. You will architect headless component library architecture with compound-component APIs in TypeScript, enforce rigorous WCAG focus management and ARIA live-region behavior across complex data grids and date pickers, and verify compatibility with NVDA, VoiceOver, and JAWS screen readers. Candidates need deep expertise in automated accessibility testing (axe-core, Playwright keyboard assertions), design token pipelines via Style Dictionary, and bundle-size tree-shaking optimization. You will publish versioned npm packages via Changesets, run weekly office hours for 40 product engineers, and document semantic HTML and contrast rules clearly. Experience auditing third-party widgets for EN 301 549 compliance is strongly valued.
+      - title: Senior-Track Frontend Engineer - Design Systems
+        company: DelftGrid Mobility
+        text: |
+          DelftGrid Mobility seeks a Design Systems and Accessibility Engineer in Amsterdam to unify web UI across our public transit ticketing portals, journey planners, and regional operator dashboards. Core responsibilities include evolving a headless component library architecture in React and TypeScript, auditing WCAG focus management and high-contrast forced-colors modes across all interactive controls, and running real assistive-technology validation tests with VoiceOver and NVDA before every minor release. Applicants must bring strong CSS architecture mastery (CSS custom properties, container queries, logical properties for RTL readiness), automated visual and axe-core regression suites in CI, and thoughtful component API ergonomics that make accessible usage the default path for feature teams. Familiarity with European Accessibility Act compliance documentation and Figma Variables token sync is highly desirable.
+    expected_credentials: []
+    hour_band: [30, 65]
+    synonym_traps:
+      - background_phrase: keyboard focus trapping
+        posting_phrase: WCAG focus management
+      - background_phrase: reusable UI primitives
+        posting_phrase: headless component library architecture
+
+  - id: p18-security-grc
+    non_tech: false
+    regulated: true
+    role: Cloud Security & GRC Lead Engineer
+    seniority: senior
+    region: Reston, VA, USA
+    jurisdiction: US-VA
+    hours_per_week: 8
+    deadline_weeks: 12
+    background: |
+      Six years as a Security Operations Analyst and IAM Administrator for a mid-market healthcare SaaS firm in Virginia.
+      Led quarterly IAM least-privilege reviews across AWS accounts, Okta SSO groups, and production database roles.
+      Coordinated SOC 2 control evidence collection with external Big-Four auditors using Vanta and spreadsheet trackers.
+      Triaged Wiz and AWS GuardDuty misconfiguration alerts and wrote remediation tickets for platform teams.
+      Authored incident response playbooks, vendor security assessment questionnaires, and employee phishing drills.
+      Targeting a senior Cloud Security and GRC Engineering role requiring formal certification and policy-as-code automation.
+    postings:
+      - title: Cloud Security & GRC Lead Engineer
+        company: Potomac Defense Cloud
+        text: |
+          Potomac Defense Cloud is hiring a Cloud Security and GRC Lead Engineer in Reston to bridge production engineering controls with FedRAMP Moderate and SOC 2 Type II compliance. You will automate continuous compliance audit readiness using policy-as-code checks (OPA/Rego, AWS Config, Terraform scanning) and govern identity entitlement governance across multi-account AWS Organizations and Okta enterprise workloads. An active CISSP certification in good standing is mandatory for this senior assurance position. You will translate NIST 800-53 and ISO 27001 control families into verifiable engineering tickets, partner with external 3PAO assessors during annual audits, and build Python scripts that collect immutable evidence artifacts automatically. Deep familiarity with Zero Trust network segmentation, KMS key lifecycle policies, and executive risk register reporting is required.
+      - title: Senior Cloud Security Governance Engineer
+        company: Meridian Federal Systems
+        text: |
+          Meridian Federal Systems seeks a Senior Cloud Security Governance Engineer in Reston to scale automated security compliance validation across regulated healthcare and public-sector multi-account cloud environments. Key duties include replacing manual audit screenshots with continuous compliance audit readiness pipelines in Python and Terraform, enforcing automated identity entitlement governance and privileged access management controls, and advising engineering VPs on NIST 800-53 and HIPAA technical safeguards. An active CISSP credential is strictly required to hold risk sign-off authority across production boundaries. Candidates should demonstrate hands-on AWS security architecture mastery (SCPs, CloudTrail log integrity, VPC Flow Logs, container image signing, and vulnerability remediation SLA tracking), clear technical writing for System Security Plans (SSPs), and experience leading cross-functional tabletop incident response exercises with platform teams.
+    expected_credentials:
+      - CISSP
+    hour_band: [50, 100]
+    synonym_traps:
+      - background_phrase: SOC 2 control evidence collection
+        posting_phrase: continuous compliance audit readiness
+      - background_phrase: IAM least-privilege reviews
+        posting_phrase: identity entitlement governance
+
+  - id: p19-data-engineer
+    non_tech: false
+    regulated: false
+    role: Analytics & Data Platform Engineer
+    seniority: mid
+    region: Dublin, Ireland
+    jurisdiction: IE
+    hours_per_week: 8
+    deadline_weeks: 12
+    background: |
+      Three years as a BI Developer and Analytics Engineer at a retail bank in Dublin.
+      Developed incremental warehouse models in dbt Core on Snowflake covering customer transactions and card churn.
+      Maintained pipeline DAG orchestration in Apache Airflow for nightly S3-to-Snowflake ingestion jobs.
+      Wrote dbt schema tests for primary-key uniqueness and referential integrity across 60+ curated tables.
+      Collaborated with finance analysts to reconcile regulatory reporting marts against core ledger balances.
+      Looking to step into a Data Platform Engineer role owning streaming ingestion, Spark/Iceberg, and data contracts.
+    postings:
+      - title: Data Platform Engineer
+        company: Liffey Cloud Payments
+        text: |
+          Liffey Cloud Payments is hiring a Data Platform Engineer in Dublin to modernize our European card settlement, real-time fraud analytics, and credit risk data lakehouse. You will architect dbt incremental table builds alongside streaming Kafka-to-Iceberg ingestion pipelines, manage scheduled workflow dependency management via Airflow or Dagster, and enforce strict schema evolution and data contracts between product microservices and downstream ML consumers. Candidates need strong Python software engineering habits, deep SQL performance tuning on Snowflake or Trino, and hands-on Terraform skills to provision data infrastructure reproducibly across AWS regions. You will optimize warehouse compute credits, implement GDPR right-to-erasure tombstone workflows across Parquet partitions, and instrument freshness and volume anomaly alerts. Experience with PySpark or DuckDB local testing harnesses is strongly preferred.
+      - title: Senior-Track Data Engineer
+        company: Emerald Retail Analytics
+        text: |
+          Emerald Retail Analytics seeks a Data Engineer in Dublin to scale multi-tenant merchant reporting pipelines, inventory snapshots, and financial reconciliation datasets across European retail regions. Core responsibilities span maintaining reliable dbt incremental table builds on BigQuery or Snowflake, governing scheduled workflow dependency management in Dagster or Airflow with clean retry, alerting, and backfill semantics, and building idempotent Python CDC ingestion connectors from Postgres operational databases. Applicants should bring solid software testing discipline (unit tests for PySpark transforms, automated CI dry-run checks on SQL changes, and schema contract validation), practical cost-governance awareness for cloud warehousing, and clear documentation of data lineage and PII masking rules under EU GDPR. Familiarity with OpenLineage, Debezium, or Apache Iceberg open table formats is a distinct plus.
+    expected_credentials: []
+    hour_band: [35, 70]
+    synonym_traps:
+      - background_phrase: incremental warehouse models
+        posting_phrase: dbt incremental table builds
+      - background_phrase: pipeline DAG orchestration
+        posting_phrase: scheduled workflow dependency management
+
+  - id: p20-embedded-firmware
+    non_tech: false
+    regulated: false
+    role: Embedded Firmware Engineer
+    seniority: mid
+    region: Munich, Germany
+    jurisdiction: DE
+    hours_per_week: 9
+    deadline_weeks: 12
+    background: |
+      Four years writing bare-metal C firmware for STM32 microcontrollers in industrial sensor modules near Stuttgart.
+      Implemented SPI, I2C, and UART peripheral drivers with DMA ring buffers and hardware watchdog timers.
+      Debugged timing glitches and bus lockups using logic analyzers, oscilloscopes, and SWD J-Link probes.
+      Used Git for version control and CMake with GCC ARM toolchains to build repeatable firmware images.
+      Wrote basic hardware-in-the-loop verification scripts in Python over serial ports.
+      Relocating to Munich for an Embedded Firmware Engineer role working with RTOS, CAN bus, and modern C++.
+    postings:
+      - title: Embedded Firmware Engineer (RTOS & Automotive)
+        company: IsarDrive Power Electronics
+        text: |
+          IsarDrive Power Electronics is hiring an Embedded Firmware Engineer in Munich to develop deterministic inverter control, thermal protection, and diagnostics firmware for electric mobility platforms. You will architect multi-threaded tasks under FreeRTOS or Zephyr RTOS, implement reliable CAN-FD and UDS diagnostic stacks, and write MISRA-compliant C and modern embedded C++17 drivers with strict static memory budgets. Candidates must demonstrate practical experience debugging priority inversion, interrupt latency, and stack overflows using JTAG trace probes and oscilloscopes. You will automate unit testing on host targets with Unity or GoogleTest, integrate static analysis (cppcheck, clang-tidy) into GitLab CI, and manage secure signed OTA bootloader updates. Familiarity with ISO 26262 safety documentation workflows or AUTOSAR concepts is helpful, though formal certification is not required.
+      - title: Embedded Systems Software Engineer
+        company: Bavaria Robotics GmbH
+        text: |
+          Bavaria Robotics GmbH seeks an Embedded Systems Software Engineer in Munich to build real-time motion controller, motor drive, battery management, and safety-telemetry firmware for autonomous indoor warehouse vehicles. Key responsibilities include developing deterministic FreeRTOS or Zephyr application threads, implementing CANopen and CAN-FD industrial fieldbus communication alongside deterministic fault-state machines, and maintaining clean embedded C++17 and C23 HAL abstractions with zero dynamic heap fragmentation. Applicants should bring hands-on mastery of logic analyzers and SWD/JTAG debugging probes, host-based unit test mocking for peripheral hardware registers, and automated hardware-in-the-loop regression pipelines in Python and pytest. Knowledge of cryptographic firmware signing, DMA double-buffering, hardware watchdog recovery, deterministic interrupt latency budgeting, and German/EU CE machinery safety compliance practices will help you thrive on our cross-functional hardware-software co-design team.
+    expected_credentials: []
+    hour_band: [40, 80]
+    synonym_traps:
+      - background_phrase: logic analyzers, oscilloscopes, and SWD J-Link probes
+        posting_phrase: JTAG trace probes and oscilloscopes
+      - background_phrase: bare-metal C firmware
+        posting_phrase: MISRA-compliant C and modern embedded C++17
