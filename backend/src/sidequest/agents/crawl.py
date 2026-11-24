@@ -357,7 +357,7 @@ def fetch(
     assert resp is not None
 
     # Calculate next allowed time
-    min_interval = 2.0
+    min_interval = 1.0
     if settings:
         try:
             val = settings["crawl_min_interval"]
