@@ -196,15 +196,14 @@ def test_probe_all_preserves_order_and_http_unconfigured_not_ready(
     probes = probe_all()
     assert [p.name for p in probes] == [
         "claude_cli",
-        "gemini_cli",
+        "agy",
         "openai_compat",
         "codex_cli",
-        "agy",
         "anthropic",
     ]
     by_name = {p.name: p for p in probes}
     assert by_name["claude_cli"].status == "ready"
-    assert by_name["gemini_cli"].status == "not_installed"
+    assert by_name["agy"].status == "not_installed"
     assert by_name["openai_compat"].status == "needs_setup"
     assert by_name["anthropic"].status == "needs_setup"
 

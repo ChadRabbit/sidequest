@@ -542,14 +542,12 @@ print(json.dumps({"event": "result", "result": {"status": "SUCCESS", "response":
     by_name = {p.name: p for p in probes}
     assert [p.name for p in probes] == [
         "claude_cli",
-        "gemini_cli",
+        "agy",
         "openai_compat",
         "codex_cli",
-        "agy",
         "anthropic",
     ]
     assert by_name["claude_cli"].installed and by_name["claude_cli"].isolation_ok
-    assert by_name["gemini_cli"].installed and by_name["gemini_cli"].isolation_ok
     assert by_name["openai_compat"].installed and by_name["openai_compat"].isolation_ok
     assert by_name["openai_compat"].detail == "set a model"
     assert by_name["codex_cli"].installed and by_name["codex_cli"].isolation_ok

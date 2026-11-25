@@ -195,12 +195,13 @@ def build_provider(config: ProviderConfig) -> Provider:
 
 def probe_all() -> list[ProbeResult]:
     """Probe all supported providers without raising, keeping the canonical order."""
+    # Gemini CLI is deprecated in favour of Antigravity (agy): its adapter stays so an old saved
+    # config still runs, but it is no longer offered in setup.
     providers: list[Provider] = [
         ClaudeCLIProvider(),
-        GeminiCLIProvider(),
+        AgyProvider(),
         OpenAICompatProvider(),
         CodexCLIProvider(),
-        AgyProvider(),
         AnthropicAPIProvider(),
     ]
     return [enrich_probe(p.probe()) for p in providers]

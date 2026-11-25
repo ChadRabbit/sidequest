@@ -527,7 +527,8 @@ print(json.dumps({"response": "ok"}))
     )
 
     probes = probe_all()
-    assert [p.name for p in probes][:3] == ["claude_cli", "gemini_cli", "openai_compat"]
+    assert "gemini_cli" not in [p.name for p in probes]  # deprecated: Antigravity (agy) replaces it
+    assert [p.name for p in probes][:3] == ["claude_cli", "agy", "openai_compat"]
     assert probes[0].installed and probes[0].isolation_ok
     assert probes[1].installed and probes[1].isolation_ok
     assert probes[2].installed is False
