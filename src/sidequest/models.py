@@ -145,6 +145,8 @@ class Module(BaseModel):
     hours_measured: bool = False
     depends_on: list[str] = Field(default_factory=list, description="module ids")
     must: bool = True
+    category: str = Field("skill", description="Gap category it closes: skill/tool/certification/license/...; planner orders skills before certifications")
+    posting_count: int = Field(0, description="How many target postings ask for its skills; planner tie-break")
     status: Literal["outline", "generating", "ready", "failed"] = "outline"
     error: str = ""
 
