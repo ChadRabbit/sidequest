@@ -1,39 +1,81 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getErrorMessage, getState, getWatchBrief, runWatch } from './api/client';
-import type { AppState, WeeklyBrief } from './api/types';
+import {
+  getErrorMessage,
+  getHome,
+  getState,
+  getWatchBrief,
+  runWatch,
+} from './api/client';
+import type {
+  AppState,
+  HomeSummary,
+  Job,
+  ProviderConfig,
+  ProviderName,
+  WeeklyBrief,
+} from './api/types';
+import { Banner } from './components/Banner';
 import { BriefDrawer } from './components/BriefDrawer';
 import { JobProgress } from './components/JobProgress';
+import { navigate, useRoute } from './lib/router';
 import { JobsView } from './views/JobsView';
 import { OnboardingView } from './views/OnboardingView';
 import { PlanView } from './views/PlanView';
-import { ProofView } from './views/ProofView';
-import { SetupView } from './views/SetupView';
-import { SourcesView } from './views/SourcesView';
+import { SettingsView } from './views/SettingsView';
 import { TodayView } from './views/TodayView';
 
-type TabId = 'today' | 'plan' | 'proof' | 'jobs';
-type ScreenOverride = 'none' | 'setup' | 'onboarding' | 'sources';
+type TabRoute = 'today' | 'plan' | 'jobs';
+type VisibleScreen = 'setup' | 'onboarding' | 'today' | 'plan' | 'jobs' | 'settings';
 
-const TABS: { id: TabId; label: string }[] = [
+const TABS: { id: TabRoute; label: string }[] = [
   { id: 'today', label: 'Today' },
   { id: 'plan', label: 'Plan' },
-  { id: 'proof', label: 'Proof' },
   { id: 'jobs', label: 'Jobs' },
 ];
 
+const FRIENDLY_PROVIDER_NAMES: Record<ProviderName, string> = {
+  claude_cli: 'Claude Code',
+  gemini_cli: 'Gemini CLI',
+  codex_cli: 'Codex CLI',
+  agy: 'Antigravity',
+  anthropic: 'Anthropic API',
+  openai_compat: 'Ollama / OpenAI',
+};
+
+function friendlyProviderFallback(provider: ProviderConfig | null | undefined): string {
+  if (!provider) return 'Choose provider';
+  if (provider.name === 'openai_compat' && provider.model.trim()) {
+    return `Ollama · ${provider.model.trim()}`;
+  }
+  return FRIENDLY_PROVIDER_NAMES[provider.name] ?? 'Provider';
+}
+
+function isJobOwnedByScreen(job: Job, screen: VisibleScreen): boolean {
+  if (screen === 'onboarding') {
+    return job.kind === 'onboard' || job.kind === 'plan';
+  }
+  if (screen === 'today') {
+    return job.kind === 'grade';
+  }
+  return false;
+}
+
 export default function App() {
+  const { route, section } = useRoute();
+
   const [appState, setAppState] = useState<AppState | null>(null);
+  const [home, setHome] = useState<HomeSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<TabId>('today');
-  const [override, setOverride] = useState<ScreenOverride>('none');
 
-  // Weekly brief drawer state
-  const [briefOpen, setBriefOpen] = useState(false);
+  // Updates drawer state
+  const [updatesOpen, setUpdatesOpen] = useState(false);
   const [brief, setBrief] = useState<WeeklyBrief | null>(null);
   const [briefLoading, setBriefLoading] = useState(false);
   const [briefError, setBriefError] = useState<string | null>(null);
+
   const watchTriggeredRef = useRef(false);
+  const prevActiveJobIdRef = useRef<string | null>(null);
 
   const refreshState = useCallback(async () => {
     setError(null);
@@ -46,6 +88,19 @@ export default function App() {
       setLoading(false);
     }
   }, []);
+
+  const refreshHome = useCallback(async () => {
+    try {
+      const summary = await getHome();
+      setHome(summary);
+    } catch {
+      // Header subtext and updates count degrade gracefully if /api/home fails.
+    }
+  }, []);
+
+  const refreshAll = useCallback(async () => {
+    await Promise.all([refreshState(), refreshHome()]);
+  }, [refreshState, refreshHome]);
 
   const refreshBrief = useCallback(async () => {
     setBriefLoading(true);
@@ -61,42 +116,31 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    void refreshState();
-  }, [refreshState]);
+    void refreshAll();
+  }, [refreshAll]);
 
-  const hasPlan = Boolean(appState && appState.plan_version !== null && appState.plan_version > 0);
+  const setupDone = Boolean(appState?.setup_done);
+  const hasProfile = Boolean(appState?.has_profile);
+  const hasPlan = Boolean(
+    appState && appState.plan_version !== null && appState.plan_version > 0,
+  );
+  const needsOnboarding = setupDone && (!hasProfile || !hasPlan);
 
-  // On app load, call POST /api/watch/run once (no force; 7-day cadence applies) and load latest brief
+  // Poll getHome() when plan_version changes.
   useEffect(() => {
-    if (!appState?.setup_done || !hasPlan || watchTriggeredRef.current) return;
+    if (!setupDone) return;
+    void refreshHome();
+  }, [setupDone, appState?.plan_version, refreshHome]);
+
+  // Automatic field watch run on load (7-day cadence enforced server-side).
+  // Never makes the Updates button loud unless open_updates > 0.
+  useEffect(() => {
+    if (!setupDone || !hasPlan || watchTriggeredRef.current) return;
     watchTriggeredRef.current = true;
     void runWatch(false).catch(() => {
-      // Quietly ignore if watch route is unavailable or skipped
+      // Quietly ignore if watch route is unavailable or skipped.
     });
-    void refreshBrief();
-  }, [appState?.setup_done, hasPlan, refreshBrief]);
-
-  const handleSetupComplete = useCallback(() => {
-    setOverride('none');
-    void refreshState();
-  }, [refreshState]);
-
-  const handleOnboardingComplete = useCallback(() => {
-    setOverride('none');
-    setTab('today');
-    void refreshState();
-  }, [refreshState]);
-
-  const handleOpenBrief = () => {
-    setBriefOpen(true);
-    void refreshBrief();
-  };
-
-  const showingSetup = override === 'setup' || (appState !== null && !appState.setup_done);
-  const showingOnboarding =
-    !showingSetup &&
-    (override === 'onboarding' || (appState !== null && !appState.has_profile));
-  const showingSources = !showingSetup && !showingOnboarding && override === 'sources';
+  }, [setupDone, hasPlan]);
 
   const activeJob =
     appState?.active_job &&
@@ -106,31 +150,115 @@ export default function App() {
       ? appState.active_job
       : null;
 
-  const openBriefItemsCount = (brief?.items ?? []).filter((it) => it.status === 'open').length;
+  // When any active job finishes (whether owned by a view or global), poll getState & getHome.
+  useEffect(() => {
+    const prevId = prevActiveJobIdRef.current;
+    const curId = activeJob?.id ?? null;
+    prevActiveJobIdRef.current = curId;
+    if (prevId && prevId !== curId) {
+      void refreshHome();
+    }
+  }, [activeJob?.id, refreshHome]);
+
+  useEffect(() => {
+    if (!activeJob) return;
+    const timer = window.setInterval(() => {
+      void refreshState();
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [activeJob, refreshState]);
+
+  const handleProviderSaved = useCallback(() => {
+    if (!hasPlan) {
+      navigate('start');
+    } else {
+      navigate('today');
+    }
+    void refreshAll();
+  }, [hasPlan, refreshAll]);
+
+  const handleOnboardingComplete = useCallback(() => {
+    navigate('today');
+    void refreshAll();
+  }, [refreshAll]);
+
+  const handleOpenUpdates = useCallback(() => {
+    setUpdatesOpen(true);
+    void refreshBrief();
+    void refreshHome();
+  }, [refreshBrief, refreshHome]);
+
+  const handleGlobalJobDone = useCallback(
+    (job: Job) => {
+      void refreshAll();
+      if (job.kind === 'watch' || job.kind === 'add_posting') {
+        void refreshBrief();
+      }
+    },
+    [refreshAll, refreshBrief],
+  );
+
+  const handleGlobalJobRetried = useCallback((newJob: Job) => {
+    setAppState((prev) => (prev ? { ...prev, active_job: newJob } : prev));
+  }, []);
+
+  let visibleScreen: VisibleScreen = 'today';
+  if (appState !== null && !setupDone) {
+    visibleScreen = 'setup';
+  } else if (route === 'settings') {
+    visibleScreen = 'settings';
+  } else if (needsOnboarding || route === 'start') {
+    visibleScreen = 'onboarding';
+  } else if (route === 'plan') {
+    visibleScreen = 'plan';
+  } else if (route === 'jobs') {
+    visibleScreen = 'jobs';
+  } else {
+    visibleScreen = 'today';
+  }
+
+  const showTabs = setupDone && hasProfile && hasPlan && visibleScreen !== 'onboarding';
+  const showUpdatesButton = setupDone && hasPlan;
+  const openUpdatesCount = home?.open_updates ?? 0;
+  const providerSubtext =
+    home?.provider_label?.trim() || friendlyProviderFallback(appState?.provider);
+
+  const showGlobalJobBanner =
+    activeJob !== null &&
+    visibleScreen !== 'setup' &&
+    visibleScreen !== 'settings' &&
+    !isJobOwnedByScreen(activeJob, visibleScreen);
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
       <header className="border-b border-line bg-canvas/95">
-        <div className="mx-auto flex max-w-2xl flex-wrap items-center justify-between gap-2.5 px-4 py-3.5">
+        <div className="mx-auto flex max-w-2xl flex-wrap items-center justify-between gap-2.5 px-4 py-3">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="font-serif text-xl font-medium tracking-tight text-ink">
-              Sidequest
-            </span>
+            {setupDone && hasPlan ? (
+              <button
+                type="button"
+                onClick={() => navigate('today')}
+                className="font-serif text-xl font-medium tracking-tight text-ink"
+              >
+                Sidequest
+              </button>
+            ) : (
+              <span className="font-serif text-xl font-medium tracking-tight text-ink">
+                Sidequest
+              </span>
+            )}
 
-            {appState?.setup_done && appState.has_profile && !showingSetup && !showingOnboarding && (
+            {showTabs && (
               <nav aria-label="Primary" className="flex items-center gap-0.5" role="tablist">
                 {TABS.map((item) => {
-                  const active = !showingSources && tab === item.id;
+                  const active = visibleScreen === item.id;
                   return (
                     <button
                       key={item.id}
                       type="button"
                       role="tab"
                       aria-selected={active}
-                      onClick={() => {
-                        setOverride('none');
-                        setTab(item.id);
-                      }}
+                      onClick={() => navigate(item.id)}
                       className={`rounded-md px-2.5 py-1 text-sm font-medium transition-colors ${
                         active
                           ? 'bg-subtle text-ink'
@@ -146,37 +274,49 @@ export default function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {appState?.setup_done &&
-              hasPlan &&
-              !showingSetup &&
-              !showingOnboarding && (
-                <button
-                  type="button"
-                  onClick={handleOpenBrief}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink-muted hover:border-line-strong hover:text-ink"
-                >
-                  {openBriefItemsCount > 0 && (
-                    <span
-                      aria-hidden="true"
-                      className="h-1.5 w-1.5 rounded-full bg-[#1f5e3b]"
-                    />
-                  )}
-                  <span>
-                    {openBriefItemsCount > 0 || brief ? 'Weekly brief ready' : 'Weekly brief'}
-                  </span>
-                </button>
-              )}
-
-            {appState?.setup_done && (
+            {showUpdatesButton && (
               <button
                 type="button"
-                onClick={() => setOverride(showingSetup ? 'none' : 'setup')}
-                aria-label="Provider and settings"
-                className="rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink-muted hover:border-line-strong hover:text-ink"
+                onClick={handleOpenUpdates}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                  openUpdatesCount > 0
+                    ? 'border-line-strong bg-surface text-ink hover:border-ink'
+                    : 'border-line bg-canvas text-ink-faint hover:border-line-strong hover:text-ink-muted'
+                }`}
               >
-                {appState.provider?.name
-                  ? appState.provider.name.replace('_', ' ')
-                  : 'Provider'}
+                {openUpdatesCount > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="h-1.5 w-1.5 rounded-full bg-[#1f5e3b]"
+                  />
+                )}
+                <span>
+                  {openUpdatesCount > 0
+                    ? `${openUpdatesCount} ${openUpdatesCount === 1 ? 'update' : 'updates'}`
+                    : 'Updates'}
+                </span>
+              </button>
+            )}
+
+            {setupDone && (
+              <button
+                type="button"
+                onClick={() =>
+                  visibleScreen === 'settings' && hasPlan
+                    ? navigate('today')
+                    : navigate('settings', 'provider')
+                }
+                aria-label={`Settings (${providerSubtext})`}
+                className={`flex flex-col items-start rounded-md border px-2.5 py-1 text-left transition-colors ${
+                  visibleScreen === 'settings'
+                    ? 'border-ink bg-subtle text-ink'
+                    : 'border-line bg-surface text-ink hover:border-line-strong'
+                }`}
+              >
+                <span className="text-xs font-medium leading-tight">Settings</span>
+                <span className="max-w-[140px] truncate text-[11px] leading-tight text-ink-faint">
+                  {providerSubtext}
+                </span>
               </button>
             )}
           </div>
@@ -189,70 +329,71 @@ export default function App() {
             Connecting to Sidequest...
           </div>
         ) : error && !appState ? (
-          <div
-            role="alert"
-            className="space-y-3 rounded-lg border border-[#f2ccc9] bg-[#fbeae9] p-5 text-sm text-[#991b1b]"
+          <Banner
+            tone="error"
+            action={
+              <button
+                type="button"
+                onClick={() => void refreshAll()}
+                className="rounded-md border border-[#991b1b] bg-surface px-3 py-1.5 text-xs font-medium text-[#991b1b] hover:bg-canvas"
+              >
+                Retry
+              </button>
+            }
           >
             <p className="font-medium">Could not load Sidequest</p>
-            <p>{error}</p>
-            <button
-              type="button"
-              onClick={() => void refreshState()}
-              className="rounded-md border border-[#991b1b] bg-surface px-3 py-1.5 text-xs font-medium text-[#991b1b] hover:bg-canvas"
-            >
-              Retry
-            </button>
-          </div>
+            <p className="mt-1">{error}</p>
+          </Banner>
         ) : (
           <>
-            {activeJob && !showingSetup && !showingOnboarding && (
+            {showGlobalJobBanner && activeJob && (
               <JobProgress
                 jobId={activeJob.id}
-                onDone={() => void refreshState()}
-                onSwitchProvider={() => setOverride('setup')}
+                compact
+                onDone={handleGlobalJobDone}
+                onRetried={handleGlobalJobRetried}
+                onSwitchProvider={() => navigate('settings', 'provider')}
               />
             )}
 
-            {showingSetup ? (
-              <SetupView
+            {visibleScreen === 'setup' ? (
+              <SettingsView
+                section="provider"
+                currentProvider={null}
+                canLeave={false}
+                onProviderSaved={handleProviderSaved}
+              />
+            ) : visibleScreen === 'settings' ? (
+              <SettingsView
+                section={section || 'provider'}
                 currentProvider={appState?.provider ?? null}
-                canCancel={Boolean(appState?.setup_done)}
-                onComplete={handleSetupComplete}
-                onCancel={() => setOverride('none')}
-                onOpenSources={
-                  appState?.setup_done && hasPlan ? () => setOverride('sources') : undefined
-                }
+                canLeave={hasPlan}
+                onProviderSaved={handleProviderSaved}
               />
-            ) : showingOnboarding ? (
+            ) : visibleScreen === 'onboarding' ? (
               <OnboardingView
-                initialStep={appState?.has_profile && !hasPlan ? 2 : 1}
-                onComplete={handleOnboardingComplete}
-                onSwitchProvider={() => setOverride('setup')}
-              />
-            ) : showingSources ? (
-              <SourcesView
-                onBack={() => setOverride('none')}
-                onSwitchProvider={() => setOverride('setup')}
-              />
-            ) : tab === 'today' ? (
-              <TodayView
+                initialStep={hasProfile && !hasPlan ? 2 : 1}
                 activeJob={activeJob}
-                planVersion={hasPlan ? appState?.plan_version ?? null : null}
-                onOpenUpdates={handleOpenBrief}
-                onSwitchProvider={() => setOverride('setup')}
+                onComplete={handleOnboardingComplete}
+                onSwitchProvider={() => navigate('settings', 'provider')}
               />
-            ) : tab === 'plan' ? (
+            ) : visibleScreen === 'plan' ? (
               <PlanView
                 planVersion={appState?.plan_version ?? null}
-                onSwitchProvider={() => setOverride('setup')}
+                onSwitchProvider={() => navigate('settings', 'provider')}
               />
-            ) : tab === 'proof' ? (
-              <ProofView onSwitchProvider={() => setOverride('setup')} />
-            ) : (
+            ) : visibleScreen === 'jobs' ? (
               <JobsView
                 planVersion={appState?.plan_version ?? null}
-                onOpenUpdates={handleOpenBrief}
-                onSwitchProvider={() => setOverride('setup')}
+                onOpenUpdates={handleOpenUpdates}
+                onSwitchProvider={() => navigate('settings', 'provider')}
+              />
+            ) : (
+              <TodayView
+                activeJob={activeJob}
+                planVersion={appState?.plan_version ?? null}
+                onOpenUpdates={handleOpenUpdates}
+                onSwitchProvider={() => navigate('settings', 'provider')}
               />
             )}
           </>
@@ -260,17 +401,18 @@ export default function App() {
       </main>
 
       <BriefDrawer
-        open={briefOpen}
+        open={updatesOpen}
         brief={brief}
+        nextBoundary={home?.week?.next_boundary ?? null}
         loading={briefLoading}
         error={briefError}
-        onClose={() => setBriefOpen(false)}
+        onClose={() => setUpdatesOpen(false)}
         onRefresh={refreshBrief}
-        onPlanChanged={() => void refreshState()}
-        onOpenSources={() => setOverride('sources')}
+        onPlanChanged={() => void refreshAll()}
+        onOpenSources={() => navigate('settings', 'sources')}
         onSwitchProvider={() => {
-          setBriefOpen(false);
-          setOverride('setup');
+          setUpdatesOpen(false);
+          navigate('settings', 'provider');
         }}
       />
     </div>

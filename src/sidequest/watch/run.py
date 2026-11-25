@@ -11,11 +11,12 @@ from pydantic import BaseModel
 from .. import service
 from ..db import Store, now
 from ..jobs import register_handler
-from ..models import Proposal, SearchHit, Signal, WatchSource, WeeklyBrief
+from ..models import Plan, Profile, Proposal, SearchHit, Signal, WatchSource, WeeklyBrief
 from ..providers.base import LLM
 from . import brief, classify, corroborate, impact, relevance
 
 CADENCE_DAYS = 7
+MIN_PLAN_AGE_DAYS = 6
 MAX_ITEMS = 25
 MAX_LLM_CALLS = 3
 
@@ -70,6 +71,36 @@ def _parse_dt(raw: object) -> datetime | None:
     return None
 
 
+def _plan_origin_dt(store: Store) -> datetime | None:
+    """Return the creation timestamp of Plan v1 (or earliest plan), else Profile.created_at."""
+    plan_v1 = service.store_get(store, "plan", "1", Plan)
+    if plan_v1 is not None:
+        dt = _parse_dt(plan_v1.created_at)
+        if dt is not None:
+            return dt
+
+    plans = service.store_all(store, "plan", Plan)
+    if plans:
+        earliest = min(plans, key=lambda p: p.version)
+        dt = _parse_dt(earliest.created_at)
+        if dt is not None:
+            return dt
+
+    profile = service.store_get(store, "profile", "me", Profile)
+    if profile is not None and profile.created_at is not None:
+        return _parse_dt(profile.created_at)
+
+    return None
+
+
+def _plan_too_new(store: Store, current_dt: datetime) -> bool:
+    """Return True when the plan/profile is younger than `MIN_PLAN_AGE_DAYS` days."""
+    origin_dt = _plan_origin_dt(store)
+    if origin_dt is None:
+        return False
+    return (current_dt - origin_dt).total_seconds() < MIN_PLAN_AGE_DAYS * 86400
+
+
 def _within_cadence(store: Store, current_dt: datetime) -> bool:
     last_raw = service.store_kv_get(store, "watch_last_run")
     last_dt = _parse_dt(last_raw)
@@ -105,8 +136,24 @@ def run_watch(
     is_forced = bool(force or eff_payload.get("force", False))
     current_dt = now()
     today_d = today_date or current_dt.date()
+    ref_dt = (
+        datetime.combine(today_date, current_dt.timetz())
+        if today_date is not None and today_date != current_dt.date()
+        else current_dt
+    )
 
-    if not is_forced and _within_cadence(store, current_dt):
+    if not is_forced and _plan_too_new(store, ref_dt):
+        cb("Skipped watch check (plan is less than 6 days old)", 1.0)
+        briefs = service.store_all(store, "brief", WeeklyBrief)
+        latest_brief = max(briefs, key=lambda b: b.week_start) if briefs else None
+        return {
+            "skipped": True,
+            "reason": "plan_too_new",
+            "llm_calls": 0,
+            "brief": latest_brief.model_dump(mode="json") if latest_brief else None,
+        }
+
+    if not is_forced and _within_cadence(store, ref_dt):
         cb("Skipped watch check (ran within the last 7 days)", 1.0)
         briefs = service.store_all(store, "brief", WeeklyBrief)
         latest_brief = max(briefs, key=lambda b: b.week_start) if briefs else None

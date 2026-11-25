@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 import re
 
 import httpx
@@ -52,6 +53,44 @@ def _raise_if_anthropic_quota(
         raise QuotaError(f"anthropic quota/auth limit: {combined[:400]}", resets_hint=hint)
 
 
+def _read_dotenv_var(name: str) -> str:
+    """Read `name` from `SIDEQUEST_HOME/.env` (simple KEY=VALUE lines) without creating directories."""
+    if not name:
+        return ""
+    base = Path(os.environ.get("SIDEQUEST_HOME") or (Path.home() / ".sidequest"))
+    env_file = base / ".env"
+    if not env_file.is_file():
+        return ""
+    try:
+        content = env_file.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    for raw_line in content.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        if line.startswith("export "):
+            line = line[7:].strip()
+        key, val = line.split("=", 1)
+        if key.strip() != name:
+            continue
+        val = val.strip()
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+            val = val[1:-1]
+        return val.strip()
+    return ""
+
+
+def _get_env_key(env_name: str) -> str:
+    """Return `env_name` from `os.environ`, falling back to `SIDEQUEST_HOME/.env`."""
+    if not env_name:
+        return ""
+    val = os.environ.get(env_name, "").strip()
+    if val:
+        return val
+    return _read_dotenv_var(env_name)
+
+
 def _resolve_messages_url(base_url: str) -> str:
     if not base_url:
         return MESSAGES_URL
@@ -84,7 +123,7 @@ class AnthropicAPIProvider:
         self._transport = transport
 
     def _api_key(self) -> str:
-        return os.environ.get(self.api_key_env, "").strip()
+        return _get_env_key(self.api_key_env)
 
     def _headers(self, api_key: str) -> dict[str, str]:
         return {
@@ -181,6 +220,9 @@ class AnthropicAPIProvider:
                 version=self.model,
                 isolation_ok=True,
                 detail=f"set {self.api_key_env}",
+                status="needs_setup",
+                label="Anthropic API key",
+                hint="Paste your Anthropic API key below.",
             )
 
         try:
@@ -196,6 +238,9 @@ class AnthropicAPIProvider:
                     version=self.model,
                     isolation_ok=False,
                     detail="smoke test returned empty output",
+                    status="needs_setup",
+                    label="Anthropic API key",
+                    hint="Paste your Anthropic API key below, then press Re-check.",
                 )
         except Exception as exc:
             installed = isinstance(exc, QuotaError) or "connection failed" not in str(exc).lower()
@@ -205,6 +250,9 @@ class AnthropicAPIProvider:
                 version=self.model,
                 isolation_ok=False,
                 detail=f"probe failed: {exc}",
+                status="needs_setup",
+                label="Anthropic API key",
+                hint="API key was rejected or unreachable. Check your Anthropic API key below, then press Re-check.",
             )
 
         return ProbeResult(
@@ -213,4 +261,7 @@ class AnthropicAPIProvider:
             version=self.model,
             isolation_ok=True,
             detail="HTTP API (no tools)",
+            status="ready",
+            label="Anthropic API key",
+            hint="Ready to use.",
         )

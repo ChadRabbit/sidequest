@@ -607,12 +607,13 @@ def test_jobs_routes_postings_lazy_extraction_positioning_applications_and_advis
         },
     )
     assert p1_resp.status_code == 200
-    p1 = p1_resp.json()
+    # UX v3: POST /api/postings returns an add_posting Job; the posting is stored at once.
+    p1_job = p1_resp.json()
+    assert p1_job["kind"] == "add_posting"
+    p1 = next(x for x in client.get("/api/postings").json() if x["id"] == p1_job["payload"]["posting_id"])
     assert p1["source"] == "pasted"
-    assert p1["requirements"] == []
-    assert len(llm.calls) == 0
 
-    # 2. POST /api/postings with URL -> fetches readable text via fetch.extract.read (monkeypatched)
+    # 2. POST /api/postings with URL -> job fetches readable text via fetch.extract.read (monkeypatched)
     monkeypatch.setattr(
         "sidequest.fetch.extract.read",
         lambda url, **_kw: Resource(
@@ -638,12 +639,10 @@ def test_jobs_routes_postings_lazy_extraction_positioning_applications_and_advis
     )
     p2_resp = client.post("/api/postings", json={"url": "https://jobs.example.org/data-role"})
     assert p2_resp.status_code == 200
-    p2 = p2_resp.json()
-    assert p2["source"] == "pasted"
-    assert p2["title"] == "Fetched Data Role"
-    assert p2["company"] == "Orbit Inc"
+    p2_job = p2_resp.json()
+    assert p2_job["kind"] == "add_posting"
+    p2 = next(x for x in client.get("/api/postings").json() if x["id"] == p2_job["payload"]["posting_id"])
     assert "strong SQL query tuning" in p2["text"]
-    assert p2["requirements"] == []
 
     # 3. GET /api/postings/{id}/positioning before running job -> returns null
     pre_pos = client.get(f"/api/postings/{p1['id']}/positioning")
@@ -727,7 +726,8 @@ def test_jobs_routes_postings_lazy_extraction_positioning_applications_and_advis
             readable=False,
         ),
     )
-    assert client.post("/api/postings", json={"url": "https://jobs.example.org/js-shell"}).status_code == 400
+    shell = client.post("/api/postings", json={"url": "https://jobs.example.org/js-shell"})
+    assert shell.status_code == 200 and shell.json()["status"] == "failed"  # UX v3: failure is reported by the job
     assert client.post("/api/postings/missing_post/positioning").status_code == 404
     assert client.patch("/api/applications/missing_app", json={"status": "rejected"}).status_code == 404
     assert client.post("/api/advisories/missing_adv/dismiss").status_code == 404

@@ -7,10 +7,11 @@ import {
   submitModuleTestoutAnswer,
 } from '../api/client';
 import type { Attempt, Block, Job } from '../api/types';
+import { Banner } from './Banner';
 import { JobProgress } from './JobProgress';
 import { Tag } from './Tag';
 
-interface TestoutPanelProps {
+export interface TestoutPanelProps {
   moduleId: string;
   moduleTitle?: string;
   headerLabel?: string;
@@ -119,31 +120,18 @@ export function TestoutPanel({
   const criterionLookup = new Map((block?.rubric.criteria ?? []).map((c) => [c.id, c]));
 
   return (
-    <section
-      aria-label={`Test out for ${moduleTitle || moduleId}`}
-      className="space-y-4 rounded-lg border border-line-strong bg-surface p-4"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-line pb-3">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <Tag tone="sky">{headerLabel}</Tag>
-            {block && (
-              <Tag tone={block.grounded ? 'sage' : 'amber'}>
-                {block.grounded ? 'Passing = Defended' : 'Passing = Self-check'}
-              </Tag>
-            )}
-          </div>
-          <h3 className="text-lg font-medium text-ink">{moduleTitle || moduleId}</h3>
+    <div className="space-y-4 text-ink">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Tag tone="sky">{headerLabel}</Tag>
+          {block && (
+            <Tag tone={block.grounded ? 'sage' : 'amber'}>
+              {block.grounded ? 'Passing = Defended' : 'Passing = Self-check'}
+            </Tag>
+          )}
         </div>
-
-        {onClose && (
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-md border border-line bg-canvas px-2.5 py-1 text-xs font-medium text-ink-muted hover:bg-subtle hover:text-ink"
-          >
-            Close
-          </button>
+        {moduleTitle && (
+          <span className="text-xs font-medium text-ink-muted">{moduleTitle}</span>
         )}
       </div>
 
@@ -154,26 +142,19 @@ export function TestoutPanel({
       {genJobId && (
         <JobProgress
           jobId={genJobId}
-          title="Generating module blocks before test-out"
+          title="Preparing scenario before test-out"
           onDone={handleGenerateDone}
           onSwitchProvider={onSwitchProvider}
         />
       )}
 
-      {error && (
-        <div
-          role="alert"
-          className="rounded-md border border-[#f2ccc9] bg-[#fbeae9] p-3 text-sm text-[#991b1b]"
-        >
-          {error}
-        </div>
-      )}
+      {error && <Banner tone="error">{error}</Banner>}
 
       {block && (
         <div className="space-y-4">
           <div className="space-y-1.5">
             <p className="text-xs font-medium uppercase tracking-wide text-ink-faint">
-              Scenario · {block.title}
+              {block.title || 'Applied Scenario'}
             </p>
             <p className="text-sm leading-relaxed text-ink">{block.prompt}</p>
           </div>
@@ -181,11 +162,11 @@ export function TestoutPanel({
           {block.rubric.criteria.length > 0 && (
             <details className="rounded-md border border-line bg-canvas/70 px-3 py-2 text-xs text-ink-muted">
               <summary className="cursor-pointer font-medium text-ink">
-                Rubric ({block.rubric.criteria.length} criteria)
+                What a good answer covers ({block.rubric.criteria.length} criteria)
               </summary>
               <ul className="mt-2 list-disc space-y-1 pl-4">
-                {block.rubric.criteria.map((c) => (
-                  <li key={c.id}>
+                {block.rubric.criteria.map((c, idx) => (
+                  <li key={idx}>
                     {c.text}
                     {c.must ? '' : ' (optional)'}
                   </li>
@@ -197,11 +178,11 @@ export function TestoutPanel({
           {!attempt && (
             <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
               <div>
-                <label htmlFor={`testout-answer-${moduleId}`} className="sr-only">
-                  Your test-out answer
+                <label htmlFor="testout-answer" className="sr-only">
+                  Your answer
                 </label>
                 <textarea
-                  id={`testout-answer-${moduleId}`}
+                  id="testout-answer"
                   rows={5}
                   value={answer}
                   onChange={(e) => setAnswer(e.target.value)}
@@ -253,26 +234,22 @@ export function TestoutPanel({
                     ? 'Passed — module completed'
                     : 'Not met yet — keep module in plan'}
                 </Tag>
-                {attempt.model && (
-                  <span className="text-xs text-ink-faint">{attempt.model}</span>
-                )}
               </div>
 
               <p className="text-sm leading-relaxed text-ink">{attempt.feedback}</p>
 
               {attempt.results.length > 0 && (
                 <ul className="space-y-2 border-t border-line pt-2.5">
-                  {attempt.results.map((r) => {
+                  {attempt.results.map((r, idx) => {
                     const criterion = criterionLookup.get(r.criterion_id);
+                    const criterionText = r.text || criterion?.text || 'Criterion';
                     return (
-                      <li key={r.criterion_id} className="space-y-0.5 text-xs">
+                      <li key={idx} className="space-y-0.5 text-xs">
                         <div className="flex flex-wrap items-center gap-2">
                           <Tag tone={r.met ? 'sage' : 'rose'}>
                             {r.met ? 'Met' : 'Not met'}
                           </Tag>
-                          <span className="font-medium text-ink">
-                            {criterion ? criterion.text : r.criterion_id}
-                          </span>
+                          <span className="font-medium text-ink">{criterionText}</span>
                         </div>
                         {r.note && <p className="pl-1 text-ink-muted">{r.note}</p>}
                       </li>
@@ -291,7 +268,7 @@ export function TestoutPanel({
                     Try again
                   </button>
                 )}
-                {onNext && nextLabel && (
+                {onNext && nextLabel ? (
                   <button
                     type="button"
                     onClick={onNext}
@@ -299,12 +276,22 @@ export function TestoutPanel({
                   >
                     {nextLabel}
                   </button>
+                ) : (
+                  onClose && (
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      className="rounded-md border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink-muted hover:bg-subtle hover:text-ink"
+                    >
+                      Done
+                    </button>
+                  )
                 )}
               </div>
             </div>
           )}
         </div>
       )}
-    </section>
+    </div>
   );
 }

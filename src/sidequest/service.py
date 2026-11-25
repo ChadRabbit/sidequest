@@ -36,6 +36,10 @@ SubmitJobFn = Callable[[str, dict[str, Any]], Job]
 _T = TypeVar("_T", bound=BaseModel)
 
 
+class JobCancelled(Exception):
+    """Raised from a job's progress callback when the user cancels a running job."""
+
+
 def store_get(store: Store, kind: str, item_id: str, model: type[_T]) -> _T | None:
     """Thread-safe wrapper around `Store.get` (which does not lock internally)."""
     lock = getattr(store, "_lock", None)
@@ -168,7 +172,7 @@ def onboard(
                 id=f"post_{idx}",
                 source="pasted",
                 url=url,
-                title=title or f"Posting {idx}",
+                title=title,
                 company=company,
                 text=text,
             )
@@ -178,10 +182,19 @@ def onboard(
         raise ValueError("Provide at least one job posting (text or readable URL).")
 
     req_names: list[str] = []
+    has_extract_with_meta = hasattr(targets_req, "extract_with_meta")
     for idx, posting in enumerate(postings, start=1):
         pct = 0.15 + 0.35 * ((idx - 1) / max(len(postings), 1))
         cb(f"Extracting requirements ({idx}/{len(postings)})", pct)
-        reqs = list(targets_req.extract(llm, posting))
+        if has_extract_with_meta:
+            reqs_raw, ext_title, ext_company = targets_req.extract_with_meta(llm, posting)
+            reqs = list(reqs_raw)
+            if not posting.title.strip() and ext_title and str(ext_title).strip():
+                posting.title = str(ext_title).strip()
+            if not posting.company.strip() and ext_company and str(ext_company).strip():
+                posting.company = str(ext_company).strip()
+        else:
+            reqs = list(targets_req.extract(llm, posting))
         posting.requirements = reqs
         for req in reqs:
             if req.name and req.name not in req_names:
@@ -260,7 +273,7 @@ def generate_module(
 
     try:
         blocks = list(tracks_blocks.generate(llm, mod, res))
-    except QuotaError:
+    except (QuotaError, JobCancelled):
         mod = mod.model_copy(update={"status": "outline", "error": guided_hint})
         store.put("module", mod.id, mod)
         raise
@@ -286,34 +299,41 @@ def generate_module(
     return {"module_id": mod.id, "blocks": len(blocks)}
 
 
-def build_plan(
+def _module_gap_metadata(mod: Module, gaps_by_skill: dict[str, Gap]) -> tuple[str, int]:
+    """Derive `(category, posting_count)` for `mod` from the gaps matching its skills."""
+    matched = [gaps_by_skill[sid] for sid in mod.skills if sid in gaps_by_skill]
+    if not matched:
+        return mod.category, mod.posting_count
+
+    if any(g.category == "license" for g in matched):
+        category = "license"
+    elif any(g.category == "certification" for g in matched):
+        category = "certification"
+    else:
+        primary = max(matched, key=lambda g: (1 if g.must else 0, g.posting_count))
+        category = primary.category or mod.category
+    posting_count = max(g.posting_count for g in matched)
+    return category, posting_count
+
+
+def discover_and_outline_gaps(
     store: Store,
     llm: LLM,
+    gaps: list[Gap],
+    profile: Profile,
     progress: ProgressCallback | None = None,
     *,
-    submit_fn: SubmitJobFn | None = None,
-    reason: str = "initial",
-    previous: Plan | None = None,
-) -> dict[str, Any]:
-    """Build the full plan: gaps -> discover -> outline -> build_plan -> sprint 1 blocks -> enqueue rest."""
+    pct_start: float = 0.1,
+    pct_span: float = 0.4,
+    outline_pct: float = 0.55,
+    save_discovery_log: bool = False,
+    must_only_fallback: bool = True,
+    avoid_existing_module_ids: set[str] | None = None,
+) -> tuple[list[Module], dict[str, Resource]]:
+    """Discover resources and outline modules for `gaps`, filling gap metadata and guided fallbacks."""
     cb = progress or _noop_progress
-    targets_gaps = _import("sidequest.targets.gaps")
     tracks_discover = _import("sidequest.tracks.discover")
     tracks_outline = _import("sidequest.tracks.outline")
-    planner_plan = _import("sidequest.planner.plan")
-
-    profile = store_get(store, "profile", "me", Profile)
-    if profile is None:
-        raise ValueError("Profile not found; complete onboarding first.")
-
-    postings = store_all(store, "posting", Posting)
-    states = store_all(store, "skill_state", SkillState)
-
-    cb("Identifying skill gaps", 0.05)
-    gaps = list(targets_gaps.gaps(postings, states))
-    store.clear("gap")
-    for gap in gaps:
-        store.put("gap", gap.skill_id, gap)
 
     resources_by_id: dict[str, Resource] = {
         r.id: r for r in store_all(store, "resource", Resource) if r.origin == "user"
@@ -324,7 +344,7 @@ def build_plan(
 
     total_gaps = len(gaps)
     for idx, gap in enumerate(gaps, start=1):
-        pct = 0.1 + 0.4 * ((idx - 1) / max(total_gaps, 1))
+        pct = pct_start + pct_span * ((idx - 1) / max(total_gaps, 1))
         cb(f"Finding resources for {gap.name} ({idx}/{total_gaps})", pct)
         gap_attempts: list[dict[str, Any]] = []
         if supports_log:
@@ -358,9 +378,10 @@ def build_plan(
             }
         )
 
-    store.kv_set("last_discovery", discovery_log)
+    if save_discovery_log:
+        store.kv_set("last_discovery", discovery_log)
 
-    cb("Outlining modules", 0.55)
+    cb("Outlining modules", outline_pct)
     resources = list(resources_by_id.values())
     guided_resources: list[Resource] = []
     outline_params = inspect.signature(tracks_outline.outline).parameters
@@ -373,93 +394,181 @@ def build_plan(
         resources_by_id[g_res.id] = g_res
         store.put("resource", g_res.id, g_res)
 
-    # Safety net: never drop a must gap silently even if outline omitted it
+    # Safety net: never drop a required gap silently even if outline omitted it.
     covered_skills = {sid for mod in modules for sid in mod.skills}
     gaps_by_skill = {g.skill_id: g for g in gaps}
     for gap in gaps:
-        if gap.must and gap.skill_id not in covered_skills:
-            fallback_res = tracks_outline.guided_resource(gap)
-            resources_by_id[fallback_res.id] = fallback_res
-            store.put("resource", fallback_res.id, fallback_res)
-            floor = tracks_outline._hours_floor([gap])
-            hrs = tracks_outline.DEFAULT_CERT_HOURS if gap.category in ("certification", "license") else max(floor, 6.0)
-            modules.append(
-                Module(
-                    id=f"mod-{fallback_res.id}",
-                    title=fallback_res.title,
-                    resource_id=fallback_res.id,
-                    skills=[gap.skill_id],
-                    reaches=gap.target,
-                    hours=hrs,
-                    hours_measured=False,
-                    depends_on=[],
-                    must=True,
-                    status="outline",
-                    error=tracks_outline.GUIDED_ERROR_HINT,
-                )
+        if (must_only_fallback and not gap.must) or gap.skill_id in covered_skills:
+            continue
+        fallback_res = tracks_outline.guided_resource(gap)
+        resources_by_id[fallback_res.id] = fallback_res
+        store.put("resource", fallback_res.id, fallback_res)
+        floor = tracks_outline._hours_floor([gap])
+        hrs = tracks_outline.DEFAULT_CERT_HOURS if gap.category in ("certification", "license") else max(floor, 6.0)
+        modules.append(
+            Module(
+                id=f"mod-{fallback_res.id}",
+                title=fallback_res.title,
+                resource_id=fallback_res.id,
+                skills=[gap.skill_id],
+                reaches=gap.target,
+                hours=hrs,
+                hours_measured=False,
+                depends_on=[],
+                must=gap.must,
+                category=gap.category,
+                posting_count=gap.posting_count,
+                status="outline",
+                error=tracks_outline.GUIDED_ERROR_HINT,
             )
-            covered_skills.add(gap.skill_id)
+        )
+        covered_skills.add(gap.skill_id)
 
+    used_ids: set[str] = set(avoid_existing_module_ids or ())
+    updated_modules: list[Module] = []
     for mod in modules:
         if mod.resource_id not in resources_by_id:
             g_res = tracks_outline.guided_resource_for_module(mod, gaps_by_skill)
             resources_by_id[g_res.id] = g_res
             store.put("resource", g_res.id, g_res)
-        store.put("module", mod.id, mod)
 
-    if previous is None:
-        prev_ver = store_kv_get(store, "plan_version")
-        if prev_ver is not None:
-            previous = store_get(store, "plan", str(prev_ver), Plan)
+        mod_id = mod.id
+        if mod_id in used_ids:
+            suffix = 2
+            while f"{mod.id}-{suffix}" in used_ids:
+                suffix += 1
+            mod_id = f"{mod.id}-{suffix}"
+        used_ids.add(mod_id)
 
-    existing_blocks = store_all(store, "block", Block)
-    cb("Scheduling 1-week sprints", 0.65)
-    plan = planner_plan.build_plan(
-        modules,
-        profile,
-        date.today(),
-        previous=previous,
-        reason=reason,
-        blocks=existing_blocks,
-    )
-    store.put("plan", str(plan.version), plan)
-    store.kv_set("plan_version", plan.version)
+        category, posting_count = _module_gap_metadata(mod, gaps_by_skill)
+        enriched = mod.model_copy(
+            update={
+                "id": mod_id,
+                "category": category,
+                "posting_count": posting_count,
+            }
+        )
+        store.put("module", enriched.id, enriched)
+        updated_modules.append(enriched)
 
-    mod_by_id = {m.id: m for m in modules}
-    sprint1_ids = list(plan.sprints[0].module_ids) if plan.sprints else []
-    sprint1_set = set(sprint1_ids)
+    return updated_modules, resources_by_id
 
-    for idx, mid in enumerate(sprint1_ids, start=1):
-        mod = mod_by_id.get(mid)
-        if mod is None or mod.status == "ready":
-            continue
-        pct = 0.7 + 0.25 * ((idx - 1) / max(len(sprint1_ids), 1))
-        cb(f"Building Sprint 1 module {mod.title} ({idx}/{len(sprint1_ids)})", pct)
-        generate_module(store, llm, mid)
 
-    plan = _populate_plan_block_ids(store, plan)
-    store.put("plan", str(plan.version), plan)
+def build_plan(
+    store: Store,
+    llm: LLM,
+    progress: ProgressCallback | None = None,
+    *,
+    submit_fn: SubmitJobFn | None = None,
+    reason: str = "initial",
+    previous: Plan | None = None,
+) -> dict[str, Any]:
+    """Build the full plan: gaps -> discover -> outline -> build_plan -> sprint 1 blocks -> enqueue rest."""
+    cb = progress or _noop_progress
+    targets_gaps = _import("sidequest.targets.gaps")
+    planner_plan = _import("sidequest.planner.plan")
 
-    rest_ids = [mid for mid in plan.module_order if mid not in sprint1_set]
-    for m in modules:
-        if m.id not in sprint1_set and m.id not in rest_ids:
-            rest_ids.append(m.id)
+    profile = store_get(store, "profile", "me", Profile)
+    if profile is None:
+        raise ValueError("Profile not found; complete onboarding first.")
 
-    enqueued = 0
-    if submit_fn is not None:
-        for mid in rest_ids:
-            mod = store_get(store, "module", mid, Module)
-            if mod is not None and mod.status != "ready":
-                submit_fn("generate_module", {"module_id": mid})
-                enqueued += 1
+    prev_plan_ver = store_kv_get(store, "plan_version")
+    prev_gaps = store_all(store, "gap", Gap)
+    prev_modules = store_all(store, "module", Module)
+    created_plan_ver: int | None = None
 
-    cb("Plan ready", 1.0)
-    return {
-        "plan_version": plan.version,
-        "modules": len(modules),
-        "sprints": len(plan.sprints),
-        "enqueued_modules": enqueued,
-    }
+    def _restore_on_cancel() -> None:
+        if created_plan_ver is not None and created_plan_ver != prev_plan_ver:
+            store.delete("plan", str(created_plan_ver))
+        if prev_plan_ver is not None:
+            store.kv_set("plan_version", prev_plan_ver)
+        else:
+            store.delete("kv", "plan_version")
+        store.clear("gap")
+        for g in prev_gaps:
+            store.put("gap", g.skill_id, g)
+        store.clear("module")
+        for m in prev_modules:
+            store.put("module", m.id, m)
+
+    postings = store_all(store, "posting", Posting)
+    states = store_all(store, "skill_state", SkillState)
+
+    try:
+        cb("Identifying skill gaps", 0.05)
+        gaps = list(targets_gaps.gaps(postings, states))
+        store.clear("gap")
+        for gap in gaps:
+            store.put("gap", gap.skill_id, gap)
+
+        modules, _ = discover_and_outline_gaps(
+            store,
+            llm,
+            gaps,
+            profile,
+            progress=cb,
+            pct_start=0.1,
+            pct_span=0.4,
+            outline_pct=0.55,
+            save_discovery_log=True,
+            must_only_fallback=True,
+        )
+
+        if previous is None and prev_plan_ver is not None:
+            previous = store_get(store, "plan", str(prev_plan_ver), Plan)
+
+        existing_blocks = store_all(store, "block", Block)
+        cb("Scheduling 1-week sprints", 0.65)
+        plan = planner_plan.build_plan(
+            modules,
+            profile,
+            date.today(),
+            previous=previous,
+            reason=reason,
+            blocks=existing_blocks,
+        )
+        created_plan_ver = plan.version
+        store.put("plan", str(plan.version), plan)
+        store.kv_set("plan_version", plan.version)
+
+        mod_by_id = {m.id: m for m in modules}
+        sprint1_ids = list(plan.sprints[0].module_ids) if plan.sprints else []
+        sprint1_set = set(sprint1_ids)
+
+        for idx, mid in enumerate(sprint1_ids, start=1):
+            mod = mod_by_id.get(mid)
+            if mod is None or mod.status == "ready":
+                continue
+            pct = 0.7 + 0.25 * ((idx - 1) / max(len(sprint1_ids), 1))
+            cb(f"Building Sprint 1 module {mod.title} ({idx}/{len(sprint1_ids)})", pct)
+            generate_module(store, llm, mid)
+
+        plan = _populate_plan_block_ids(store, plan)
+        store.put("plan", str(plan.version), plan)
+
+        rest_ids = [mid for mid in plan.module_order if mid not in sprint1_set]
+        for m in modules:
+            if m.id not in sprint1_set and m.id not in rest_ids:
+                rest_ids.append(m.id)
+
+        enqueued = 0
+        if submit_fn is not None:
+            for mid in rest_ids:
+                mod = store_get(store, "module", mid, Module)
+                if mod is not None and mod.status != "ready":
+                    submit_fn("generate_module", {"module_id": mid})
+                    enqueued += 1
+
+        cb("Plan ready", 1.0)
+        return {
+            "plan_version": plan.version,
+            "modules": len(modules),
+            "sprints": len(plan.sprints),
+            "enqueued_modules": enqueued,
+        }
+    except JobCancelled:
+        _restore_on_cancel()
+        raise
 
 
 def adjust_plan(
@@ -628,6 +737,17 @@ def grade_block(
 
     cb("Grading your answer against the rubric", 0.25)
     attempt: Attempt = proof_grade.grade(llm, block, answer)
+    crit_text_by_id = {c.id: c.text for c in block.rubric.criteria}
+    hydrated_results = [
+        r.model_copy(update={"text": r.text or crit_text_by_id.get(r.criterion_id, "")})
+        for r in attempt.results
+    ]
+    attempt = attempt.model_copy(
+        update={
+            "results": hydrated_results,
+            "block_title": attempt.block_title or block.title,
+        }
+    )
     store.put("attempt", attempt.id, attempt)
 
     cb("Updating block progress", 0.55)

@@ -11,17 +11,22 @@ from ..db import Store, now
 from ..models import (
     Block,
     Criterion,
+    Gap,
     Level,
     Module,
     Plan,
+    Posting,
     Profile,
     Proposal,
     Resource,
     Rubric,
     Signal,
+    Skill,
+    SkillState,
     WatchItem,
     WeeklyBrief,
 )
+from ..providers.base import LLM
 from .impact import find_target_modules, is_module_unstarted
 from .relevance import build_plan_context
 
@@ -346,6 +351,102 @@ def _apply_hard(
         )
 
 
+def add_gap_module_to_plan(
+    store: Store,
+    llm: LLM,
+    skill_id: str,
+    *,
+    proposal_id: str = "",
+    today_date: date | None = None,
+    progress: Callable[[str, float], None] | None = None,
+) -> dict[str, Any]:
+    """Discover + outline a module for `skill_id` and schedule it from the next sprint boundary."""
+    cb = progress or service._noop_progress
+    today_d = today_date or date.today()
+
+    profile = service.store_get(store, "profile", "me", Profile)
+    if profile is None:
+        raise ValueError("Profile not found; complete onboarding first.")
+
+    prev_plan_ver = service.store_kv_get(store, "plan_version")
+    prev_modules = service.store_all(store, "module", Module)
+    existing_mod_ids = {m.id for m in prev_modules}
+
+    gap = service.store_get(store, "gap", skill_id, Gap)
+    if gap is None:
+        postings = service.store_all(store, "posting", Posting)
+        states = service.store_all(store, "skill_state", SkillState)
+        targets_gaps = service._import("sidequest.targets.gaps")
+        recomputed = list(targets_gaps.gaps(postings, states))
+        gap = next((g for g in recomputed if g.skill_id == skill_id), None)
+
+    if gap is None:
+        st = service.store_get(store, "skill_state", skill_id, SkillState)
+        sk = service.store_get(store, "skill", skill_id, Skill)
+        display_name = (st.name if st and st.name else "") or (sk.name if sk and sk.name else "") or skill_id
+        postings_count = len(service.store_all(store, "posting", Posting))
+        gap = Gap(
+            skill_id=skill_id,
+            name=display_name,
+            current=st.level if st is not None else Level.NEW,
+            target=Level.FAMILIAR,
+            must=True,
+            category="skill",
+            posting_count=1,
+            total_postings=max(1, postings_count),
+        )
+
+    created_plan_ver: int | None = None
+    created_mod_ids: list[str] = []
+    try:
+        new_mods, _ = service.discover_and_outline_gaps(
+            store,
+            llm,
+            [gap],
+            profile,
+            progress=cb,
+            pct_start=0.1,
+            pct_span=0.45,
+            outline_pct=0.6,
+            save_discovery_log=False,
+            must_only_fallback=False,
+            avoid_existing_module_ids=existing_mod_ids,
+        )
+        created_mod_ids = [m.id for m in new_mods]
+
+        cb(f"Scheduling {gap.name} from next sprint", 0.85)
+        all_modules = service.store_all(store, "module", Module)
+        all_blocks = service.store_all(store, "block", Block)
+        previous = service.store_get(store, "plan", str(prev_plan_ver), Plan) if prev_plan_ver is not None else None
+
+        plan = _rebuild_plan_with_update_in_next_sprint(
+            store,
+            all_modules,
+            profile,
+            today_d,
+            previous,
+            f"watch:new_requirement:{proposal_id or skill_id}",
+            all_blocks,
+            insert_module_id=created_mod_ids[0] if created_mod_ids else None,
+        )
+        created_plan_ver = plan.version
+        cb(f"Added {gap.name} from next sprint", 1.0)
+        return {
+            "plan_version": plan.version,
+            "skill_id": skill_id,
+            "module_ids": created_mod_ids,
+        }
+    except service.JobCancelled:
+        if created_plan_ver is not None and created_plan_ver != prev_plan_ver:
+            store.delete("plan", str(created_plan_ver))
+        if prev_plan_ver is not None:
+            store.kv_set("plan_version", prev_plan_ver)
+        for mid in created_mod_ids:
+            if mid not in existing_mod_ids:
+                store.delete("module", mid)
+        raise
+
+
 def apply_proposal(
     store: Store,
     proposal_id: str,
@@ -388,7 +489,17 @@ def apply_proposal(
         updated = proposal.model_copy(update={"status": "accepted"})
         store.put("proposal", updated.id, updated)
 
-        if updated.impact == "replaces":
+        if signal is not None and signal.event == "new_requirement":
+            if submit is not None:
+                submit(
+                    "plan",
+                    {
+                        "add_skill_id": signal.target_id,
+                        "proposal_id": updated.id,
+                        "today": today_d.isoformat(),
+                    },
+                )
+        elif updated.impact == "replaces":
             _apply_replaces(store, updated, signal, submit, today_d)
         elif updated.impact == "integrates":
             _apply_integrates(store, updated, signal, today_d)

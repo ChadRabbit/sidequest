@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from . import service
 from .auth import AuthManager, LocalAuthMiddleware, create_auth_router
 from .db import Store
-from .jobs import JobQueue, LLMFactory
+from .jobs import JobConflictError, JobQueue, LLMFactory
 from .models import (
     Attempt,
     Block,
@@ -30,13 +30,14 @@ from .models import (
     ProviderConfig,
     Resource,
     Seniority,
+    Skill,
     SkillState,
     TodayCard,
     Weakness,
 )
 
 _DEFAULT_STATIC_DIR = Path(__file__).resolve().parent / "static"
-_TERMINAL_OR_PAUSED = frozenset({"done", "failed", "paused"})
+_TERMINAL_OR_PAUSED = frozenset({"done", "failed", "cancelled", "paused"})
 _MISSING_UI_HTML = """<!doctype html>
 <html lang="en">
   <head><meta charset="utf-8"><title>Sidequest</title></head>
@@ -265,6 +266,24 @@ def create_app(
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=f"Job '{job_id}' not found") from exc
 
+    @api.post("/jobs/{job_id}/cancel", response_model=Job)
+    def cancel_job(job_id: str) -> Job:
+        try:
+            return job_queue.cancel(job_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=f"Job '{job_id}' not found") from exc
+        except JobConflictError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @api.post("/jobs/{job_id}/retry", response_model=Job)
+    def retry_job(job_id: str) -> Job:
+        try:
+            return job_queue.retry(job_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=f"Job '{job_id}' not found") from exc
+        except JobConflictError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
     @api.get("/plan")
     def get_plan() -> dict[str, Any]:
         plan_ver = service.store_kv_get(db_store, "plan_version")
@@ -354,10 +373,50 @@ def create_app(
 
     @api.get("/proof")
     def get_proof() -> dict[str, Any]:
+        skills = service.store_all(db_store, "skill_state", SkillState)
+        skill_catalog = service.store_all(db_store, "skill", Skill)
+        blocks = service.store_all(db_store, "block", Block)
+        attempts = service.store_all(db_store, "attempt", Attempt)
+        weaknesses = service.store_all(db_store, "weakness", Weakness)
+
+        skill_name_by_id: dict[str, str] = {s.id: s.name for s in skill_catalog if s.name}
+        for st in skills:
+            if st.name:
+                skill_name_by_id[st.skill_id] = st.name
+
+        block_by_id: dict[str, Block] = {b.id: b for b in blocks}
+
+        hydrated_attempts: list[dict[str, Any]] = []
+        for att in attempts:
+            blk = block_by_id.get(att.block_id)
+            crit_text_by_id = {c.id: c.text for c in blk.rubric.criteria} if blk is not None else {}
+            hydrated_results = [
+                r.model_copy(update={"text": r.text or crit_text_by_id.get(r.criterion_id, "")})
+                for r in att.results
+            ]
+            hydrated = att.model_copy(
+                update={
+                    "block_title": att.block_title or (blk.title if blk is not None else ""),
+                    "results": hydrated_results,
+                }
+            )
+            hydrated_attempts.append(hydrated.model_dump(mode="json"))
+
+        hydrated_weaknesses: list[dict[str, Any]] = []
+        for w in weaknesses:
+            blk = block_by_id.get(w.block_id)
+            hydrated_w = w.model_copy(
+                update={
+                    "skill_name": w.skill_name or skill_name_by_id.get(w.skill_id, ""),
+                    "block_title": w.block_title or (blk.title if blk is not None else ""),
+                }
+            )
+            hydrated_weaknesses.append(hydrated_w.model_dump(mode="json"))
+
         return {
-            "skills": [s.model_dump(mode="json") for s in service.store_all(db_store, "skill_state", SkillState)],
-            "attempts": [a.model_dump(mode="json") for a in service.store_all(db_store, "attempt", Attempt)],
-            "weaknesses": [w.model_dump(mode="json") for w in service.store_all(db_store, "weakness", Weakness)],
+            "skills": [s.model_dump(mode="json") for s in skills],
+            "attempts": hydrated_attempts,
+            "weaknesses": hydrated_weaknesses,
         }
 
     @api.post("/resources", response_model=Resource)

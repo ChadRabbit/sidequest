@@ -7,6 +7,22 @@ import heapq
 
 from ..models import Module
 
+_CERT_CATEGORIES = frozenset({"certification", "license"})
+
+
+def _is_ancestor(ancestor: str, node: str, deps: dict[str, set[str]]) -> bool:
+    """Return True if `ancestor` is already a prerequisite (direct or transitive) of `node`."""
+    visited: set[str] = set()
+    queue: deque[str] = deque(deps.get(node, ()))
+    while queue:
+        curr = queue.popleft()
+        if curr == ancestor:
+            return True
+        if curr not in visited:
+            visited.add(curr)
+            queue.extend(deps.get(curr, ()))
+    return False
+
 
 def _find_cycle_edge_into_min(
     nodes: list[str],
@@ -55,8 +71,10 @@ def order_modules(modules: list[Module]) -> list[str]:
 
     Cycle breaking: drop the prerequisite edge into the lexicographically smallest id
     in the cycle.
-    Tie-breaking among ready modules: must before nice, then reaches (ascending Level),
-    then id (lexicographically ascending).
+    Soft rule: a certification/license module goes after every other non-certification
+    module that shares one of its skills when no conflicting explicit dependency exists.
+    Tie-breaking among ready modules: must before nice, non-certification before
+    certification/license, higher posting_count first, lower reaches first, then id.
     """
     if not modules:
         return []
@@ -78,17 +96,45 @@ def order_modules(modules: list[Module]) -> list[str]:
         pred, target = edge
         deps[target].discard(pred)
 
+    # Soft dependency rule: certification/license modules come after non-cert modules
+    # that share at least one skill, provided no explicit dependency conflicts.
+    for cert_id in sorted_ids:
+        cert_mod = by_id[cert_id]
+        if cert_mod.category not in _CERT_CATEGORIES:
+            continue
+        cert_skills = set(cert_mod.skills)
+        if not cert_skills:
+            continue
+        for other_id in sorted_ids:
+            if other_id == cert_id:
+                continue
+            other_mod = by_id[other_id]
+            if other_mod.category in _CERT_CATEGORIES:
+                continue
+            if not (cert_skills & set(other_mod.skills)):
+                continue
+            if other_id in deps[cert_id]:
+                continue
+            if not _is_ancestor(cert_id, other_id, deps):
+                deps[cert_id].add(other_id)
+
     in_deg: dict[str, int] = {u: len(deps[u]) for u in sorted_ids}
     dependents: dict[str, list[str]] = {u: [] for u in sorted_ids}
     for v in sorted_ids:
         for u in deps[v]:
             dependents[u].append(v)
 
-    def _priority(m_id: str) -> tuple[int, int, str]:
+    def _priority(m_id: str) -> tuple[int, int, int, int, str]:
         m = by_id[m_id]
-        return (0 if m.must else 1, int(m.reaches), m.id)
+        return (
+            0 if m.must else 1,
+            1 if m.category in _CERT_CATEGORIES else 0,
+            -int(m.posting_count),
+            int(m.reaches),
+            m.id,
+        )
 
-    heap: list[tuple[tuple[int, int, str], str]] = []
+    heap: list[tuple[tuple[int, int, int, int, str], str]] = []
     for u in sorted_ids:
         if in_deg[u] == 0:
             heapq.heappush(heap, (_priority(u), u))

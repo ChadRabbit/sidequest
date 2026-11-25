@@ -2,67 +2,51 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   getDecodedPostings,
   getErrorMessage,
-  getPlan,
   getProgress,
   getProof,
-  startStandingCheck,
 } from '../api/client';
 import {
   LEVEL_LABELS,
-  PROOF_STATUS_LABELS,
   type DecodedPosting,
-  type Module,
   type ProgressPoint,
   type ProofResponse,
   type ProofStatus,
 } from '../api/types';
+import { Banner } from '../components/Banner';
 import { Tag } from '../components/Tag';
 import { levelTone, proofStatusTone } from '../components/tagTones';
-import { TestoutPanel } from '../components/TestoutPanel';
-import { formatShortDate } from '../utils/url';
+import { PROOF_LABEL, PROOF_MEANING, formatDay } from '../lib/labels';
 
-interface ProofViewProps {
-  onSwitchProvider: () => void;
-}
-
-const PROOF_TIERS: { key: ProofStatus; label: string; barClass: string }[] = [
-  { key: 'artifact_backed', label: 'Artifact-backed', barClass: 'bg-[#2b4c6f]' },
-  { key: 'defended', label: 'Defended', barClass: 'bg-[#1f5e3b]' },
-  { key: 'self_check', label: 'Self-check', barClass: 'bg-[#b45309]' },
-  { key: 'self_assessed', label: 'Self-assessed', barClass: 'bg-[#cfc8bd]' },
+const PROOF_TIERS: ProofStatus[] = [
+  'artifact_backed',
+  'defended',
+  'self_check',
+  'self_assessed',
 ];
 
-export function ProofView({ onSwitchProvider }: ProofViewProps) {
+export interface SkillsPanelProps {
+  onSwitchProvider?: () => void;
+}
+
+export function SkillsPanel({ onSwitchProvider }: SkillsPanelProps) {
   const [data, setData] = useState<ProofResponse | null>(null);
   const [progressPoints, setProgressPoints] = useState<ProgressPoint[]>([]);
   const [decodedPostings, setDecodedPostings] = useState<DecodedPosting[]>([]);
-  const [modulesById, setModulesById] = useState<Map<string, Module>>(new Map());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // "Where do I stand?" sequential test-out session
-  const [startingStanding, setStartingStanding] = useState(false);
-  const [standingQueue, setStandingQueue] = useState<string[]>([]);
-  const [standingIndex, setStandingIndex] = useState(0);
-  const [standingResults, setStandingResults] = useState<Record<string, boolean>>({});
-  const [standingSummary, setStandingSummary] = useState<string | null>(null);
-
-  const loadProof = useCallback(async () => {
+  const loadData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [proofRes, progressRes, decodedRes, planRes] = await Promise.all([
+      const [proofRes, progressRes, decodedRes] = await Promise.all([
         getProof(),
         getProgress().catch(() => [] as ProgressPoint[]),
         getDecodedPostings().catch(() => [] as DecodedPosting[]),
-        getPlan().catch(() => null),
       ]);
       setData(proofRes);
       setProgressPoints(progressRes);
       setDecodedPostings(decodedRes);
-      if (planRes?.modules) {
-        setModulesById(new Map(planRes.modules.map((m) => [m.id, m])));
-      }
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -71,63 +55,19 @@ export function ProofView({ onSwitchProvider }: ProofViewProps) {
   }, []);
 
   useEffect(() => {
-    void loadProof();
-  }, [loadProof]);
-
-  const handleStartStanding = async () => {
-    setError(null);
-    setStandingSummary(null);
-    setStartingStanding(true);
-    try {
-      const res = await startStandingCheck();
-      if (!res.module_ids || res.module_ids.length === 0) {
-        setStandingSummary(
-          'No eligible must-have modules to test out of right now. Complete onboarding or check your plan.',
-        );
-        return;
-      }
-      setStandingQueue(res.module_ids);
-      setStandingIndex(0);
-      setStandingResults({});
-    } catch (err) {
-      setError(getErrorMessage(err));
-    } finally {
-      setStartingStanding(false);
-    }
-  };
-
-  const handleStandingStepDone = (moduleId: string, passed: boolean) => {
-    setStandingResults((prev) => ({ ...prev, [moduleId]: passed }));
-    void loadProof();
-  };
-
-  const handleAdvanceStanding = () => {
-    if (standingIndex + 1 < standingQueue.length) {
-      setStandingIndex((i) => i + 1);
-    } else {
-      const passedCount = Object.values(standingResults).filter(Boolean).length;
-      setStandingSummary(
-        `Standing check finished: passed ${passedCount} of ${standingQueue.length} ${
-          standingQueue.length === 1 ? 'module' : 'modules'
-        }.`,
-      );
-      setStandingQueue([]);
-      setStandingIndex(0);
-      void loadProof();
-    }
-  };
+    void loadData();
+  }, [loadData]);
 
   if (loading && !data) {
     return (
-      <section className="rounded-lg border border-line bg-surface p-6 text-sm text-ink-muted">
-        Loading your proof record...
-      </section>
+      <div className="rounded-lg border border-line bg-surface p-6 text-sm text-ink-muted">
+        Loading skills and proof...
+      </div>
     );
   }
 
   const skills = data?.skills ?? [];
   const openWeaknesses = (data?.weaknesses ?? []).filter((w) => w.open);
-  const closedWeaknessCount = (data?.weaknesses ?? []).length - openWeaknesses.length;
   const recentAttempts = [...(data?.attempts ?? [])].sort((a, b) =>
     b.created_at.localeCompare(a.created_at),
   );
@@ -135,90 +75,76 @@ export function ProofView({ onSwitchProvider }: ProofViewProps) {
   const defendedCount = skills.filter(
     (s) => s.status === 'defended' || s.status === 'artifact_backed',
   ).length;
-  const passedAttempts = recentAttempts.filter((a) => a.passed).length;
 
-  const activeStandingModuleId = standingQueue[standingIndex] ?? null;
-  const activeStandingModule = activeStandingModuleId
-    ? modulesById.get(activeStandingModuleId)
-    : undefined;
+  const maxWeekHours = Math.max(1, ...progressPoints.map((pt) => pt.hours));
+  const maxWeekBlocks = Math.max(1, ...progressPoints.map((pt) => pt.blocks_passed));
 
-  const maxWeekHours = Math.max(
-    1,
-    ...progressPoints.map((pt) => pt.hours),
-  );
-  const maxWeekBlocks = Math.max(
-    1,
-    ...progressPoints.map((pt) => pt.blocks_passed),
-  );
+  // Map posting IDs to human titles
+  const postingTitleMap = new Map<string, string>();
+  for (const p of decodedPostings) {
+    const title = p.title || (p.company ? `${p.company} posting` : 'Target job');
+    postingTitleMap.set(p.posting_id, title);
+  }
 
-  const postingLookup = new Map(decodedPostings.map((p) => [p.posting_id, p]));
-  const trackedPostingIds = Array.from(
-    new Set(progressPoints.flatMap((pt) => Object.keys(pt.posting_fit ?? {}))),
-  );
+  // Get latest posting fit bars
+  const latestPoint = progressPoints[progressPoints.length - 1];
+  const postingFitEntries = latestPoint
+    ? Object.entries(latestPoint.posting_fit ?? {})
+    : [];
 
   return (
-    <section aria-labelledby="proof-heading" className="space-y-6">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <h1 id="proof-heading" className="text-2xl font-medium text-ink">
-            Proof
-          </h1>
-          <p className="text-sm text-ink-muted">
-            Honest labels for every skill: Self-assessed, Self-check, Defended, or Artifact-backed.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => void handleStartStanding()}
-          disabled={startingStanding || standingQueue.length > 0}
-          className="rounded-md border border-ink bg-ink px-3.5 py-1.5 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-45"
-        >
-          {startingStanding ? 'Checking...' : 'Where do I stand?'}
-        </button>
-      </header>
-
+    <div className="space-y-6 text-ink">
       {error && (
-        <div
-          role="alert"
-          className="rounded-lg border border-[#f2ccc9] bg-[#fbeae9] p-3.5 text-sm text-[#991b1b]"
+        <Banner
+          tone="error"
+          action={
+            <div className="flex gap-2">
+              {onSwitchProvider && (
+                <button
+                  type="button"
+                  onClick={onSwitchProvider}
+                  className="rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:bg-subtle"
+                >
+                  Switch provider
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void loadData()}
+                className="rounded-md border border-[#991b1b] bg-surface px-3 py-1 text-xs font-medium text-[#991b1b] hover:bg-canvas"
+              >
+                Retry
+              </button>
+            </div>
+          }
         >
           {error}
+        </Banner>
+      )}
+
+      {/* Proof legend */}
+      <section aria-labelledby="proof-legend-heading" className="space-y-3">
+        <h3 id="proof-legend-heading" className="font-serif text-lg font-medium text-ink">
+          Proof tiers
+        </h3>
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          {PROOF_TIERS.map((tier) => (
+            <div
+              key={tier}
+              className="space-y-1 rounded-lg border border-line bg-surface p-3"
+            >
+              <div className="flex items-center gap-2">
+                <Tag tone={proofStatusTone(tier)}>{PROOF_LABEL[tier]}</Tag>
+              </div>
+              <p className="text-xs leading-relaxed text-ink-muted">
+                {PROOF_MEANING[tier]}
+              </p>
+            </div>
+          ))}
         </div>
-      )}
+      </section>
 
-      {standingSummary && (
-        <div
-          role="status"
-          className="rounded-lg border border-[#cce4d6] bg-[#e7f3ec] p-3 text-xs text-[#1f5e3b]"
-        >
-          {standingSummary}
-        </div>
-      )}
-
-      {/* Sequential "Where do I stand?" test-out flow */}
-      {activeStandingModuleId && (
-        <TestoutPanel
-          key={activeStandingModuleId}
-          moduleId={activeStandingModuleId}
-          moduleTitle={activeStandingModule?.title ?? activeStandingModuleId}
-          headerLabel={`Where do I stand? · ${standingIndex + 1} of ${standingQueue.length}`}
-          onClose={() => {
-            setStandingQueue([]);
-            setStandingIndex(0);
-          }}
-          onCompleted={({ passed }) =>
-            handleStandingStepDone(activeStandingModuleId, passed)
-          }
-          nextLabel={
-            standingIndex + 1 < standingQueue.length ? 'Next module →' : 'Finish check'
-          }
-          onNext={handleAdvanceStanding}
-          onSwitchProvider={onSwitchProvider}
-        />
-      )}
-
-      {/* Raw counts summary */}
+      {/* Summary stats */}
       <div className="grid grid-cols-3 gap-2.5">
         <div className="rounded-lg border border-line bg-surface p-3">
           <p className="text-xs text-ink-faint">Defended skills</p>
@@ -228,234 +154,72 @@ export function ProofView({ onSwitchProvider }: ProofViewProps) {
         </div>
         <div className="rounded-lg border border-line bg-surface p-3">
           <p className="text-xs text-ink-faint">Open weaknesses</p>
-          <p className="mt-1 text-lg font-medium tabular-nums text-ink">{openWeaknesses.length}</p>
+          <p className="mt-1 text-lg font-medium tabular-nums text-ink">
+            {openWeaknesses.length}
+          </p>
         </div>
         <div className="rounded-lg border border-line bg-surface p-3">
-          <p className="text-xs text-ink-faint">Passed checks</p>
+          <p className="text-xs text-ink-faint">Total checks</p>
           <p className="mt-1 text-lg font-medium tabular-nums text-ink">
-            {passedAttempts} / {recentAttempts.length}
+            {recentAttempts.length}
           </p>
         </div>
       </div>
 
-      {/* Progress over time (simple bars & tables, no chart library) */}
-      <section
-        aria-labelledby="progress-heading"
-        className="space-y-4 rounded-lg border border-line bg-surface p-4"
-      >
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="progress-heading" className="text-base font-medium text-ink">
-            Progress
-          </h2>
-          <span className="text-xs text-ink-faint">Weekly blocks, hours, proof tiers, and fit</span>
-        </div>
-
-        {progressPoints.length === 0 ? (
-          <p className="text-sm text-ink-muted">
-            Weekly progress appears here once you start passing blocks.
-          </p>
-        ) : (
-          <div className="space-y-5">
-            {/* Blocks passed & hours per week */}
-            <div className="space-y-2">
-              <p className="text-xs font-medium uppercase tracking-wide text-ink-faint">
-                Blocks passed &amp; hours by week
-              </p>
-              <div className="space-y-2">
-                {progressPoints.map((pt) => {
-                  const hoursPct = Math.round((pt.hours / maxWeekHours) * 100);
-                  const blocksPct = Math.round((pt.blocks_passed / maxWeekBlocks) * 100);
-                  const barPct = pt.hours > 0 ? Math.max(4, hoursPct) : pt.blocks_passed > 0 ? Math.max(4, blocksPct) : 0;
-
-                  return (
-                    <div
-                      key={pt.week_start}
-                      className="grid grid-cols-[5.5rem_1fr_auto] items-center gap-2.5 text-xs"
-                    >
-                      <span className="tabular-nums text-ink-muted">
-                        {formatShortDate(pt.week_start).replace(/,\s*\d{4}$/, '')}
-                      </span>
-                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-subtle">
-                        <div
-                          className="h-full rounded-full bg-ink transition-all"
-                          style={{ width: `${barPct}%` }}
-                        />
-                      </div>
-                      <span className="whitespace-nowrap tabular-nums text-ink">
-                        {pt.blocks_passed} {pt.blocks_passed === 1 ? 'block' : 'blocks'} ·{' '}
-                        {Math.round(pt.hours * 10) / 10}h
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Skills by proof tier */}
-            <div className="space-y-2 border-t border-line pt-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-medium uppercase tracking-wide text-ink-faint">
-                  Skills by proof tier
-                </p>
-                <div className="flex flex-wrap gap-2 text-[11px] text-ink-muted">
-                  {PROOF_TIERS.map((tier) => (
-                    <span key={tier.key} className="inline-flex items-center gap-1">
-                      <span className={`inline-block h-2 w-2 rounded-full ${tier.barClass}`} />
-                      {tier.label}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-line text-ink-faint">
-                      <th scope="col" className="py-1.5 pr-3 font-medium">
-                        Week
-                      </th>
-                      <th scope="col" className="w-full py-1.5 pr-3 font-medium">
-                        Distribution
-                      </th>
-                      <th scope="col" className="whitespace-nowrap py-1.5 text-right font-medium">
-                        Defended
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-line">
-                    {progressPoints.map((pt) => {
-                      const counts = pt.skills_by_proof ?? {};
-                      const total = PROOF_TIERS.reduce(
-                        (sum, tier) => sum + (counts[tier.key] ?? 0),
-                        0,
-                      );
-                      const defended =
-                        (counts.defended ?? 0) + (counts.artifact_backed ?? 0);
-
-                      return (
-                        <tr key={`tiers-${pt.week_start}`}>
-                          <td className="whitespace-nowrap py-2 pr-3 tabular-nums text-ink-muted">
-                            {formatShortDate(pt.week_start).replace(/,\s*\d{4}$/, '')}
-                          </td>
-                          <td className="py-2 pr-3">
-                            <div
-                              className="flex h-2.5 w-full overflow-hidden rounded-full bg-subtle"
-                              title={PROOF_TIERS.map(
-                                (t) => `${t.label}: ${counts[t.key] ?? 0}`,
-                              ).join(' · ')}
-                            >
-                              {total > 0 &&
-                                PROOF_TIERS.map((tier) => {
-                                  const n = counts[tier.key] ?? 0;
-                                  if (n <= 0) return null;
-                                  return (
-                                    <div
-                                      key={tier.key}
-                                      className={tier.barClass}
-                                      style={{ width: `${(n / total) * 100}%` }}
-                                    />
-                                  );
-                                })}
-                            </div>
-                          </td>
-                          <td className="whitespace-nowrap py-2 text-right tabular-nums text-ink">
-                            {defended}/{total}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* Posting fit over time */}
-            {trackedPostingIds.length > 0 && (
-              <div className="space-y-2 border-t border-line pt-4">
-                <p className="text-xs font-medium uppercase tracking-wide text-ink-faint">
-                  Target posting fit (must-haves defended)
-                </p>
-                <div className="space-y-2.5">
-                  {trackedPostingIds.map((pid) => {
-                    const posting = postingLookup.get(pid);
-                    const firstVal = progressPoints[0]?.posting_fit?.[pid] ?? 0;
-                    const latestVal =
-                      progressPoints[progressPoints.length - 1]?.posting_fit?.[pid] ?? 0;
-                    const total = posting?.must_total ?? Math.max(latestVal, 1);
-                    const pct = total > 0 ? Math.min(100, Math.round((latestVal / total) * 100)) : 0;
-
-                    return (
-                      <div key={pid} className="space-y-1 text-xs">
-                        <div className="flex flex-wrap items-baseline justify-between gap-2">
-                          <span className="font-medium text-ink">
-                            {posting?.title || pid}
-                            {posting?.company ? ` · ${posting.company}` : ''}
-                          </span>
-                          <span className="tabular-nums text-ink-muted">
-                            {progressPoints.length > 1
-                              ? `${firstVal}/${total} → ${latestVal}/${total} defended`
-                              : `${latestVal}/${total} defended`}
-                          </span>
-                        </div>
-                        <div className="h-2 w-full overflow-hidden rounded-full bg-subtle">
-                          <div
-                            className="h-full rounded-full bg-[#1f5e3b]"
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </section>
-
       {/* Skills table */}
-      <div className="rounded-lg border border-line bg-surface">
-        <div className="border-b border-line px-4 py-3">
-          <h2 className="text-base font-medium text-ink">Skills ({skills.length})</h2>
+      <section aria-labelledby="skills-table-heading" className="space-y-3">
+        <div className="flex items-baseline justify-between gap-2">
+          <h3 id="skills-table-heading" className="font-serif text-lg font-medium text-ink">
+            Skills ({skills.length})
+          </h3>
+          <span className="text-xs text-ink-faint">
+            Proof builds as you pass grounded practice blocks
+          </span>
         </div>
 
         {skills.length === 0 ? (
-          <p className="p-4 text-sm text-ink-muted">
-            No skills recorded yet. Finish onboarding to populate your skill profile.
-          </p>
+          <p className="text-sm text-ink-muted">No skills logged in this plan yet.</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-line bg-canvas/60 text-xs text-ink-faint">
-                  <th scope="col" className="px-4 py-2.5 font-medium">
+          <div className="overflow-x-auto rounded-lg border border-line bg-surface">
+            <table className="w-full min-w-[500px] divide-y divide-line text-left text-sm">
+              <thead className="bg-canvas/60 text-xs font-medium text-ink-muted">
+                <tr>
+                  <th scope="col" className="px-4 py-2.5">
                     Skill
                   </th>
-                  <th scope="col" className="px-3 py-2.5 font-medium">
+                  <th scope="col" className="px-4 py-2.5">
                     Level
                   </th>
-                  <th scope="col" className="px-3 py-2.5 font-medium">
-                    Proof status
+                  <th scope="col" className="px-4 py-2.5">
+                    Proof
                   </th>
-                  <th scope="col" className="px-4 py-2.5 font-medium">
+                  <th scope="col" className="px-4 py-2.5">
                     Evidence
                   </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {skills.map((skill) => (
-                  <tr key={skill.skill_id} className="align-top">
-                    <td className="px-4 py-3 font-medium text-ink">{skill.name}</td>
-                    <td className="whitespace-nowrap px-3 py-3">
+                {skills.map((skill, idx) => (
+                  <tr key={idx} className="hover:bg-subtle/40">
+                    <td className="px-4 py-2.5 font-medium text-ink">{skill.name}</td>
+                    <td className="px-4 py-2.5">
                       <Tag tone={levelTone(skill.level)}>{LEVEL_LABELS[skill.level]}</Tag>
                     </td>
-                    <td className="whitespace-nowrap px-3 py-3">
+                    <td className="px-4 py-2.5">
                       <Tag tone={proofStatusTone(skill.status)}>
-                        {PROOF_STATUS_LABELS[skill.status]}
+                        {PROOF_LABEL[skill.status]}
                       </Tag>
                     </td>
-                    <td className="px-4 py-3 text-xs text-ink-muted">
-                      {skill.evidence.length > 0 ? skill.evidence.join(' · ') : '—'}
+                    <td className="px-4 py-2.5 text-xs text-ink-muted">
+                      {skill.evidence && skill.evidence.length > 0 ? (
+                        <ul className="list-disc space-y-0.5 pl-3">
+                          {skill.evidence.map((ev, evIdx) => (
+                            <li key={evIdx}>{ev}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <span className="text-ink-faint">Self-assessed</span>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -463,106 +227,199 @@ export function ProofView({ onSwitchProvider }: ProofViewProps) {
             </table>
           </div>
         )}
-      </div>
+      </section>
 
       {/* Open weaknesses */}
-      <div className="rounded-lg border border-line bg-surface p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-medium text-ink">
+      <section aria-labelledby="weaknesses-heading" className="space-y-3">
+        <div className="flex items-baseline justify-between gap-2">
+          <h3 id="weaknesses-heading" className="font-serif text-lg font-medium text-ink">
             Open weaknesses ({openWeaknesses.length})
-          </h2>
-          {closedWeaknessCount > 0 && (
-            <span className="text-xs text-ink-faint">{closedWeaknessCount} resolved</span>
-          )}
+          </h3>
+          <span className="text-xs text-ink-faint">
+            Targeted in future practice blocks until passed
+          </span>
         </div>
 
         {openWeaknesses.length === 0 ? (
-          <p className="mt-2 text-sm text-ink-muted">
-            No open weaknesses right now. Missed rubric criteria appear here until you pass them.
-          </p>
+          <div className="rounded-lg border border-line bg-surface p-4 text-xs text-ink-muted">
+            No open weaknesses. All practice criteria met so far.
+          </div>
         ) : (
-          <ul className="mt-3 space-y-2.5">
-            {openWeaknesses.map((w) => (
+          <ul className="space-y-2">
+            {openWeaknesses.map((w, idx) => (
               <li
-                key={w.id}
-                className="space-y-1 rounded-md border border-line bg-canvas/70 p-3 text-sm"
+                key={idx}
+                className="space-y-1 rounded-lg border border-[#f0dfb8] bg-[#fbf3e1] p-3 text-xs text-[#7a5410]"
               >
-                <p className="text-ink">{w.text}</p>
-                <div className="flex flex-wrap items-center gap-2 text-xs text-ink-faint">
-                  <Tag tone="amber">{w.skill_id}</Tag>
-                  <span>Block {w.block_id}</span>
-                  <span>·</span>
-                  <span>{formatShortDate(w.created_at)}</span>
+                <div className="flex flex-wrap items-center justify-between gap-2 font-medium">
+                  <span className="text-ink">
+                    {w.skill_name || 'Skill'}{' '}
+                    <span className="font-normal text-ink-muted">
+                      · from {w.block_title || 'Practice block'}
+                    </span>
+                  </span>
+                  <span className="text-[11px] text-[#7a5410]">
+                    {formatDay(w.created_at)}
+                  </span>
                 </div>
+                <p className="leading-relaxed">{w.text}</p>
               </li>
             ))}
           </ul>
         )}
-      </div>
+      </section>
 
-      {/* Recent attempts */}
-      <div className="rounded-lg border border-line bg-surface p-4">
-        <h2 className="text-base font-medium text-ink">
-          Recent attempts ({recentAttempts.length})
-        </h2>
-
-        {recentAttempts.length === 0 ? (
-          <p className="mt-2 text-sm text-ink-muted">
-            No graded checks yet. Submit an answer on a Today block to see rubric results here.
-          </p>
-        ) : (
-          <ul className="mt-3 space-y-3">
-            {recentAttempts.map((attempt) => (
-              <li
-                key={attempt.id}
-                className="space-y-2.5 rounded-md border border-line bg-canvas/70 p-3.5"
+      {/* Recent attempts collapsed with criterion text */}
+      {recentAttempts.length > 0 && (
+        <details className="rounded-lg border border-line bg-surface p-4">
+          <summary className="cursor-pointer font-serif text-base font-medium text-ink">
+            Recent attempts ({recentAttempts.length})
+          </summary>
+          <div className="mt-4 space-y-3">
+            {recentAttempts.map((att, idx) => (
+              <div
+                key={idx}
+                className="space-y-2 rounded-md border border-line bg-canvas/60 p-3"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Tag tone={attempt.passed ? 'sage' : 'rose'}>
-                      {attempt.passed ? 'Passed' : 'Not met'}
+                  <div className="flex items-center gap-2">
+                    <Tag tone={att.passed ? 'sage' : 'rose'}>
+                      {att.passed ? 'Passed' : 'Not met'}
                     </Tag>
-                    <span className="text-xs font-medium text-ink">Block {attempt.block_id}</span>
-                    {attempt.model && (
-                      <span className="text-xs text-ink-faint">{attempt.model}</span>
-                    )}
+                    <span className="text-xs font-medium text-ink">
+                      {att.block_title || 'Practice block'}
+                    </span>
                   </div>
-                  <span className="text-xs text-ink-faint">
-                    {formatShortDate(attempt.created_at)}
+                  <span className="text-[11px] text-ink-faint">
+                    {formatDay(att.created_at)}
                   </span>
                 </div>
 
-                <p className="text-sm leading-relaxed text-ink">{attempt.feedback}</p>
+                {att.feedback && (
+                  <p className="text-xs leading-relaxed text-ink-muted">
+                    {att.feedback}
+                  </p>
+                )}
 
-                {attempt.results.length > 0 && (
-                  <ul className="space-y-1.5 border-t border-line pt-2 text-xs">
-                    {attempt.results.map((r) => (
-                      <li key={r.criterion_id} className="flex flex-wrap items-baseline gap-2">
-                        <Tag tone={r.met ? 'sage' : 'rose'}>
-                          {r.met ? 'Met' : 'Not met'}
+                {att.results.length > 0 && (
+                  <ul className="space-y-1 border-t border-line pt-2 text-xs">
+                    {att.results.map((res, rIdx) => (
+                      <li key={rIdx} className="flex items-start gap-2">
+                        <Tag tone={res.met ? 'sage' : 'rose'}>
+                          {res.met ? 'Met' : 'Missed'}
                         </Tag>
-                        <span className="font-medium text-ink">{r.criterion_id}</span>
-                        {r.note && <span className="text-ink-muted">— {r.note}</span>}
+                        <div className="min-w-0 flex-1">
+                          <p className="font-medium text-ink">
+                            {res.text || 'Criterion'}
+                          </p>
+                          {res.note && (
+                            <p className="text-ink-muted">{res.note}</p>
+                          )}
+                        </div>
                       </li>
                     ))}
                   </ul>
                 )}
-
-                {attempt.answer && (
-                  <details className="text-xs text-ink-muted">
-                    <summary className="cursor-pointer font-medium text-ink-faint hover:text-ink">
-                      Your submitted answer
-                    </summary>
-                    <p className="mt-1.5 whitespace-pre-wrap rounded border border-line bg-surface p-2.5 text-ink">
-                      {attempt.answer}
-                    </p>
-                  </details>
-                )}
-              </li>
+              </div>
             ))}
-          </ul>
+          </div>
+        </details>
+      )}
+
+      {/* Weekly progress chart & Posting fit bars */}
+      <section aria-labelledby="progress-heading" className="space-y-4">
+        <h3 id="progress-heading" className="font-serif text-lg font-medium text-ink">
+          Progress over time
+        </h3>
+
+        {progressPoints.length === 0 ? (
+          <p className="text-xs text-ink-faint">
+            Progress points will appear as you complete weekly sprints.
+          </p>
+        ) : (
+          <div className="space-y-3 rounded-lg border border-line bg-surface p-4">
+            <p className="text-xs font-medium text-ink-muted">Weekly hours & blocks</p>
+            <div className="space-y-2">
+              {progressPoints.map((pt, idx) => {
+                const hourPct = Math.round((pt.hours / maxWeekHours) * 100);
+                const blockPct = Math.round((pt.blocks_passed / maxWeekBlocks) * 100);
+                return (
+                  <div key={idx} className="space-y-1 text-xs">
+                    <div className="flex justify-between text-ink-muted">
+                      <span>Week of {formatDay(pt.week_start)}</span>
+                      <span>
+                        {pt.blocks_passed} blocks · {pt.hours}h
+                      </span>
+                    </div>
+                    <div className="flex h-2 w-full gap-1 overflow-hidden rounded bg-subtle">
+                      <div
+                        className="bg-ink"
+                        style={{ width: `${Math.max(4, hourPct)}%` }}
+                        title={`${pt.hours} hours`}
+                      />
+                      <div
+                        className="bg-line-strong"
+                        style={{ width: `${Math.max(4, blockPct)}%` }}
+                        title={`${pt.blocks_passed} blocks passed`}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         )}
-      </div>
+
+        {/* Posting fit bars by title */}
+        {postingFitEntries.length > 0 && (
+          <div className="space-y-3 rounded-lg border border-line bg-surface p-4">
+            <p className="text-xs font-medium text-ink-muted">
+              Target job fit (latest status)
+            </p>
+            <div className="space-y-2.5">
+              {postingFitEntries.map(([postingId, fitScore]) => {
+                const title = postingTitleMap.get(postingId) || 'Target job';
+                const pct = Math.round(fitScore * 100);
+                return (
+                  <div key={postingId} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-ink">{title}</span>
+                      <span className="tabular-nums text-ink-muted">{pct}% fit</span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-subtle">
+                      <div
+                        className="h-full bg-ink transition-all"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+export interface ProofViewProps {
+  onSwitchProvider?: () => void;
+}
+
+/** Thin wrapper around SkillsPanel for compatibility */
+export function ProofView({ onSwitchProvider }: ProofViewProps) {
+  return (
+    <section aria-labelledby="proof-view-heading" className="space-y-6">
+      <header className="space-y-1">
+        <h1 id="proof-view-heading" className="font-serif text-2xl font-medium text-ink">
+          Proof & Skills
+        </h1>
+        <p className="text-sm text-ink-muted">
+          Honest labels for every skill: Self-assessed, Self-check, Defended, or Artifact-backed.
+        </p>
+      </header>
+      <SkillsPanel onSwitchProvider={onSwitchProvider} />
     </section>
   );
 }

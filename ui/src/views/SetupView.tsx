@@ -1,14 +1,26 @@
 import { useCallback, useEffect, useState } from 'react';
-import { getErrorMessage, getProviders, selectProvider } from '../api/client';
-import type { ProbeResult, ProviderConfig, ProviderName } from '../api/types';
+import {
+  getErrorMessage,
+  getOllamaModels,
+  getProviders,
+  saveProviderKey,
+  selectProvider,
+} from '../api/client';
+import type {
+  ProbeResult,
+  ProbeStatus,
+  ProviderConfig,
+  ProviderName,
+} from '../api/types';
+import { Banner } from '../components/Banner';
 import { Tag } from '../components/Tag';
+import type { TagTone } from '../components/tagTones';
 
 interface SetupViewProps {
   currentProvider: ProviderConfig | null;
-  canCancel?: boolean;
-  onComplete: () => void;
+  canLeave: boolean;
+  onSaved: () => void;
   onCancel?: () => void;
-  onOpenSources?: () => void;
 }
 
 const ALL_PROVIDER_NAMES: ProviderName[] = [
@@ -20,92 +32,112 @@ const ALL_PROVIDER_NAMES: ProviderName[] = [
   'openai_compat',
 ];
 
-const HTTP_PROVIDERS = new Set<ProviderName>(['anthropic', 'openai_compat']);
+const API_KEY_PROVIDERS = new Set<ProviderName>(['anthropic', 'openai_compat']);
+const DEFAULT_OLLAMA_URL = 'http://127.0.0.1:11434/v1';
 
-interface ProviderMeta {
+interface ProviderFallbackMeta {
   label: string;
-  summary: string;
-  installHint: string;
+  hint: string;
   modelPlaceholder: string;
   defaultApiKeyEnv?: string;
-  tosNote: string;
 }
 
-const PROVIDER_META: Record<ProviderName, ProviderMeta> = {
+const PROVIDER_META: Record<ProviderName, ProviderFallbackMeta> = {
   claude_cli: {
     label: 'Claude Code',
-    summary: 'Uses your local Claude Code CLI installation and subscription.',
-    installHint: 'Install: npm install -g @anthropic-ai/claude-code, then run `claude` once to sign in.',
+    hint: 'Uses your local Claude Code subscription.',
     modelPlaceholder: 'Optional, e.g. claude-sonnet-4-5',
-    tosNote:
-      'Runs official non-interactive CLI flags only, with tools disabled. Check your subscription automation terms for heavy batches.',
   },
   gemini_cli: {
     label: 'Gemini CLI',
-    summary: 'Free with a Google account. Uses your local Gemini CLI installation.',
-    installHint: 'Install: npm install -g @google/gemini-cli, then run `gemini` once to sign in with Google.',
+    hint: 'Free with a Google account using the local Gemini CLI.',
     modelPlaceholder: 'Optional, e.g. gemini-2.5-pro',
-    tosNote:
-      'Runs official non-interactive CLI flags only, in plan/read-only mode with tools disabled.',
   },
   codex_cli: {
     label: 'Codex CLI',
-    summary: 'Uses your local OpenAI Codex CLI installation and subscription.',
-    installHint: 'Install: npm install -g @openai/codex, then run `codex` once to sign in.',
+    hint: 'Uses your local OpenAI Codex CLI subscription.',
     modelPlaceholder: 'Optional, e.g. o4-mini or gpt-5',
-    tosNote:
-      'Runs `codex exec` in read-only sandbox mode with no local file writes or external tools.',
   },
   agy: {
     label: 'Antigravity',
-    summary: 'Uses your local Antigravity (agy) CLI in isolated plan and sandbox mode.',
-    installHint: 'Install Antigravity CLI (`agy`) and ensure it is on your PATH.',
+    hint: 'Uses your local Antigravity CLI.',
     modelPlaceholder: 'Optional',
-    tosNote:
-      'Runs `agy` with `--mode plan --sandbox --disable-slash-commands` and passes prompts over stdin.',
   },
   anthropic: {
-    label: 'Anthropic API key',
-    summary: 'Calls the Anthropic Messages API directly over HTTP with your own key.',
-    installHint: 'No CLI install needed. Export ANTHROPIC_API_KEY in your shell or SIDEQUEST_HOME/.env.',
+    label: 'Anthropic API',
+    hint: 'Uses your own Anthropic API key over HTTPS.',
     modelPlaceholder: 'Optional, defaults to claude-sonnet-5-5',
     defaultApiKeyEnv: 'ANTHROPIC_API_KEY',
-    tosNote:
-      'Direct HTTP calls have no tools. Your API key is read only from the environment variable name below and is never saved to disk.',
   },
   openai_compat: {
-    label: 'OpenAI-compatible API / Ollama',
-    summary: 'Connects to OpenAI, OpenRouter, Ollama, or LM Studio over HTTP.',
-    installHint: 'For free local models, install Ollama (ollama.com) and run `ollama pull llama3.1:8b`, or set OPENAI_API_KEY.',
-    modelPlaceholder: 'e.g. gpt-4o-mini or llama3.1:8b',
+    label: 'Ollama / OpenAI-compatible',
+    hint: 'Free local models via Ollama, or OpenAI/OpenRouter with an API key.',
+    modelPlaceholder: 'e.g. qwen2.5:14b or gpt-4o-mini',
     defaultApiKeyEnv: 'OPENAI_API_KEY',
-    tosNote:
-      'Direct HTTP calls have no tools. API keys are read only from the environment variable name below and are never stored on disk.',
   },
 };
+
+const STATUS_BADGE: Record<ProbeStatus, { label: string; tone: TagTone }> = {
+  ready: { label: 'Ready', tone: 'sage' },
+  needs_setup: { label: 'Needs setup', tone: 'amber' },
+  not_installed: { label: 'Not installed', tone: 'stone' },
+  blocked: { label: 'Blocked for safety', tone: 'rose' },
+};
+
+function resolveProbeStatus(probe: ProbeResult): ProbeStatus {
+  if (probe.status) return probe.status;
+  if (!probe.installed) return 'not_installed';
+  return probe.isolation_ok ? 'ready' : 'blocked';
+}
+
+function isProbeSaveReady(probe: ProbeResult | undefined): boolean {
+  if (!probe) return false;
+  if (probe.status) return probe.status === 'ready';
+  return probe.isolation_ok;
+}
 
 function mergeAllProbes(apiProbes: ProbeResult[]): ProbeResult[] {
   const byName = new Map(apiProbes.map((p) => [p.name, p]));
   return ALL_PROVIDER_NAMES.map((name) => {
     const existing = byName.get(name);
     if (existing) return existing;
-    const isHttp = HTTP_PROVIDERS.has(name);
+    const isApi = API_KEY_PROVIDERS.has(name);
     return {
       name,
-      installed: isHttp,
+      installed: isApi,
       version: '',
-      isolation_ok: isHttp,
-      detail: isHttp ? '' : 'Not detected on PATH',
+      isolation_ok: isApi,
+      status: isApi ? 'needs_setup' : 'not_installed',
+      label: PROVIDER_META[name].label,
+      hint: PROVIDER_META[name].hint,
+      detail: isApi ? '' : 'Not detected on PATH',
     };
   });
 }
 
+function sortByReadiness(probes: ProbeResult[]): {
+  primary: ProbeResult[];
+  other: ProbeResult[];
+} {
+  const ready: ProbeResult[] = [];
+  const needsSetup: ProbeResult[] = [];
+  const other: ProbeResult[] = [];
+
+  for (const probe of probes) {
+    const status = resolveProbeStatus(probe);
+    if (status === 'ready') ready.push(probe);
+    else if (status === 'needs_setup') needsSetup.push(probe);
+    else other.push(probe);
+  }
+
+  return { primary: [...ready, ...needsSetup], other };
+}
+
 export function SetupView({
   currentProvider,
-  canCancel = false,
-  onComplete,
+  canLeave,
+  onSaved,
   onCancel,
-  onOpenSources,
 }: SetupViewProps) {
   const [probes, setProbes] = useState<ProbeResult[]>([]);
   const [loading, setLoading] = useState(true);
@@ -116,62 +148,123 @@ export function SetupView({
   );
   const [model, setModel] = useState(currentProvider?.model ?? '');
   const [baseUrl, setBaseUrl] = useState(
-    currentProvider?.base_url || 'http://127.0.0.1:11434/v1',
+    currentProvider?.base_url || DEFAULT_OLLAMA_URL,
   );
   const [apiKeyEnv, setApiKeyEnv] = useState(currentProvider?.api_key_env ?? '');
+  const [apiKeyInput, setApiKeyInput] = useState('');
+  const [savingKey, setSavingKey] = useState(false);
+  const [keyNotice, setKeyNotice] = useState<string | null>(null);
+
+  // Ollama model discovery
+  const [ollamaModels, setOllamaModels] = useState<string[]>([]);
+  const [ollamaReachable, setOllamaReachable] = useState(false);
+  const [loadingModels, setLoadingModels] = useState(false);
+  const [customModelMode, setCustomModelMode] = useState(false);
 
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  const loadProbes = useCallback(async () => {
+  const loadProbes = useCallback(async (pickDefaultIfMissing = false) => {
     setLoading(true);
     setLoadError(null);
     try {
       const results = await getProviders();
       const merged = mergeAllProbes(results);
       setProbes(merged);
-      if (!currentProvider) {
-        const ready = merged.find(
-          (p) => !HTTP_PROVIDERS.has(p.name) && p.installed && p.isolation_ok,
-        );
-        if (ready) {
-          setSelected(ready.name);
+      if (pickDefaultIfMissing && !currentProvider) {
+        const firstReady = merged.find((p) => resolveProbeStatus(p) === 'ready');
+        if (firstReady) {
+          setSelected(firstReady.name);
         } else {
-          setSelected('openai_compat');
+          const firstNeedsSetup = merged.find(
+            (p) => resolveProbeStatus(p) === 'needs_setup',
+          );
+          if (firstNeedsSetup) setSelected(firstNeedsSetup.name);
         }
       }
     } catch (err) {
       setLoadError(getErrorMessage(err));
-      setProbes(mergeAllProbes([]));
+      setProbes((prev) => (prev.length > 0 ? prev : mergeAllProbes([])));
     } finally {
       setLoading(false);
     }
   }, [currentProvider]);
 
   useEffect(() => {
-    void loadProbes();
+    void loadProbes(true);
   }, [loadProbes]);
 
+  const fetchOllamaModels = useCallback(async (url: string) => {
+    const trimmed = url.trim() || DEFAULT_OLLAMA_URL;
+    setLoadingModels(true);
+    try {
+      const res = await getOllamaModels(trimmed);
+      setOllamaModels(res.models);
+      setOllamaReachable(res.reachable);
+    } catch {
+      setOllamaModels([]);
+      setOllamaReachable(false);
+    } finally {
+      setLoadingModels(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (selected !== 'openai_compat') return;
+    void fetchOllamaModels(baseUrl);
+  }, [selected, baseUrl, fetchOllamaModels]);
+
   const handleSelectProvider = (name: ProviderName) => {
+    if (name === selected) return;
     setSelected(name);
-    if (name === 'anthropic' && !apiKeyEnv.trim()) {
-      setApiKeyEnv('ANTHROPIC_API_KEY');
+    setModel('');
+    setApiKeyInput('');
+    setApiKeyEnv('');
+    setBaseUrl(DEFAULT_OLLAMA_URL);
+    setCustomModelMode(false);
+    setKeyNotice(null);
+    setSaveError(null);
+  };
+
+  const handleSaveKey = async () => {
+    if (selected !== 'anthropic' && selected !== 'openai_compat') return;
+    const trimmed = apiKeyInput.trim();
+    if (!trimmed) {
+      setSaveError('Paste your API key first.');
+      return;
+    }
+    setSaveError(null);
+    setKeyNotice(null);
+    setSavingKey(true);
+    try {
+      const res = await saveProviderKey(selected, trimmed);
+      setApiKeyInput('');
+      if (res.env_name) {
+        setApiKeyEnv(res.env_name);
+      }
+      setKeyNotice('API key saved locally on this machine. Re-checking provider...');
+      await loadProbes(false);
+    } catch (err) {
+      setSaveError(getErrorMessage(err));
+    } finally {
+      setSavingKey(false);
     }
   };
 
-  const selectedProbe = probes.find((p) => p.name === selected);
-  const isSelectedHttp = HTTP_PROVIDERS.has(selected);
-  const selectedCliBlocked =
-    !isSelectedHttp &&
-    selectedProbe !== undefined &&
-    (!selectedProbe.installed || !selectedProbe.isolation_ok);
+  const displayProbes = probes.length > 0 ? probes : mergeAllProbes([]);
+  const { primary: primaryProbes, other: otherProbes } = sortByReadiness(displayProbes);
+  const selectedProbe = displayProbes.find((p) => p.name === selected);
+  const canSave = isProbeSaveReady(selectedProbe);
+  const isApiKeyProvider = API_KEY_PROVIDERS.has(selected);
+  const selectedIsOther = otherProbes.some((p) => p.name === selected);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canSave) return;
     setSaveError(null);
 
     if (selected === 'openai_compat' && !baseUrl.trim()) {
-      setSaveError('Enter a base URL (for example http://127.0.0.1:11434/v1 for Ollama).');
+      setSaveError('Enter a base URL under Advanced (for example http://127.0.0.1:11434/v1).');
       return;
     }
 
@@ -190,7 +283,7 @@ export function SetupView({
     setSaving(true);
     try {
       await selectProvider(config);
-      onComplete();
+      onSaved();
     } catch (err) {
       setSaveError(getErrorMessage(err));
     } finally {
@@ -198,231 +291,312 @@ export function SetupView({
     }
   };
 
-  const displayProbes = probes.length > 0 ? probes : mergeAllProbes([]);
+  const renderProviderCard = (probe: ProbeResult) => {
+    const meta = PROVIDER_META[probe.name];
+    const status = resolveProbeStatus(probe);
+    const badge = STATUS_BADGE[status];
+    const isSelected = selected === probe.name;
+    const label = probe.label?.trim() || meta.label;
+    const hint = probe.hint?.trim() || meta.hint;
+    const radioId = `provider-choice-${probe.name}`;
 
-  return (
-    <section aria-labelledby="setup-heading" className="space-y-6">
-      <header className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 id="setup-heading" className="text-2xl font-medium text-ink">
-            Choose your AI provider
-          </h1>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void loadProbes()}
-              disabled={loading}
-              className="rounded-md border border-line-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-subtle disabled:opacity-50"
+    return (
+      <div
+        key={probe.name}
+        className={`rounded-lg border p-4 transition-colors ${
+          isSelected
+            ? 'border-ink bg-surface'
+            : 'border-line bg-surface/75 hover:border-line-strong'
+        }`}
+      >
+        <div className="flex items-start gap-3">
+          <input
+            id={radioId}
+            type="radio"
+            name="provider"
+            value={probe.name}
+            checked={isSelected}
+            onChange={() => handleSelectProvider(probe.name)}
+            className="mt-1 h-4 w-4 shrink-0 accent-ink"
+          />
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <label
+              htmlFor={radioId}
+              className="flex cursor-pointer flex-wrap items-center gap-2"
             >
-              {loading ? 'Checking...' : 'Re-check'}
-            </button>
-            {canCancel && onCancel && (
-              <button
-                type="button"
-                onClick={onCancel}
-                className="rounded-md border border-line px-3 py-1.5 text-xs font-medium text-ink-muted hover:bg-subtle hover:text-ink"
-              >
-                Back
-              </button>
+              <span className="font-medium text-ink">{label}</span>
+              <Tag tone={badge.tone}>{badge.label}</Tag>
+            </label>
+
+            <p className="text-sm text-ink-muted">{hint}</p>
+
+            {(probe.detail || probe.version) && (
+              <details className="pt-0.5 text-xs text-ink-faint">
+                <summary className="cursor-pointer select-none hover:text-ink">
+                  Technical details
+                </summary>
+                <div className="mt-1.5 space-y-0.5 rounded border border-line bg-canvas px-2.5 py-2 text-ink-muted">
+                  {probe.version && <p>Version: {probe.version}</p>}
+                  {probe.detail && <p className="break-words">{probe.detail}</p>}
+                </div>
+              </details>
             )}
           </div>
         </div>
+      </div>
+    );
+  };
+
+  const showModelDropdown =
+    selected === 'openai_compat' &&
+    ollamaReachable &&
+    ollamaModels.length > 0 &&
+    !customModelMode &&
+    (!model || ollamaModels.includes(model));
+
+  return (
+    <section aria-labelledby="setup-heading" className="space-y-5">
+      <header className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="setup-heading" className="font-serif text-xl font-medium text-ink">
+            AI provider
+          </h2>
+          <button
+            type="button"
+            onClick={() => void loadProbes(false)}
+            disabled={loading}
+            className="rounded-md border border-line-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-subtle disabled:opacity-50"
+          >
+            {loading ? 'Checking...' : 'Re-check'}
+          </button>
+        </div>
         <p className="text-sm leading-relaxed text-ink-muted">
-          Sidequest runs locally on your machine using your own AI subscription, API key, or local
-          Ollama. Nothing is sent anywhere except the provider you choose below.
+          Sidequest runs on your machine using your own AI subscription, local Ollama, or API key.
         </p>
       </header>
 
-      <div className="rounded-lg border border-line bg-subtle/70 p-3.5 text-xs leading-relaxed text-ink-muted">
-        <span className="font-medium text-ink">What “Isolation passed” means:</span> Before
-        sending untrusted job postings or web pages to a CLI provider, Sidequest tests it in an
-        empty temporary folder with all tools turned off so it cannot read your local files or run
-        commands.
-      </div>
+      <details className="rounded-lg border border-line bg-subtle/60 px-3.5 py-2.5 text-xs text-ink-muted">
+        <summary className="cursor-pointer font-medium text-ink">
+          How Sidequest keeps your files private
+        </summary>
+        <p className="mt-2 leading-relaxed">
+          Your resume, job postings, and notes stay on this computer. When using a local CLI tool,
+          Sidequest starts it inside an empty temporary folder with file and command tools turned
+          off so untrusted job postings cannot read your files. Direct HTTP APIs and local Ollama
+          have no tools enabled.
+        </p>
+      </details>
 
       {loadError && (
-        <div
-          role="alert"
-          className="rounded-lg border border-[#f2ccc9] bg-[#fbeae9] p-3.5 text-sm text-[#991b1b]"
+        <Banner
+          tone="error"
+          action={
+            <button
+              type="button"
+              onClick={() => void loadProbes(false)}
+              className="rounded border border-[#991b1b] bg-surface px-2.5 py-1 text-xs font-medium text-[#991b1b] hover:bg-canvas"
+            >
+              Retry
+            </button>
+          }
         >
           {loadError}
-        </div>
+        </Banner>
       )}
 
-      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-6">
+      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5">
         <fieldset className="space-y-3">
-          <legend className="text-sm font-medium text-ink">Available providers</legend>
+          <legend className="text-sm font-medium text-ink">Choose a provider</legend>
 
           {loading && probes.length === 0 ? (
-            <div className="rounded-lg border border-line bg-surface p-5 text-sm text-ink-muted">
-              Checking installed CLIs and isolation status...
+            <div className="rounded-lg border border-line bg-surface p-4 text-sm text-ink-muted">
+              Checking available AI providers...
             </div>
           ) : (
-            <div className="space-y-3" role="radiogroup" aria-label="AI provider">
-              {displayProbes.map((probe) => {
-                const meta = PROVIDER_META[probe.name];
-                const isSelected = selected === probe.name;
-                const isHttp = HTTP_PROVIDERS.has(probe.name);
-                const disabled = !isHttp && (!probe.installed || !probe.isolation_ok);
+            <>
+              {primaryProbes.length > 0 && (
+                <div className="space-y-2.5" role="radiogroup" aria-label="Available AI providers">
+                  {primaryProbes.map(renderProviderCard)}
+                </div>
+              )}
 
-                return (
-                  <label
-                    key={probe.name}
-                    className={`block cursor-pointer rounded-lg border p-4 transition-colors ${
-                      isSelected
-                        ? 'border-ink bg-surface'
-                        : 'border-line bg-surface/70 hover:border-line-strong'
-                    } ${disabled ? 'opacity-75' : ''}`}
-                  >
-                    <div className="flex items-start gap-3">
-                      <input
-                        type="radio"
-                        name="provider"
-                        value={probe.name}
-                        checked={isSelected}
-                        onChange={() => handleSelectProvider(probe.name)}
-                        className="mt-1 h-4 w-4 accent-ink"
-                      />
-                      <div className="min-w-0 flex-1 space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-medium text-ink">{meta.label}</span>
-                          {probe.version && (
-                            <span className="text-xs text-ink-faint">v{probe.version}</span>
-                          )}
-                          {isHttp ? (
-                            <Tag tone="sky">HTTP API</Tag>
-                          ) : (
-                            <Tag tone={probe.installed ? 'sage' : 'stone'}>
-                              {probe.installed ? 'Installed' : 'Not installed'}
-                            </Tag>
-                          )}
-                          <Tag tone={probe.isolation_ok || isHttp ? 'sage' : 'amber'}>
-                            {probe.isolation_ok || isHttp
-                              ? 'Isolation passed'
-                              : 'Isolation not verified'}
-                          </Tag>
-                        </div>
-
-                        <p className="text-sm text-ink-muted">{meta.summary}</p>
-
-                        <p className="text-xs text-ink-faint">{meta.installHint}</p>
-
-                        {probe.detail && (
-                          <p className="text-xs text-ink-muted">Status: {probe.detail}</p>
-                        )}
-
-                        {disabled && (
-                          <p className="text-xs text-[#854d0e]">
-                            {!probe.installed
-                              ? 'Install this CLI first, then click Re-check.'
-                              : 'This CLI failed the isolation canary and cannot be used with untrusted job postings.'}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  </label>
-                );
-              })}
-            </div>
+              {otherProbes.length > 0 && (
+                <details
+                  open={primaryProbes.length === 0 || selectedIsOther}
+                  className="rounded-lg border border-line bg-surface/60 p-3.5"
+                >
+                  <summary className="cursor-pointer text-sm font-medium text-ink">
+                    Other options ({otherProbes.length})
+                  </summary>
+                  <div className="mt-3 space-y-2.5" role="radiogroup" aria-label="Other AI providers">
+                    {otherProbes.map(renderProviderCard)}
+                  </div>
+                </details>
+              )}
+            </>
           )}
         </fieldset>
 
         <div className="space-y-4 rounded-lg border border-line bg-surface p-4">
-          <h2 className="text-base font-medium text-ink">Provider settings</h2>
+          <h3 className="text-base font-medium text-ink">
+            {selectedProbe?.label?.trim() || PROVIDER_META[selected].label} settings
+          </h3>
+
+          {isApiKeyProvider && (
+            <div className="space-y-2">
+              <label htmlFor="provider-api-key" className="block text-sm font-medium text-ink">
+                API key{' '}
+                <span className="font-normal text-ink-faint">
+                  {selected === 'openai_compat'
+                    ? '(optional for local Ollama)'
+                    : '(stored only on this machine)'}
+                </span>
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  id="provider-api-key"
+                  type="password"
+                  value={apiKeyInput}
+                  onChange={(e) => setApiKeyInput(e.target.value)}
+                  placeholder="Paste your API key"
+                  autoComplete="off"
+                  className="min-w-0 flex-1 rounded-md border border-line-strong bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-faint"
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleSaveKey()}
+                  disabled={savingKey || !apiKeyInput.trim()}
+                  className="rounded-md border border-line-strong bg-surface px-3 py-2 text-xs font-medium text-ink hover:bg-subtle disabled:opacity-45"
+                >
+                  {savingKey ? 'Saving key...' : 'Save key'}
+                </button>
+              </div>
+              {keyNotice && <Banner tone="success">{keyNotice}</Banner>}
+            </div>
+          )}
 
           <div>
-            <label htmlFor="provider-model" className="block text-sm font-medium text-ink">
-              Model{' '}
-              <span className="font-normal text-ink-faint">
-                {selected === 'openai_compat' ? '(recommended)' : '(optional)'}
-              </span>
-            </label>
-            <input
-              id="provider-model"
-              type="text"
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-              placeholder={PROVIDER_META[selected].modelPlaceholder}
-              className="mt-1.5 w-full rounded-md border border-line-strong bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-faint"
-            />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label htmlFor="provider-model" className="block text-sm font-medium text-ink">
+                Model{' '}
+                <span className="font-normal text-ink-faint">
+                  {selected === 'openai_compat' ? '(recommended)' : '(optional)'}
+                </span>
+              </label>
+              {selected === 'openai_compat' && ollamaReachable && ollamaModels.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setCustomModelMode((prev) => !prev)}
+                  className="text-xs text-ink-muted underline underline-offset-2 hover:text-ink"
+                >
+                  {showModelDropdown ? 'Type model name instead' : 'Pick from Ollama list'}
+                </button>
+              )}
+            </div>
+
+            {showModelDropdown ? (
+              <select
+                id="provider-model"
+                value={model}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === '__custom__') {
+                    setCustomModelMode(true);
+                    setModel('');
+                  } else {
+                    setModel(val);
+                  }
+                }}
+                className="mt-1.5 w-full rounded-md border border-line-strong bg-canvas px-3 py-2 text-sm text-ink"
+              >
+                <option value="">Select an Ollama model...</option>
+                {ollamaModels.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+                <option value="__custom__">Other (enter model name)...</option>
+              </select>
+            ) : (
+              <input
+                id="provider-model"
+                type="text"
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+                placeholder={PROVIDER_META[selected].modelPlaceholder}
+                className="mt-1.5 w-full rounded-md border border-line-strong bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-faint"
+              />
+            )}
+
+            {selected === 'openai_compat' && loadingModels && (
+              <p className="mt-1 text-xs text-ink-faint">Checking local Ollama models...</p>
+            )}
           </div>
 
           {selected === 'openai_compat' && (
-            <div>
-              <label htmlFor="provider-base-url" className="block text-sm font-medium text-ink">
-                Base URL
-              </label>
-              <input
-                id="provider-base-url"
-                type="url"
-                required
-                value={baseUrl}
-                onChange={(e) => setBaseUrl(e.target.value)}
-                placeholder="http://127.0.0.1:11434/v1"
-                className="mt-1.5 w-full rounded-md border border-line-strong bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-faint"
-              />
-              <p className="mt-1 text-xs text-ink-faint">
-                Examples: <code>http://127.0.0.1:11434/v1</code> (Ollama) or{' '}
-                <code>https://api.openai.com/v1</code>
-              </p>
-            </div>
-          )}
+            <details className="rounded-md border border-line bg-canvas/60 px-3 py-2.5 text-xs">
+              <summary className="cursor-pointer font-medium text-ink">Advanced</summary>
+              <div className="mt-3 space-y-3">
+                <div>
+                  <label htmlFor="provider-base-url" className="block font-medium text-ink">
+                    Base URL
+                  </label>
+                  <input
+                    id="provider-base-url"
+                    type="url"
+                    value={baseUrl}
+                    onChange={(e) => setBaseUrl(e.target.value)}
+                    placeholder={DEFAULT_OLLAMA_URL}
+                    className="mt-1 w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-sm text-ink placeholder:text-ink-faint"
+                  />
+                  <p className="mt-1 text-ink-faint">
+                    Default for Ollama: <code>{DEFAULT_OLLAMA_URL}</code>
+                  </p>
+                </div>
 
-          {isSelectedHttp && (
-            <div>
-              <label htmlFor="provider-key-env" className="block text-sm font-medium text-ink">
-                API key environment variable name{' '}
-                <span className="font-normal text-ink-faint">
-                  {selected === 'openai_compat' ? '(optional for Ollama)' : '(default ANTHROPIC_API_KEY)'}
-                </span>
-              </label>
-              <input
-                id="provider-key-env"
-                type="text"
-                value={apiKeyEnv}
-                onChange={(e) => setApiKeyEnv(e.target.value)}
-                placeholder={PROVIDER_META[selected].defaultApiKeyEnv ?? 'API_KEY'}
-                className="mt-1.5 w-full rounded-md border border-line-strong bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-faint"
-              />
-              <p className="mt-1 text-xs text-ink-faint">
-                Enter the variable name only, never the secret key itself.
-              </p>
-            </div>
+                <div>
+                  <label htmlFor="provider-key-env" className="block font-medium text-ink">
+                    API key environment variable name
+                  </label>
+                  <input
+                    id="provider-key-env"
+                    type="text"
+                    value={apiKeyEnv}
+                    onChange={(e) => setApiKeyEnv(e.target.value)}
+                    placeholder="Optional, e.g. OPENAI_API_KEY"
+                    className="mt-1 w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-sm text-ink placeholder:text-ink-faint"
+                  />
+                </div>
+              </div>
+            </details>
           )}
-
-          <p className="text-xs leading-relaxed text-ink-faint">
-            {PROVIDER_META[selected].tosNote}
-          </p>
         </div>
 
-        {saveError && (
-          <div
-            role="alert"
-            className="rounded-lg border border-[#f2ccc9] bg-[#fbeae9] p-3.5 text-sm text-[#991b1b]"
-          >
-            {saveError}
-          </div>
+        {saveError && <Banner tone="error">{saveError}</Banner>}
+
+        {!canSave && selectedProbe && (
+          <Banner tone="warning">
+            {selectedProbe.hint?.trim() ||
+              'Finish setting up this provider and click Re-check before saving.'}
+          </Banner>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {canCancel && onOpenSources ? (
+        <div className="flex flex-wrap items-center justify-end gap-2.5">
+          {canLeave && onCancel && (
             <button
               type="button"
-              onClick={onOpenSources}
-              className="rounded-md border border-line-strong bg-surface px-3.5 py-2 text-xs font-medium text-ink hover:bg-subtle"
+              onClick={onCancel}
+              className="rounded-md border border-line-strong bg-surface px-3.5 py-2 text-sm font-medium text-ink hover:bg-subtle"
             >
-              Field watch sources →
+              Cancel
             </button>
-          ) : (
-            <span />
           )}
-
           <button
             type="submit"
-            disabled={saving || selectedCliBlocked}
+            disabled={saving || !canSave}
             className="rounded-md border border-ink bg-ink px-4 py-2 text-sm font-medium text-canvas hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
           >
-            {saving ? 'Saving...' : 'Save provider and continue'}
+            {saving ? 'Saving...' : canLeave ? 'Save provider' : 'Save and continue'}
           </button>
         </div>
       </form>

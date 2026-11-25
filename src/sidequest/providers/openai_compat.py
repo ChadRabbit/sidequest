@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 import httpx
 
@@ -13,6 +14,44 @@ from .canary import run_canary
 from .quota import raise_if_quota
 
 DEFAULT_BASE_URL = "http://127.0.0.1:11434/v1"
+
+
+def _read_dotenv_var(name: str) -> str:
+    """Read `name` from `SIDEQUEST_HOME/.env` (simple KEY=VALUE lines) without creating directories."""
+    if not name:
+        return ""
+    base = Path(os.environ.get("SIDEQUEST_HOME") or (Path.home() / ".sidequest"))
+    env_file = base / ".env"
+    if not env_file.is_file():
+        return ""
+    try:
+        content = env_file.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    for raw_line in content.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        if line.startswith("export "):
+            line = line[7:].strip()
+        key, val = line.split("=", 1)
+        if key.strip() != name:
+            continue
+        val = val.strip()
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+            val = val[1:-1]
+        return val.strip()
+    return ""
+
+
+def _get_env_key(env_name: str) -> str:
+    """Return `env_name` from `os.environ`, falling back to `SIDEQUEST_HOME/.env`."""
+    if not env_name:
+        return ""
+    val = os.environ.get(env_name, "").strip()
+    if val:
+        return val
+    return _read_dotenv_var(env_name)
 
 
 class OpenAICompatProvider:
@@ -35,7 +74,7 @@ class OpenAICompatProvider:
     def _headers(self) -> dict[str, str]:
         headers = {"Content-Type": "application/json"}
         if self.api_key_env:
-            api_key = os.environ.get(self.api_key_env, "")
+            api_key = _get_env_key(self.api_key_env)
             if api_key:
                 headers["Authorization"] = f"Bearer {api_key}"
         return headers
@@ -104,6 +143,9 @@ class OpenAICompatProvider:
                 version="http",
                 isolation_ok=True,
                 detail="set a model",
+                status="needs_setup",
+                label="Ollama / OpenAI-compatible",
+                hint="Pick a model below (for Ollama run `ollama pull qwen2.5:7b` first).",
             )
 
         try:
@@ -119,16 +161,32 @@ class OpenAICompatProvider:
                     version=self.model or "http",
                     isolation_ok=False,
                     detail="smoke test returned empty output",
+                    status="needs_setup",
+                    label="Ollama / OpenAI-compatible",
+                    hint="Pick a model below (for Ollama run `ollama pull qwen2.5:7b` first).",
                 )
         except Exception as exc:
-            # Connection errors imply endpoint is not reachable / installed locally.
-            installed = isinstance(exc, QuotaError) or "connection failed" not in str(exc).lower()
+            # Connection/timeout errors imply endpoint is not reachable locally.
+            err_low = str(exc).lower()
+            unreachable = (
+                not isinstance(exc, QuotaError)
+                and any(tok in err_low for tok in ("connection failed", "connection refused", "timed out"))
+            )
+            installed = not unreachable
+            hint = (
+                "Ollama is not running. Start the Ollama app, then Re-check."
+                if unreachable
+                else "Pick a model below (for Ollama run `ollama pull qwen2.5:7b` first)."
+            )
             return ProbeResult(
                 name="openai_compat",
                 installed=installed,
                 version=self.model or "http",
                 isolation_ok=False,
                 detail=f"probe failed: {exc}",
+                status="needs_setup",
+                label="Ollama / OpenAI-compatible",
+                hint=hint,
             )
 
         canary_ok, canary_detail = run_canary(self)
@@ -138,4 +196,7 @@ class OpenAICompatProvider:
             version=self.model or "http",
             isolation_ok=canary_ok,
             detail=canary_detail,
+            status="ready" if canary_ok else "blocked",
+            label="Ollama / OpenAI-compatible",
+            hint="Ready to use." if canary_ok else "Blocked: this provider could not be run safely with tools off.",
         )

@@ -7,15 +7,21 @@ import queue
 import threading
 import uuid
 from collections.abc import Callable
+from datetime import date
 from typing import Any
 
 from . import service
 from .db import Store, now
 from .models import Job
 from .providers.base import LLM, ProviderError, QuotaError
+from .service import JobCancelled
 
 LLMFactory = Callable[[Store], LLM]
 _STOP = "__SIDEQUEST_JOB_STOP__"
+
+
+class JobConflictError(Exception):
+    """Raised when a job action (cancel/retry) is invalid for the job's current status."""
 
 
 # Extra job kinds registered by feature modules: kind -> fn(store, llm, payload, progress, submit) -> dict.
@@ -50,6 +56,7 @@ class JobQueue:
         self._lock = threading.Lock()
         self._worker: threading.Thread | None = None
         self._recovered = False
+        self._cancelled: set[str] = set()
         self._subscribers: dict[str, list[tuple[asyncio.AbstractEventLoop, asyncio.Event]]] = {}
 
     def start(self) -> None:
@@ -197,6 +204,54 @@ class JobQueue:
         self._q.put(resumed.id)
         return resumed
 
+    def _is_cancelled(self, job_id: str) -> bool:
+        with self._lock:
+            return job_id in self._cancelled
+
+    def _clear_cancelled(self, job_id: str) -> None:
+        with self._lock:
+            self._cancelled.discard(job_id)
+
+    def cancel(self, job_id: str) -> Job:
+        """Cancel a queued, paused, or running job. Raises KeyError or JobConflictError."""
+        job = service.store_get(self.store, "job", job_id, Job)
+        if job is None:
+            raise KeyError(job_id)
+        if job.status in ("done", "failed", "cancelled"):
+            raise JobConflictError(f"Cannot cancel job '{job_id}' with status '{job.status}'")
+
+        with self._lock:
+            self._cancelled.add(job_id)
+
+        if job.status in ("queued", "paused"):
+            cancelled = job.model_copy(
+                update={
+                    "status": "cancelled",
+                    "step": "Cancelled",
+                    "error": "",
+                    "updated_at": now(),
+                }
+            )
+            return self._save_job(cancelled)
+
+        # Running job: flag is set; progress callback will raise JobCancelled.
+        cancelling = job.model_copy(
+            update={
+                "step": "Cancelling",
+                "updated_at": now(),
+            }
+        )
+        return self._save_job(cancelling)
+
+    def retry(self, job_id: str) -> Job:
+        """Submit a new job with the same kind and payload as a failed or cancelled job."""
+        job = service.store_get(self.store, "job", job_id, Job)
+        if job is None:
+            raise KeyError(job_id)
+        if job.status not in ("failed", "cancelled"):
+            raise JobConflictError(f"Cannot retry job '{job_id}' with status '{job.status}'")
+        return self.submit(job.kind, dict(job.payload or {}))
+
     def _run_loop(self) -> None:
         while True:
             item = self._q.get()
@@ -209,7 +264,21 @@ class JobQueue:
 
     def _execute_job(self, job_id: str) -> None:
         job = service.store_get(self.store, "job", job_id, Job)
-        if job is None or job.status in ("done", "running"):
+        if job is None or job.status in ("done", "running", "cancelled"):
+            self._clear_cancelled(job_id)
+            return
+        if self._is_cancelled(job_id):
+            self._clear_cancelled(job_id)
+            self._save_job(
+                job.model_copy(
+                    update={
+                        "status": "cancelled",
+                        "step": "Cancelled",
+                        "error": "",
+                        "updated_at": now(),
+                    }
+                )
+            )
             return
 
         job = self._save_job(
@@ -224,6 +293,8 @@ class JobQueue:
         )
 
         def _progress(step: str, pct: float) -> None:
+            if self._is_cancelled(job_id):
+                raise JobCancelled("Job cancelled")
             current = service.store_get(self.store, "job", job_id, Job)
             if current is None:
                 return
@@ -239,9 +310,26 @@ class JobQueue:
             )
 
         try:
+            if self._is_cancelled(job_id):
+                raise JobCancelled("Job cancelled")
             llm = self.llm_factory(self.store)
             result = self._dispatch(job, llm, _progress)
+        except JobCancelled:
+            self._clear_cancelled(job_id)
+            latest = service.store_get(self.store, "job", job_id, Job) or job
+            self._save_job(
+                latest.model_copy(
+                    update={
+                        "status": "cancelled",
+                        "step": "Cancelled",
+                        "error": "",
+                        "updated_at": now(),
+                    }
+                )
+            )
+            return
         except QuotaError as exc:
+            self._clear_cancelled(job_id)
             hint = f" (resets {exc.resets_hint})" if exc.resets_hint else ""
             err_msg = f"{exc}{hint}".strip() or "Provider quota exceeded"
             latest = service.store_get(self.store, "job", job_id, Job) or job
@@ -257,6 +345,7 @@ class JobQueue:
             )
             return
         except ProviderError as exc:
+            self._clear_cancelled(job_id)
             latest = service.store_get(self.store, "job", job_id, Job) or job
             self._save_job(
                 latest.model_copy(
@@ -270,6 +359,7 @@ class JobQueue:
             )
             return
         except Exception as exc:
+            self._clear_cancelled(job_id)
             latest = service.store_get(self.store, "job", job_id, Job) or job
             self._save_job(
                 latest.model_copy(
@@ -283,6 +373,7 @@ class JobQueue:
             )
             return
 
+        self._clear_cancelled(job_id)
         latest = service.store_get(self.store, "job", job_id, Job) or job
         self._save_job(
             latest.model_copy(
@@ -307,6 +398,23 @@ class JobQueue:
         if job.kind == "onboard":
             return service.onboard(self.store, llm, payload, progress)
         if job.kind == "plan":
+            add_skill_id = str(payload.get("add_skill_id") or "").strip()
+            if add_skill_id:
+                watch_apply = service._import("sidequest.watch.apply")
+                raw_today = payload.get("today")
+                today_d = (
+                    date.fromisoformat(raw_today)
+                    if isinstance(raw_today, str) and raw_today.strip()
+                    else None
+                )
+                return watch_apply.add_gap_module_to_plan(
+                    self.store,
+                    llm,
+                    add_skill_id,
+                    proposal_id=str(payload.get("proposal_id") or ""),
+                    today_date=today_d,
+                    progress=progress,
+                )
             adjust = payload.get("adjust")
             if isinstance(adjust, dict) and adjust.get("choice"):
                 return service.adjust_plan(

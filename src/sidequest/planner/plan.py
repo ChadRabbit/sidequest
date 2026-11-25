@@ -5,12 +5,17 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta
 import math
 
-from ..models import Block, Feasibility, Module, Plan, Profile, Sprint
+from ..models import Block, Feasibility, FeasibilityAction, Module, Plan, Profile, Sprint
 from .order import order_modules
 
 SLACK_FACTOR = 0.85
 DEFAULT_DEADLINE_DAYS = 84
 EPS = 1e-9
+
+
+def _format_human_date(d: date) -> str:
+    """Format date as '<d> <Mon> <yyyy>' without a leading zero (cross-platform)."""
+    return f"{d.day} {d.strftime('%b %Y')}"
 
 
 def feasibility(modules: list[Module], profile: Profile, today: date) -> Feasibility:
@@ -28,6 +33,7 @@ def feasibility(modules: list[Module], profile: Profile, today: date) -> Feasibi
 
     fits = needed_hours <= available_hours + EPS
     options: list[str] = []
+    actions: list[FeasibilityAction] = []
 
     if not fits:
         # 1. Extend deadline to the date that fits
@@ -35,16 +41,37 @@ def feasibility(modules: list[Module], profile: Profile, today: date) -> Feasibi
             needed_weeks = math.ceil((needed_hours - EPS) / (hpw * SLACK_FACTOR))
             fit_date = today + timedelta(days=needed_weeks * 7)
             options.append(f"extend deadline to {fit_date.isoformat()}")
+            actions.append(
+                FeasibilityAction(
+                    choice="extend",
+                    value=fit_date.isoformat(),
+                    label=f"Move deadline to {_format_human_date(fit_date)}",
+                )
+            )
 
         # 2. Add N h/week (rounded up to 0.5)
         if weeks > 0:
             extra_hpw = (needed_hours - available_hours) / (weeks * SLACK_FACTOR)
             add_hpw = max(0.5, math.ceil((extra_hpw - EPS) * 2) / 2)
             options.append(f"add {add_hpw:g} h/week")
+            new_hpw = round(hpw + add_hpw, 2)
+            actions.append(
+                FeasibilityAction(
+                    choice="add_hours",
+                    value=f"{new_hpw:g}",
+                    label=f"Study {new_hpw:g} h/week instead of {hpw:g}",
+                )
+            )
 
-        # 3. Drop nice-to-haves (if that alone fits)
-        if nice_modules and needed_hours <= available_hours + EPS:
-            options.append("drop nice-to-haves")
+        # 3. Drop nice-to-haves (structured action when nice-to-have modules exist)
+        if nice_modules:
+            actions.append(
+                FeasibilityAction(
+                    choice="narrow",
+                    value="",
+                    label="Drop nice-to-have skills",
+                )
+            )
 
         # 4. Narrow to the top-K must modules that fit
         by_id = {m.id: m for m in modules}
@@ -61,12 +88,20 @@ def feasibility(modules: list[Module], profile: Profile, today: date) -> Feasibi
         options.append(f"narrow to top {k} must modules")
     elif nice_modules and total_hours > available_hours + EPS:
         options.append("drop nice-to-haves")
+        actions.append(
+            FeasibilityAction(
+                choice="narrow",
+                value="",
+                label="Drop nice-to-have skills",
+            )
+        )
 
     return Feasibility(
         needed_hours=needed_hours,
         available_hours=available_hours,
         fits=fits,
         options=options,
+        actions=actions,
     )
 
 

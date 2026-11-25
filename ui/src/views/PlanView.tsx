@@ -2,72 +2,61 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   addResource,
   adjustPlan,
-  getDecodedPostings,
   getErrorMessage,
   getPlan,
   rebalancePlan,
+  startStandingCheck,
 } from '../api/client';
 import {
-  GAP_TYPE_LABELS,
   LEVEL_LABELS,
-  PROOF_STATUS_LABELS,
   type Block,
-  type DecodedPosting,
+  type Module,
   type PlanAdjustRequest,
   type PlanResponse,
 } from '../api/types';
+import { Banner } from '../components/Banner';
 import { JobProgress } from '../components/JobProgress';
-import { navigate } from '../lib/router';
+import { Modal } from '../components/Modal';
 import { Tag } from '../components/Tag';
 import {
   blockStatusTone,
-  gapTypeTone,
   moduleStatusTone,
-  proofStatusTone,
 } from '../components/tagTones';
 import { TestoutPanel } from '../components/TestoutPanel';
-import { formatHours, formatShortDate, safeExternalUrl } from '../utils/url';
+import { formatDay } from '../lib/labels';
+import { navigate } from '../lib/router';
+import { formatHours, safeExternalUrl } from '../utils/url';
+import { SkillsPanel } from './ProofView';
 
 interface PlanViewProps {
   planVersion?: number | null;
   onSwitchProvider: () => void;
 }
 
-function parseFeasibilityOption(option: string): PlanAdjustRequest {
-  const lower = option.toLowerCase();
-  if (lower.includes('extend') || lower.includes('deadline')) {
-    const dateMatch = option.match(/\b\d{4}-\d{2}-\d{2}\b/);
-    return dateMatch
-      ? { choice: 'extend', value: dateMatch[0] }
-      : { choice: 'extend', value: option };
-  }
-  if (lower.includes('hour') || lower.includes('h/week') || lower.includes('add')) {
-    const numMatch = option.match(/\b(\d+(?:\.\d+)?)\b/);
-    return numMatch
-      ? { choice: 'add_hours', value: Number(numMatch[1]) }
-      : { choice: 'add_hours' };
-  }
-  return { choice: 'narrow' };
+interface TestoutModalState {
+  open: boolean;
+  moduleId: string;
+  moduleTitle: string;
+  queue?: string[];
+  queueIndex?: number;
 }
 
-export function PlanView({ onSwitchProvider }: PlanViewProps) {
-  const onStartOnboarding = () => navigate('start');
+export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
   const [data, setData] = useState<PlanResponse | null>(null);
-  const [decodedPostings, setDecodedPostings] = useState<DecodedPosting[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const [adjusting, setAdjusting] = useState(false);
   const [adjustJobId, setAdjustJobId] = useState<string | null>(null);
   const [rebalancing, setRebalancing] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
 
-  // Module test-out & jump highlight
-  const [testoutModuleId, setTestoutModuleId] = useState<string | null>(null);
-  const [highlightedModuleId, setHighlightedModuleId] = useState<string | null>(null);
+  // Testout Modal state (both standing check and per-module)
+  const [testoutModal, setTestoutModal] = useState<TestoutModalState | null>(null);
+  const [startingStanding, setStartingStanding] = useState(false);
 
-  // Add user resource panel
-  const [showAddResource, setShowAddResource] = useState(false);
+  // Add resource modal
+  const [showAddResourceModal, setShowAddResourceModal] = useState(false);
   const [resSkillId, setResSkillId] = useState('');
   const [resTitle, setResTitle] = useState('');
   const [resUrl, setResUrl] = useState('');
@@ -78,12 +67,8 @@ export function PlanView({ onSwitchProvider }: PlanViewProps) {
     setLoading(true);
     setError(null);
     try {
-      const [response, decoded] = await Promise.all([
-        getPlan(),
-        getDecodedPostings().catch(() => [] as DecodedPosting[]),
-      ]);
+      const response = await getPlan();
       setData(response);
-      setDecodedPostings(decoded);
       if (response.gaps.length > 0 && !resSkillId) {
         setResSkillId(response.gaps[0].skill_id);
       }
@@ -96,18 +81,7 @@ export function PlanView({ onSwitchProvider }: PlanViewProps) {
 
   useEffect(() => {
     void loadPlan();
-  }, [loadPlan]);
-
-  const handleJumpToModule = (moduleId: string) => {
-    setHighlightedModuleId(moduleId);
-    const el = document.getElementById(`module-${moduleId}`);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-    window.setTimeout(() => {
-      setHighlightedModuleId((prev) => (prev === moduleId ? null : prev));
-    }, 2400);
-  };
+  }, [loadPlan, planVersion]);
 
   const handleAdjust = async (req: PlanAdjustRequest) => {
     setError(null);
@@ -136,12 +110,71 @@ export function PlanView({ onSwitchProvider }: PlanViewProps) {
     try {
       const updatedPlan = await rebalancePlan();
       setData((prev) => (prev ? { ...prev, plan: updatedPlan } : prev));
-      setNotice('Unfinished blocks from past sprints were moved forward.');
+      setNotice('Unfinished blocks from earlier sprints were moved forward.');
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
       setRebalancing(false);
     }
+  };
+
+  // Standing check testout handler
+  const handleStartStandingCheck = async () => {
+    setError(null);
+    setNotice(null);
+    setStartingStanding(true);
+    try {
+      const res = await startStandingCheck();
+      if (!res.module_ids || res.module_ids.length === 0) {
+        setNotice('No eligible must-have modules to test out of right now.');
+        return;
+      }
+      const firstModId = res.module_ids[0];
+      const mod = data?.modules.find((m) => m.id === firstModId);
+      setTestoutModal({
+        open: true,
+        moduleId: firstModId,
+        moduleTitle: mod?.title ?? firstModId,
+        queue: res.module_ids,
+        queueIndex: 0,
+      });
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setStartingStanding(false);
+    }
+  };
+
+  const handleAdvanceStanding = () => {
+    if (!testoutModal?.queue) return;
+    const nextIdx = (testoutModal.queueIndex ?? 0) + 1;
+    if (nextIdx < testoutModal.queue.length) {
+      const nextModId = testoutModal.queue[nextIdx];
+      const mod = data?.modules.find((m) => m.id === nextModId);
+      setTestoutModal({
+        open: true,
+        moduleId: nextModId,
+        moduleTitle: mod?.title ?? nextModId,
+        queue: testoutModal.queue,
+        queueIndex: nextIdx,
+      });
+    } else {
+      setTestoutModal(null);
+      setNotice('Finished standing test-out check. Skills updated.');
+      void loadPlan();
+    }
+  };
+
+  const openModuleTestout = (mod: Module) => {
+    setTestoutModal({
+      open: true,
+      moduleId: mod.id,
+      moduleTitle: mod.title,
+    });
+  };
+
+  const closeTestoutModal = () => {
+    setTestoutModal(null);
   };
 
   const handleAddResource = async (e: React.FormEvent) => {
@@ -162,7 +195,7 @@ export function PlanView({ onSwitchProvider }: PlanViewProps) {
       setResTitle('');
       setResUrl('');
       setResText('');
-      setShowAddResource(false);
+      setShowAddResourceModal(false);
       setNotice('Resource saved.');
       await loadPlan();
     } catch (err) {
@@ -174,23 +207,22 @@ export function PlanView({ onSwitchProvider }: PlanViewProps) {
 
   if (loading && !data) {
     return (
-      <section className="rounded-lg border border-line bg-surface p-6 text-sm text-ink-muted">
+      <div className="rounded-lg border border-line bg-surface p-6 text-sm text-ink-muted">
         Loading your plan...
-      </section>
+      </div>
     );
   }
 
   if (!data?.plan) {
     return (
       <section className="rounded-lg border border-line bg-surface p-6">
-        <h1 className="text-2xl font-medium text-ink">Plan</h1>
+        <h1 className="font-serif text-2xl font-medium text-ink">Plan</h1>
         <p className="mt-2 text-sm text-ink-muted">
-          You haven&apos;t built a plan yet. Complete onboarding to generate your sprints and
-          modules.
+          You haven&apos;t built a plan yet. Complete onboarding to generate your sprints and modules.
         </p>
         <button
           type="button"
-          onClick={onStartOnboarding}
+          onClick={() => navigate('start')}
           className="mt-4 rounded-md border border-ink bg-ink px-4 py-2 text-sm font-medium text-canvas hover:opacity-90"
         >
           Start onboarding
@@ -211,58 +243,194 @@ export function PlanView({ onSwitchProvider }: PlanViewProps) {
   }
 
   const { feasibility } = plan;
-  const activeTestoutModule = testoutModuleId ? moduleById.get(testoutModuleId) : undefined;
+
+  // Determine sprint groupings
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const thisWeekSprint =
+    plan.sprints.find((s) => s.start <= todayIso && todayIso <= s.end) ??
+    plan.sprints.find((s) => s.locked) ??
+    plan.sprints[0];
+  const thisWeekIndex = thisWeekSprint?.index ?? 1;
+
+  const earlierSprints = plan.sprints.filter((s) => s.index < thisWeekIndex);
+  const thisWeekSprints = plan.sprints.filter((s) => s.index === thisWeekIndex);
+  const comingUpSprints = plan.sprints.filter((s) => s.index > thisWeekIndex);
+
+  // 'Move unfinished blocks forward' only when an earlier sprint has unfinished blocks
+  const hasEarlierUnfinishedBlocks = earlierSprints.some((s) =>
+    s.block_ids.some((bid) => {
+      const b = blocksById.get(bid);
+      return b && b.status !== 'passed';
+    }),
+  );
+
+  // Plain feasibility text
+  const neededHours = Math.round(feasibility.needed_hours);
+  const availableHours = Math.round(feasibility.available_hours);
+  const deadlineStr = data.profile?.deadline ? formatDay(data.profile.deadline) : '';
+  const deadlineText = deadlineStr ? ` before ${deadlineStr}` : '';
+  const feasibilitySummary = `About ${neededHours} h of must-have work; you have ${availableHours} h${deadlineText}. ${
+    feasibility.fits ? 'Fits.' : 'Needs adjustment.'
+  }`;
+
+  const renderModuleRow = (mod: Module) => {
+    const resource = resourceById.get(mod.resource_id);
+    const safeUrl = safeExternalUrl(resource?.url);
+    const modBlocks = blocksByModuleId.get(mod.id) ?? [];
+    const allPassed =
+      modBlocks.length > 0 && modBlocks.every((b) => b.status === 'passed');
+
+    return (
+      <li
+        key={mod.id}
+        id={`module-${mod.id}`}
+        className="space-y-2 rounded-md border border-line bg-canvas/70 p-3"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-sm font-medium text-ink">{mod.title}</span>
+              <Tag tone={mod.must ? 'stone' : 'amber'}>
+                {mod.must ? 'Must-have' : 'Nice-to-have'}
+              </Tag>
+              <Tag tone={moduleStatusTone(mod.status)}>{mod.status}</Tag>
+              {allPassed && <Tag tone="sage">Passed</Tag>}
+            </div>
+
+            {resource && (
+              <p className="text-xs text-ink-muted">
+                {safeUrl ? (
+                  <a
+                    href={safeUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline decoration-line-strong underline-offset-2 hover:text-ink"
+                  >
+                    Open {resource.title || 'resource'} ↗
+                  </a>
+                ) : (
+                  <span>{resource.title}</span>
+                )}
+                {resource.publisher ? ` · ${resource.publisher}` : ''}
+                {!resource.readable ? ' · Self-check (source unreadable)' : ''}
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-col items-end gap-1.5">
+            <div className="text-right">
+              <span
+                className="text-sm font-medium tabular-nums text-ink"
+                title={
+                  mod.hours_measured ? 'Measured from resource length' : 'Estimated duration'
+                }
+              >
+                {formatHours(mod.hours, mod.hours_measured)}
+              </span>
+              <p className="text-[11px] text-ink-faint">
+                {mod.hours_measured ? 'measured' : 'estimate'} · to {LEVEL_LABELS[mod.reaches]}
+              </p>
+            </div>
+
+            {!allPassed && (
+              <button
+                type="button"
+                onClick={() => openModuleTestout(mod)}
+                className="rounded-md border border-line-strong bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:bg-subtle"
+              >
+                Test out
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Guided module error note & add-resource CTA */}
+        {mod.error && (
+          <div className="space-y-2 rounded-md border border-[#f0dfb8] bg-[#fbf3e1] p-3 text-xs text-[#7a5410]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-medium">No good free resource found. Add your own</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setResSkillId(mod.skills[0] || gaps[0]?.skill_id || '');
+                  setShowAddResourceModal(true);
+                }}
+                className="rounded border border-[#7a5410] bg-surface px-2.5 py-1 text-xs font-medium text-[#7a5410] hover:bg-canvas"
+              >
+                + Add resource
+              </button>
+            </div>
+            <p className="text-[11px] text-[#854d0e]">{mod.error}</p>
+          </div>
+        )}
+
+        {/* Block list with status */}
+        {modBlocks.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 border-t border-line pt-2">
+            {modBlocks.map((b) => (
+              <Tag key={b.id} tone={blockStatusTone(b.status)}>
+                {b.seq}. {b.title} ({b.status.replace('_', ' ')})
+              </Tag>
+            ))}
+          </div>
+        )}
+      </li>
+    );
+  };
 
   return (
-    <section aria-labelledby="plan-heading" className="space-y-6">
+    <section aria-labelledby="plan-heading" className="space-y-6 text-ink">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 id="plan-heading" className="text-2xl font-medium text-ink">
+          <h1 id="plan-heading" className="font-serif text-2xl font-medium text-ink">
             Plan
           </h1>
           <p className="mt-0.5 text-xs text-ink-muted">
-            Version {plan.version} · {plan.reason} · Created {formatShortDate(plan.created_at)}
+            Version {plan.version} · Created {formatDay(plan.created_at)}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void handleRebalance()}
-            disabled={rebalancing || Boolean(adjustJobId)}
-            className="rounded-md border border-line-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-subtle disabled:opacity-45"
-          >
-            {rebalancing ? 'Rebalancing...' : 'Rebalance'}
-          </button>
-          {gaps.length > 0 && (
+          {hasEarlierUnfinishedBlocks && (
             <button
               type="button"
-              onClick={() => setShowAddResource((v) => !v)}
-              className="rounded-md border border-line bg-canvas px-3 py-1.5 text-xs font-medium text-ink-muted hover:bg-subtle hover:text-ink"
+              onClick={() => void handleRebalance()}
+              disabled={rebalancing || Boolean(adjustJobId)}
+              className="rounded-md border border-line-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-subtle disabled:opacity-45"
             >
-              {showAddResource ? 'Close resource form' : '+ Add resource'}
+              {rebalancing ? 'Moving blocks...' : 'Move unfinished blocks forward'}
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => void handleStartStandingCheck()}
+            disabled={startingStanding || Boolean(adjustJobId)}
+            className="rounded-md border border-ink bg-ink px-3 py-1.5 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-45"
+          >
+            {startingStanding ? 'Checking...' : 'Already know some of this? Test out'}
+          </button>
         </div>
       </header>
 
       {error && (
-        <div
-          role="alert"
-          className="rounded-lg border border-[#f2ccc9] bg-[#fbeae9] p-3.5 text-sm text-[#991b1b]"
+        <Banner
+          tone="error"
+          action={
+            <button
+              type="button"
+              onClick={() => void loadPlan()}
+              className="rounded-md border border-[#991b1b] bg-surface px-3 py-1 text-xs font-medium text-[#991b1b] hover:bg-canvas"
+            >
+              Retry
+            </button>
+          }
         >
           {error}
-        </div>
+        </Banner>
       )}
 
-      {notice && (
-        <div
-          role="status"
-          className="rounded-lg border border-[#cce4d6] bg-[#e7f3ec] p-3 text-xs text-[#1f5e3b]"
-        >
-          {notice}
-        </div>
-      )}
+      {notice && <Banner tone="success">{notice}</Banner>}
 
       {adjustJobId && (
         <JobProgress
@@ -273,237 +441,221 @@ export function PlanView({ onSwitchProvider }: PlanViewProps) {
         />
       )}
 
-      {/* Active module test-out panel */}
-      {testoutModuleId && (
-        <TestoutPanel
-          moduleId={testoutModuleId}
-          moduleTitle={activeTestoutModule?.title}
-          onClose={() => setTestoutModuleId(null)}
-          onCompleted={({ passed }) => {
-            if (passed) {
-              setNotice(
-                `Passed test-out for "${activeTestoutModule?.title ?? testoutModuleId}". Skills and plan updated.`,
-              );
-              void loadPlan();
-            }
-          }}
-          onSwitchProvider={onSwitchProvider}
-        />
-      )}
-
-      {/* Feasibility banner */}
-      {!feasibility.fits ? (
-        <div
-          role="region"
-          aria-label="Schedule feasibility warning"
-          className="space-y-3 rounded-lg border border-[#f2dca8] bg-[#fdf3df] p-4"
-        >
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <Tag tone="amber">Over schedule</Tag>
-              <span className="text-sm font-medium text-[#854d0e]">
-                {Math.round(feasibility.needed_hours * 10) / 10}h needed vs{' '}
-                {Math.round(feasibility.available_hours * 10) / 10}h available
-              </span>
-            </div>
-            <p className="text-sm text-[#854d0e]">
-              Your must-have modules need more hours than your current pace allows before the
-              deadline. Pick a trade-off to adjust the plan:
-            </p>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            {feasibility.options.length > 0 ? (
-              feasibility.options.map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  disabled={adjusting || Boolean(adjustJobId)}
-                  onClick={() => void handleAdjust(parseFeasibilityOption(option))}
-                  className="rounded-md border border-[#854d0e] bg-surface px-3 py-1.5 text-xs font-medium text-[#854d0e] hover:bg-canvas disabled:opacity-45"
-                >
-                  {option}
-                </button>
-              ))
-            ) : (
-              <>
-                <button
-                  type="button"
-                  disabled={adjusting || Boolean(adjustJobId)}
-                  onClick={() => void handleAdjust({ choice: 'extend' })}
-                  className="rounded-md border border-[#854d0e] bg-surface px-3 py-1.5 text-xs font-medium text-[#854d0e] hover:bg-canvas disabled:opacity-45"
-                >
-                  Extend deadline
-                </button>
-                <button
-                  type="button"
-                  disabled={adjusting || Boolean(adjustJobId)}
-                  onClick={() => void handleAdjust({ choice: 'add_hours' })}
-                  className="rounded-md border border-[#854d0e] bg-surface px-3 py-1.5 text-xs font-medium text-[#854d0e] hover:bg-canvas disabled:opacity-45"
-                >
-                  Add hours per week
-                </button>
-                <button
-                  type="button"
-                  disabled={adjusting || Boolean(adjustJobId)}
-                  onClick={() => void handleAdjust({ choice: 'narrow' })}
-                  className="rounded-md border border-[#854d0e] bg-surface px-3 py-1.5 text-xs font-medium text-[#854d0e] hover:bg-canvas disabled:opacity-45"
-                >
-                  Narrow target
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface px-4 py-3 text-sm">
-          <div className="flex items-center gap-2">
-            <Tag tone="sage">Fits your schedule</Tag>
-            <span className="text-ink-muted">
-              {Math.round(feasibility.needed_hours * 10) / 10}h must-have work of{' '}
-              {Math.round(feasibility.available_hours * 10) / 10}h available
-            </span>
-          </div>
+      {/* Summary card in plain words */}
+      <div
+        className={`rounded-lg border p-4 text-sm ${
+          feasibility.fits
+            ? 'border-line bg-surface'
+            : 'border-[#f2dca8] bg-[#fdf3df]'
+        }`}
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <p
+            className={`font-medium ${
+              feasibility.fits ? 'text-ink' : 'text-[#854d0e]'
+            }`}
+          >
+            {feasibilitySummary}
+          </p>
           <span className="text-xs text-ink-faint">~ marks estimated hours</span>
         </div>
-      )}
 
-      {/* Your target jobs (Posting decoder) */}
-      {decodedPostings.length > 0 && (
-        <section aria-labelledby="target-jobs-heading" className="space-y-3">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 id="target-jobs-heading" className="text-lg font-medium text-ink">
-              Your target jobs ({decodedPostings.length})
-            </h2>
-            <span className="text-xs text-ink-faint">
-              Decoded from your saved postings — no extra AI calls
-            </span>
+        {/* Feasibility buttons only from feasibility.actions */}
+        {!feasibility.fits && feasibility.actions && feasibility.actions.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {feasibility.actions.map((act) => (
+              <button
+                key={act.label}
+                type="button"
+                disabled={adjusting || Boolean(adjustJobId)}
+                onClick={() => void handleAdjust({ choice: act.choice, value: act.value })}
+                className="rounded-md border border-[#854d0e] bg-surface px-3 py-1.5 text-xs font-medium text-[#854d0e] hover:bg-canvas disabled:opacity-45"
+              >
+                {act.label}
+              </button>
+            ))}
           </div>
+        )}
+      </div>
 
-          <div className="space-y-3">
-            {decodedPostings.map((posting) => {
-              const wordsToUse = Array.from(
-                new Set(
-                  posting.items
-                    .map((it) => it.mirror_phrase.trim())
-                    .filter((phrase) => phrase.length > 0),
-                ),
-              );
+      {/* Schedule Sprints: This week / Coming up (collapsed) / Earlier (collapsed) */}
+      <section aria-labelledby="schedule-heading" className="space-y-4">
+        <h2 id="schedule-heading" className="font-serif text-xl font-medium text-ink">
+          Schedule
+        </h2>
 
-              return (
-                <article
-                  key={posting.posting_id}
-                  className="space-y-3 rounded-lg border border-line bg-surface p-4"
-                >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <h3 className="text-base font-medium text-ink">
-                        {posting.title || 'Saved posting'}
-                        {posting.company ? ` · ${posting.company}` : ''}
-                      </h3>
-                      <span className="text-xs tabular-nums text-ink-faint">
-                        {posting.must_defended}/{posting.must_total} must-haves defended
+        {/* Earlier sprints (collapsed) */}
+        {earlierSprints.length > 0 && (
+          <details className="rounded-lg border border-line bg-surface p-4">
+            <summary className="cursor-pointer font-medium text-ink-muted hover:text-ink">
+              Earlier ({earlierSprints.length}{' '}
+              {earlierSprints.length === 1 ? 'sprint' : 'sprints'})
+            </summary>
+            <div className="mt-4 space-y-4">
+              {earlierSprints.map((sprint) => {
+                const sprintModules = sprint.module_ids
+                  .map((id) => moduleById.get(id))
+                  .filter((m): m is Module => Boolean(m));
+
+                return (
+                  <article
+                    key={sprint.index}
+                    className="space-y-3 rounded-lg border border-line bg-canvas p-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
+                      <span className="font-medium text-ink">Sprint {sprint.index}</span>
+                      <span className="text-xs text-ink-muted">
+                        {formatDay(sprint.start)} – {formatDay(sprint.end)}
                       </span>
                     </div>
-                    <p className="text-sm text-ink-muted">{posting.match_line}</p>
-                  </div>
 
-                  {posting.items.length > 0 ? (
-                    <details className="rounded-md border border-line bg-canvas/60 p-3" open>
-                      <summary className="cursor-pointer text-xs font-medium text-ink">
-                        Requirements ({posting.items.length})
-                      </summary>
-                      <ul className="mt-3 divide-y divide-line">
-                        {posting.items.map((item, idx) => (
-                          <li
-                            key={`${posting.posting_id}-${item.requirement.skill_id}-${idx}`}
-                            className="space-y-1.5 py-2.5 first:pt-0 last:pb-0"
-                          >
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-sm font-medium text-ink">
-                                {item.requirement.name}
-                              </span>
-                              <Tag tone={item.requirement.kind === 'must' ? 'stone' : 'amber'}>
-                                {item.requirement.kind === 'must' ? 'Must' : 'Nice'}
-                              </Tag>
-                              <Tag tone={gapTypeTone(item.gap_type)}>
-                                {GAP_TYPE_LABELS[item.gap_type]}
-                              </Tag>
-                              <Tag tone={proofStatusTone(item.proof)}>
-                                {PROOF_STATUS_LABELS[item.proof]}
-                              </Tag>
-                            </div>
-
-                            {item.requirement.quote && (
-                              <p className="text-xs leading-relaxed text-ink-muted">
-                                “{item.requirement.quote}”{' '}
-                                <span className="text-[11px] text-ink-faint">
-                                  {item.quote_verified ? '(verified quote)' : '(paraphrased)'}
-                                </span>
-                              </p>
-                            )}
-
-                            {item.module_ids.length > 0 && (
-                              <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                                <span className="text-ink-faint">Covered by:</span>
-                                {item.module_ids.map((mid) => {
-                                  const mod = moduleById.get(mid);
-                                  return (
-                                    <button
-                                      key={mid}
-                                      type="button"
-                                      onClick={() => handleJumpToModule(mid)}
-                                      className="rounded border border-line-strong bg-surface px-2 py-0.5 text-xs font-medium text-ink underline decoration-line-strong underline-offset-2 hover:bg-subtle"
-                                    >
-                                      {mod ? mod.title : mid}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                    </details>
-                  ) : (
-                    <p className="text-xs text-ink-faint">
-                      No structured requirements extracted for this posting yet.
-                    </p>
-                  )}
-
-                  <div className="space-y-1.5 border-t border-line pt-2.5">
-                    <p className="text-xs font-medium uppercase tracking-wide text-ink-faint">
-                      Words to use
-                    </p>
-                    {wordsToUse.length > 0 ? (
-                      <div className="flex flex-wrap gap-1.5">
-                        {wordsToUse.map((phrase) => (
-                          <Tag key={phrase} tone="sage">
-                            {phrase}
-                          </Tag>
-                        ))}
-                      </div>
+                    {sprintModules.length === 0 ? (
+                      <p className="text-xs text-ink-faint">No modules scheduled.</p>
                     ) : (
-                      <p className="text-xs text-ink-faint">
-                        Pass blocks (Self-check or Defended) to unlock verified phrases from this
-                        posting.
-                      </p>
+                      <ul className="space-y-2.5">
+                        {sprintModules.map((mod) => renderModuleRow(mod))}
+                      </ul>
                     )}
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        </section>
-      )}
+                  </article>
+                );
+              })}
+            </div>
+          </details>
+        )}
 
-      {/* Optional Add Resource Form */}
-      {showAddResource && gaps.length > 0 && (
-        <form
-          onSubmit={(e) => void handleAddResource(e)}
-          className="space-y-3 rounded-lg border border-line bg-surface p-4"
-        >
-          <h2 className="text-base font-medium text-ink">Add your own resource for a gap</h2>
+        {/* This week (prominent, tagged 'Fixed this week') */}
+        {thisWeekSprints.map((sprint) => {
+          const sprintModules = sprint.module_ids
+            .map((id) => moduleById.get(id))
+            .filter((m): m is Module => Boolean(m));
+
+          return (
+            <article
+              key={sprint.index}
+              className="space-y-4 rounded-lg border border-line-strong bg-surface p-4 shadow-sm"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-serif text-lg font-medium text-ink">
+                    This week · Sprint {sprint.index}
+                  </h3>
+                  <Tag tone="stone">Fixed this week</Tag>
+                </div>
+                <span className="text-xs text-ink-muted">
+                  {formatDay(sprint.start)} – {formatDay(sprint.end)}
+                </span>
+              </div>
+
+              {sprintModules.length === 0 ? (
+                <p className="text-sm text-ink-faint">No modules scheduled this week.</p>
+              ) : (
+                <ul className="space-y-3">
+                  {sprintModules.map((mod) => renderModuleRow(mod))}
+                </ul>
+              )}
+            </article>
+          );
+        })}
+
+        {/* Coming up sprints (collapsed) */}
+        {comingUpSprints.length > 0 && (
+          <details className="rounded-lg border border-line bg-surface p-4">
+            <summary className="cursor-pointer font-medium text-ink-muted hover:text-ink">
+              Coming up ({comingUpSprints.length}{' '}
+              {comingUpSprints.length === 1 ? 'sprint' : 'sprints'})
+            </summary>
+            <div className="mt-4 space-y-4">
+              {comingUpSprints.map((sprint) => {
+                const sprintModules = sprint.module_ids
+                  .map((id) => moduleById.get(id))
+                  .filter((m): m is Module => Boolean(m));
+
+                return (
+                  <article
+                    key={sprint.index}
+                    className="space-y-3 rounded-lg border border-line bg-canvas p-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
+                      <span className="font-medium text-ink">Sprint {sprint.index}</span>
+                      <span className="text-xs text-ink-muted">
+                        {formatDay(sprint.start)} – {formatDay(sprint.end)}
+                      </span>
+                    </div>
+
+                    {sprintModules.length === 0 ? (
+                      <p className="text-xs text-ink-faint">No modules scheduled.</p>
+                    ) : (
+                      <ul className="space-y-2.5">
+                        {sprintModules.map((mod) => renderModuleRow(mod))}
+                      </ul>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          </details>
+        )}
+      </section>
+
+      {/* Skills section rendered below the schedule via SkillsPanel */}
+      <section aria-labelledby="skills-section-heading" className="border-t border-line pt-8">
+        <h2 id="skills-section-heading" className="mb-4 font-serif text-2xl font-medium text-ink">
+          Skills & Proof
+        </h2>
+        <SkillsPanel onSwitchProvider={onSwitchProvider} />
+      </section>
+
+      {/* Testout Modal (works inside Modal with no page-level positioning assumptions) */}
+      <Modal
+        open={Boolean(testoutModal?.open)}
+        title={
+          testoutModal?.queue
+            ? `Where do I stand? (${(testoutModal.queueIndex ?? 0) + 1} of ${testoutModal.queue.length})`
+            : `Test out · ${testoutModal?.moduleTitle ?? ''}`
+        }
+        onClose={closeTestoutModal}
+      >
+        {testoutModal && (
+          <TestoutPanel
+            moduleId={testoutModal.moduleId}
+            moduleTitle={testoutModal.moduleTitle}
+            headerLabel={
+              testoutModal.queue
+                ? `Standing check · ${(testoutModal.queueIndex ?? 0) + 1} of ${testoutModal.queue.length}`
+                : 'Module test-out'
+            }
+            onClose={closeTestoutModal}
+            onCompleted={({ passed }) => {
+              if (passed) {
+                setNotice(`Passed test-out for "${testoutModal.moduleTitle}".`);
+                void loadPlan();
+              }
+            }}
+            onSwitchProvider={onSwitchProvider}
+            nextLabel={
+              testoutModal.queue &&
+              (testoutModal.queueIndex ?? 0) + 1 < testoutModal.queue.length
+                ? 'Next module →'
+                : testoutModal.queue
+                  ? 'Finish check'
+                  : undefined
+            }
+            onNext={testoutModal.queue ? handleAdvanceStanding : undefined}
+          />
+        )}
+      </Modal>
+
+      {/* Add Resource Modal */}
+      <Modal
+        open={showAddResourceModal}
+        title="Add your own resource"
+        onClose={() => setShowAddResourceModal(false)}
+      >
+        <form onSubmit={(e) => void handleAddResource(e)} className="space-y-3">
+          <p className="text-xs text-ink-muted">
+            Attach a custom course, book, or outline to close a skill gap in your plan.
+          </p>
+
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor="res-skill" className="block text-xs font-medium text-ink-muted">
@@ -531,11 +683,12 @@ export function PlanView({ onSwitchProvider }: PlanViewProps) {
                 type="text"
                 value={resTitle}
                 onChange={(e) => setResTitle(e.target.value)}
-                placeholder="Course, book, or handbook title"
+                placeholder="Course, handbook, or tutorial title"
                 className="mt-1 w-full rounded-md border border-line-strong bg-canvas px-2.5 py-1.5 text-sm text-ink"
               />
             </div>
           </div>
+
           <div>
             <label htmlFor="res-url" className="block text-xs font-medium text-ink-muted">
               URL (optional)
@@ -549,167 +702,39 @@ export function PlanView({ onSwitchProvider }: PlanViewProps) {
               className="mt-1 w-full rounded-md border border-line-strong bg-canvas px-2.5 py-1.5 text-sm text-ink"
             />
           </div>
+
           <div>
             <label htmlFor="res-text" className="block text-xs font-medium text-ink-muted">
               Or paste syllabus / notes
             </label>
             <textarea
               id="res-text"
-              rows={3}
+              rows={4}
               value={resText}
               onChange={(e) => setResText(e.target.value)}
-              placeholder="Paste a table of contents, chapter outline, or notes."
+              placeholder="Paste table of contents, syllabus, or study notes."
               className="mt-1 w-full rounded-md border border-line-strong bg-canvas px-2.5 py-1.5 text-sm text-ink"
             />
           </div>
-          <div className="flex justify-end">
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowAddResourceModal(false)}
+              className="rounded-md border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink-muted hover:bg-subtle"
+            >
+              Cancel
+            </button>
             <button
               type="submit"
               disabled={addingRes}
-              className="rounded-md border border-ink bg-ink px-3.5 py-1.5 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-45"
+              className="rounded-md border border-ink bg-ink px-4 py-1.5 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-45"
             >
               {addingRes ? 'Saving...' : 'Save resource'}
             </button>
           </div>
         </form>
-      )}
-
-      {/* Sprints list */}
-      <div className="space-y-4">
-        {plan.sprints.map((sprint) => {
-          const sprintModules = sprint.module_ids
-            .map((id) => moduleById.get(id))
-            .filter((m): m is NonNullable<typeof m> => Boolean(m));
-          const sprintBlocks = sprint.block_ids
-            .map((id) => blocksById.get(id))
-            .filter((b): b is Block => Boolean(b));
-
-          return (
-            <article
-              key={sprint.index}
-              className="space-y-3 rounded-lg border border-line bg-surface p-4"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-lg font-medium text-ink">Sprint {sprint.index}</h2>
-                  {sprint.locked && <Tag tone="sky">Locked</Tag>}
-                </div>
-                <span className="text-xs text-ink-muted">
-                  {formatShortDate(sprint.start)} – {formatShortDate(sprint.end)}
-                </span>
-              </div>
-
-              {sprintModules.length === 0 ? (
-                <p className="text-sm text-ink-faint">No modules scheduled in this sprint.</p>
-              ) : (
-                <ul className="space-y-3">
-                  {sprintModules.map((mod) => {
-                    const resource = resourceById.get(mod.resource_id);
-                    const safeUrl = safeExternalUrl(resource?.url);
-                    const modBlocks = blocksByModuleId.get(mod.id) ?? [];
-                    const allPassed =
-                      modBlocks.length > 0 && modBlocks.every((b) => b.status === 'passed');
-                    const isHighlighted = highlightedModuleId === mod.id;
-
-                    return (
-                      <li
-                        key={mod.id}
-                        id={`module-${mod.id}`}
-                        className={`space-y-2 rounded-md border p-3 transition-colors ${
-                          isHighlighted
-                            ? 'border-ink bg-subtle/80'
-                            : 'border-line bg-canvas/70'
-                        }`}
-                      >
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div className="min-w-0 flex-1 space-y-1">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-sm font-medium text-ink">{mod.title}</span>
-                              <Tag tone={mod.must ? 'stone' : 'amber'}>
-                                {mod.must ? 'Must-have' : 'Nice-to-have'}
-                              </Tag>
-                              <Tag tone={moduleStatusTone(mod.status)}>{mod.status}</Tag>
-                              {allPassed && <Tag tone="sage">Passed</Tag>}
-                            </div>
-                            {resource && (
-                              <p className="text-xs text-ink-muted">
-                                {safeUrl ? (
-                                  <a
-                                    href={safeUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="underline decoration-line-strong underline-offset-2 hover:text-ink"
-                                  >
-                                    {resource.title} ↗
-                                  </a>
-                                ) : (
-                                  resource.title
-                                )}
-                                {resource.publisher ? ` · ${resource.publisher}` : ''}
-                                {!resource.readable ? ' · Self-check (source unreadable)' : ''}
-                              </p>
-                            )}
-                          </div>
-
-                          <div className="flex flex-col items-end gap-1.5">
-                            <div className="text-right">
-                              <span
-                                className="text-sm font-medium tabular-nums text-ink"
-                                title={
-                                  mod.hours_measured
-                                    ? 'Measured from resource length'
-                                    : 'Estimated duration'
-                                }
-                              >
-                                {formatHours(mod.hours, mod.hours_measured)}
-                              </span>
-                              <p className="text-[11px] text-ink-faint">
-                                {mod.hours_measured ? 'measured' : 'estimate'} · to{' '}
-                                {LEVEL_LABELS[mod.reaches]}
-                              </p>
-                            </div>
-
-                            {!allPassed && (
-                              <button
-                                type="button"
-                                onClick={() => setTestoutModuleId(mod.id)}
-                                className="rounded-md border border-line-strong bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:bg-subtle"
-                              >
-                                Test out
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        {mod.error && (
-                          <p className="text-xs text-[#991b1b]">{mod.error}</p>
-                        )}
-
-                        {modBlocks.length > 0 && (
-                          <div className="flex flex-wrap gap-1.5 border-t border-line pt-2">
-                            {modBlocks.map((b) => (
-                              <Tag key={b.id} tone={blockStatusTone(b.status)}>
-                                {b.seq}. {b.title} ({b.status.replace('_', ' ')})
-                              </Tag>
-                            ))}
-                          </div>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-
-              {sprintBlocks.length === 0 && sprint.block_ids.length > 0 && (
-                <p className="text-xs text-ink-faint">
-                  {sprint.block_ids.length}{' '}
-                  {sprint.block_ids.length === 1 ? 'block' : 'blocks'} scheduled in this sprint
-                </p>
-              )}
-            </article>
-          );
-        })}
-      </div>
+      </Modal>
     </section>
   );
 }

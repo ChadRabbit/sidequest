@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { actOnProposal, getErrorMessage, runWatch } from '../api/client';
-import type { Proposal, ProposalAction, Signal, WeeklyBrief } from '../api/types';
-import { formatShortDate } from '../utils/url';
+import { actOnProposal, getErrorMessage, getHome, runWatch } from '../api/client';
+import type { Proposal, ProposalAction, ProposalStatus, Signal, WeeklyBrief } from '../api/types';
+import { formatDay, IMPACT_LABEL } from '../lib/labels';
+import { navigate } from '../lib/router';
+import { Banner } from './Banner';
 import { JobProgress } from './JobProgress';
 import { Tag } from './Tag';
 import { proposalImpactTone, sourceTierTone } from './tagTones';
@@ -9,20 +11,20 @@ import { proposalImpactTone, sourceTierTone } from './tagTones';
 interface BriefDrawerProps {
   open: boolean;
   brief: WeeklyBrief | null;
+  nextBoundary?: string | null;
   loading: boolean;
   error: string | null;
   onClose: () => void;
   onRefresh: () => Promise<void>;
   onPlanChanged: () => void;
-  onOpenSources: () => void;
+  onOpenSources?: () => void;
   onSwitchProvider: () => void;
 }
 
-const IMPACT_LABELS: Record<Proposal['impact'], string> = {
-  hard: 'Action needed',
-  replaces: 'Replacement',
-  integrates: '15m update',
-  fyi: 'FYI',
+const DECIDED_STATUS_LABEL: Record<Exclude<ProposalStatus, 'open'>, string> = {
+  accepted: 'Queued / applied',
+  declined: 'Dismissed',
+  snoozed: 'Snoozed',
 };
 
 function resolveProposalSignalMeta(
@@ -39,9 +41,23 @@ function resolveProposalSignalMeta(
   return { tier, count };
 }
 
+function acceptLabel(proposal: Proposal, startLabel: string): string {
+  if (proposal.impact === 'hard') return 'Fix now';
+  if (proposal.impact === 'fyi') return 'Got it';
+  return startLabel ? `Add from ${startLabel}` : 'Add next week';
+}
+
+function formatChatterSentence(sig: Signal): string {
+  const count = Math.max(1, sig.independent_sources);
+  const placeWord = count === 1 ? 'place' : 'places';
+  const platforms = sig.platforms.length > 0 ? ` (${sig.platforms.join(', ')})` : '';
+  return `Mentioned in ${count} community ${placeWord}${platforms}.`;
+}
+
 export function BriefDrawer({
   open,
   brief,
+  nextBoundary,
   loading,
   error,
   onClose,
@@ -55,6 +71,7 @@ export function BriefDrawer({
   const [actingId, setActingId] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const [statusNote, setStatusNote] = useState<string | null>(null);
+  const [fetchedBoundary, setFetchedBoundary] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -64,6 +81,26 @@ export function BriefDrawer({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, onClose]);
+
+  useEffect(() => {
+    if (!open || nextBoundary) return;
+    let cancelled = false;
+    void getHome()
+      .then((home) => {
+        if (!cancelled) {
+          setFetchedBoundary(home.week?.next_boundary ?? null);
+        }
+      })
+      .catch(() => {
+        // Optional fallback; boundary line degrades gracefully.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, nextBoundary]);
+
+  const effectiveBoundary = nextBoundary || fetchedBoundary || '';
+  const boundaryLabel = effectiveBoundary ? formatDay(effectiveBoundary) : 'next Monday';
 
   const handleCheckNow = async () => {
     setLocalError(null);
@@ -82,8 +119,9 @@ export function BriefDrawer({
   const handleWatchDone = useCallback(async () => {
     setWatchJobId(null);
     await onRefresh();
-    setStatusNote('Field watch finished checking your sources.');
-  }, [onRefresh]);
+    onPlanChanged();
+    setStatusNote('Finished checking your sources.');
+  }, [onRefresh, onPlanChanged]);
 
   const handleProposalAction = async (proposal: Proposal, action: ProposalAction) => {
     setLocalError(null);
@@ -92,13 +130,22 @@ export function BriefDrawer({
     try {
       await actOnProposal(proposal.id, action);
       await onRefresh();
+      onPlanChanged();
+      const startIso = proposal.available_from || effectiveBoundary;
+      const startLabel = startIso ? formatDay(startIso) : boundaryLabel;
+
       if (action === 'accept') {
-        setStatusNote(`Accepted "${proposal.title}". Your plan is updating.`);
-        onPlanChanged();
+        if (proposal.impact === 'hard') {
+          setStatusNote(`Applied "${proposal.title}".`);
+        } else if (proposal.impact === 'fyi') {
+          setStatusNote(`Noted "${proposal.title}".`);
+        } else {
+          setStatusNote(`Queued. Starts ${startLabel}; this week stays as it is.`);
+        }
       } else if (action === 'snooze') {
-        setStatusNote(`Snoozed "${proposal.title}" for 7 days.`);
+        setStatusNote(`Set aside "${proposal.title}". We will check again next week.`);
       } else {
-        setStatusNote(`Declined "${proposal.title}". Hidden for 90 days.`);
+        setStatusNote(`Dismissed "${proposal.title}". Hidden for 90 days.`);
       }
     } catch (err) {
       setLocalError(getErrorMessage(err));
@@ -107,9 +154,20 @@ export function BriefDrawer({
     }
   };
 
+  const handleManageSources = () => {
+    onClose();
+    if (onOpenSources) {
+      onOpenSources();
+    } else {
+      navigate('settings', 'sources');
+    }
+  };
+
   if (!open) return null;
 
   const items = brief?.items ?? [];
+  const openProposals = items.filter((p) => p.status === 'open');
+  const decidedProposals = items.filter((p) => p.status !== 'open');
   const radar = brief?.radar ?? [];
   const emptyMessage =
     brief?.message?.trim() || 'Nothing changed this week that affects your plan.';
@@ -119,7 +177,7 @@ export function BriefDrawer({
       className="fixed inset-0 z-50 flex justify-end bg-ink/30"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="brief-drawer-heading"
+      aria-labelledby="updates-drawer-heading"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -127,24 +185,35 @@ export function BriefDrawer({
       <div className="flex h-full w-full max-w-md flex-col border-l border-line bg-canvas shadow-lg">
         <header className="flex flex-wrap items-start justify-between gap-2 border-b border-line bg-surface px-4 py-3.5">
           <div>
-            <h2 id="brief-drawer-heading" className="text-xl font-medium text-ink">
-              Weekly brief
+            <h2 id="updates-drawer-heading" className="text-xl font-medium text-ink">
+              Updates
             </h2>
             <p className="text-xs text-ink-faint">
               {brief?.week_start
-                ? `Week of ${formatShortDate(brief.week_start)}`
-                : 'Field updates affecting your plan'}
+                ? `Week of ${formatDay(brief.week_start)}`
+                : 'Weekly field updates'}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close weekly brief"
+            aria-label="Close updates"
             className="rounded-md border border-line bg-canvas px-2.5 py-1 text-xs font-medium text-ink-muted hover:bg-subtle hover:text-ink"
           >
             Close
           </button>
         </header>
+
+        <div className="border-b border-line bg-subtle/60 px-4 py-3 text-xs leading-relaxed text-ink-muted">
+          <p className="text-ink">
+            Your current week never changes. Updates you accept start on{' '}
+            <span className="font-medium">{boundaryLabel}</span>; at most one swap and one small
+            addition per week.
+          </p>
+          <p className="mt-1 text-ink-faint">
+            Urgent fixes (such as a dead link or closed posting) are the only exception and say so.
+          </p>
+        </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-canvas px-4 py-2.5">
           <button
@@ -157,10 +226,7 @@ export function BriefDrawer({
           </button>
           <button
             type="button"
-            onClick={() => {
-              onClose();
-              onOpenSources();
-            }}
+            onClick={handleManageSources}
             className="rounded-md border border-line-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-subtle"
           >
             Manage sources
@@ -172,49 +238,53 @@ export function BriefDrawer({
             <JobProgress
               jobId={watchJobId}
               title="Checking field watch sources"
+              compact
               onDone={() => void handleWatchDone()}
               onSwitchProvider={onSwitchProvider}
             />
           )}
 
           {(error || localError) && (
-            <div
-              role="alert"
-              className="rounded-md border border-[#f2ccc9] bg-[#fbeae9] p-3 text-xs text-[#991b1b]"
+            <Banner
+              tone="error"
+              action={
+                !localError && (
+                  <button
+                    type="button"
+                    onClick={() => void onRefresh()}
+                    className="rounded border border-[#991b1b] bg-surface px-2.5 py-1 text-xs font-medium text-[#991b1b] hover:bg-canvas"
+                  >
+                    Retry
+                  </button>
+                )
+              }
             >
               {localError || error}
-            </div>
+            </Banner>
           )}
 
-          {statusNote && (
-            <div
-              role="status"
-              className="rounded-md border border-[#cce4d6] bg-[#e7f3ec] p-3 text-xs text-[#1f5e3b]"
-            >
-              {statusNote}
-            </div>
-          )}
+          {statusNote && <Banner tone="success">{statusNote}</Banner>}
 
           {loading && !brief ? (
             <div className="rounded-lg border border-line bg-surface p-4 text-sm text-ink-muted">
-              Loading your weekly brief...
+              Loading updates...
             </div>
-          ) : items.length === 0 ? (
+          ) : openProposals.length === 0 ? (
             <div className="rounded-lg border border-line bg-surface p-4">
               <Tag tone="sage">All clear</Tag>
               <p className="mt-2 text-sm leading-relaxed text-ink">{emptyMessage}</p>
-              <p className="mt-1 text-xs text-ink-faint">
-                Stay on your current plan. Sidequest checks pinned official sources and any
-                community sources you enable once a week.
-              </p>
             </div>
           ) : (
-            <ul className="space-y-3" aria-label="Brief proposals">
-              {items.slice(0, 3).map((proposal) => {
+            <ul className="space-y-3" aria-label="Open updates">
+              {openProposals.map((proposal) => {
                 const { tier, count } = resolveProposalSignalMeta(proposal, brief);
                 const busy = actingId === proposal.id;
                 const tierLabel =
-                  tier === 'official' ? 'Official' : `Community n=${count}`;
+                  tier === 'official'
+                    ? 'Official'
+                    : `Community (${count} ${count === 1 ? 'source' : 'sources'})`;
+                const startIso = proposal.available_from || effectiveBoundary;
+                const startLabel = startIso ? formatDay(startIso) : '';
 
                 return (
                   <li
@@ -224,11 +294,8 @@ export function BriefDrawer({
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Tag tone={sourceTierTone(tier)}>{tierLabel}</Tag>
                       <Tag tone={proposalImpactTone(proposal.impact)}>
-                        {IMPACT_LABELS[proposal.impact]}
+                        {IMPACT_LABEL[proposal.impact]}
                       </Tag>
-                      {proposal.status !== 'open' && (
-                        <Tag tone="stone">{proposal.status}</Tag>
-                      )}
                     </div>
 
                     <h3 className="text-base font-medium leading-snug text-ink">
@@ -237,56 +304,78 @@ export function BriefDrawer({
 
                     <p className="text-sm text-ink-muted">{proposal.plan_effect}</p>
 
-                    {proposal.available_from && (
-                      <p className="text-xs text-ink-faint">
-                        Applies from {formatShortDate(proposal.available_from)}
-                      </p>
-                    )}
-
-                    {proposal.status === 'open' && (
-                      <div className="flex flex-wrap gap-2 pt-1">
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void handleProposalAction(proposal, 'accept')}
-                          className="rounded-md border border-ink bg-ink px-3 py-1 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-45"
-                        >
-                          Accept
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void handleProposalAction(proposal, 'snooze')}
-                          className="rounded-md border border-line-strong bg-surface px-3 py-1 text-xs font-medium text-ink hover:bg-subtle disabled:opacity-45"
-                        >
-                          Snooze
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void handleProposalAction(proposal, 'decline')}
-                          className="rounded-md border border-line bg-canvas px-3 py-1 text-xs font-medium text-ink-muted hover:bg-subtle hover:text-ink disabled:opacity-45"
-                        >
-                          Decline
-                        </button>
-                      </div>
-                    )}
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleProposalAction(proposal, 'accept')}
+                        className="rounded-md border border-ink bg-ink px-3 py-1.5 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-45"
+                      >
+                        {acceptLabel(proposal, startLabel)}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleProposalAction(proposal, 'snooze')}
+                        className="rounded-md border border-line-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-subtle disabled:opacity-45"
+                      >
+                        Not now
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleProposalAction(proposal, 'decline')}
+                        className="rounded-md border border-line bg-canvas px-3 py-1.5 text-xs font-medium text-ink-muted hover:bg-subtle hover:text-ink disabled:opacity-45"
+                      >
+                        No thanks
+                      </button>
+                    </div>
                   </li>
                 );
               })}
             </ul>
           )}
 
-          {/* Collapsed Radar list */}
+          {decidedProposals.length > 0 && (
+            <details className="rounded-lg border border-line bg-surface p-3.5">
+              <summary className="cursor-pointer text-sm font-medium text-ink">
+                Decided ({decidedProposals.length})
+              </summary>
+              <ul className="mt-3 space-y-2.5">
+                {decidedProposals.map((proposal) => {
+                  const statusWord =
+                    proposal.status === 'open'
+                      ? 'Open'
+                      : DECIDED_STATUS_LABEL[proposal.status];
+                  return (
+                    <li
+                      key={proposal.id}
+                      className="space-y-1 rounded-md border border-line bg-canvas/70 p-2.5 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Tag tone="stone">{statusWord}</Tag>
+                        <Tag tone={proposalImpactTone(proposal.impact)}>
+                          {IMPACT_LABEL[proposal.impact]}
+                        </Tag>
+                      </div>
+                      <p className="text-sm font-medium text-ink">{proposal.title}</p>
+                      <p className="text-ink-muted">{proposal.plan_effect}</p>
+                    </li>
+                  );
+                })}
+              </ul>
+            </details>
+          )}
+
           <details className="rounded-lg border border-line bg-surface p-3.5">
             <summary className="cursor-pointer text-sm font-medium text-ink">
-              Radar ({radar.length})
+              Community chatter (not verified) ({radar.length})
             </summary>
             <p className="mt-1.5 text-xs text-ink-faint">
-              Early community chatter below the threshold to change your plan.
+              Early discussions from community sources. Not enough to change your plan.
             </p>
             {radar.length === 0 ? (
-              <p className="mt-2.5 text-xs text-ink-muted">No radar items this week.</p>
+              <p className="mt-2.5 text-xs text-ink-muted">No community chatter this week.</p>
             ) : (
               <ul className="mt-3 space-y-2.5">
                 {radar.map((sig) => (
@@ -294,24 +383,11 @@ export function BriefDrawer({
                     key={sig.id}
                     className="space-y-1 rounded-md border border-line bg-canvas/70 p-2.5 text-xs"
                   >
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Tag tone={sourceTierTone(sig.tier)}>
-                        {sig.tier === 'official'
-                          ? 'Official'
-                          : `Community n=${sig.independent_sources}`}
-                      </Tag>
-                      <Tag tone="stone">{sig.event.replace('_', ' ')}</Tag>
-                      {sig.platforms.length > 0 && (
-                        <span className="text-ink-faint">{sig.platforms.join(', ')}</span>
-                      )}
-                    </div>
                     <p className="text-sm text-ink">
-                      {sig.summary || `${sig.target_kind}: ${sig.target_id}`}
+                      {sig.summary || formatChatterSentence(sig)}
                     </p>
-                    {(sig.agree > 0 || sig.disagree > 0) && (
-                      <p className="text-[11px] text-ink-faint">
-                        {sig.agree} agree · {sig.disagree} disagree
-                      </p>
+                    {sig.summary && (
+                      <p className="text-ink-faint">{formatChatterSentence(sig)}</p>
                     )}
                   </li>
                 ))}

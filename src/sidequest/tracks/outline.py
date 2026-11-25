@@ -59,9 +59,180 @@ class _DependencyPlan(BaseModel):
     dependencies: list[_DependencyItem] = Field(default_factory=list)
 
 
+_BOILERPLATE_EXACT = frozenset({
+    "did you find what you were looking for today?",
+    "did you find what you were looking for today",
+    "did you find what you were looking for?",
+    "did you find what you were looking for",
+    "was this page helpful?",
+    "was this page helpful",
+    "was this helpful?",
+    "was this helpful",
+    "what's new",
+    "what’s new",
+    "whats new",
+    "feedback",
+    "give feedback",
+    "send feedback",
+    "page feedback",
+    "submit feedback",
+    "cookie",
+    "cookies",
+    "cookie policy",
+    "cookie settings",
+    "cookie preferences",
+    "accept cookies",
+    "manage cookies",
+    "sign in",
+    "sign up",
+    "log in",
+    "login",
+    "register",
+    "create account",
+    "privacy policy",
+    "terms of service",
+    "terms of use",
+    "table of contents",
+    "skip to main content",
+    "navigation",
+    "menu",
+    "home",
+    "untitled",
+    "404",
+    "not found",
+    "access denied",
+})
+
+_BOILERPLATE_INLINE_RE = re.compile(
+    r"(?:did\s+you\s+find\s+what\s+you\s+were\s+looking\s+for(?:\s+today)?\??|"
+    r"was\s+this\s+(?:page\s+)?helpful\??|"
+    r"what['’]?s\s+new|"
+    r"(?:give|send|page|submit)\s+feedback|"
+    r"cookie\s+(?:policy|settings|preferences)|"
+    r"accept\s+all\s+cookies|"
+    r"skip\s+to\s+main\s+content)",
+    re.IGNORECASE,
+)
+
+_RAW_SLUG_RE = re.compile(r"^[a-z0-9]+(?:[-_][a-z0-9]+)+$")
+
+_ACRONYM_WORDS = frozenset({
+    "sql", "aws", "gcp", "api", "apis", "html", "css", "json", "http", "https",
+    "ml", "ai", "ci", "cd", "cpa", "pmp", "cissp", "cism", "cisa", "gst", "vat",
+    "etl", "bi", "ui", "ux", "cli", "pdf", "url", "kpi", "hr", "it", "qa", "os",
+    "db", "iam", "vpc", "ec2", "s3", "k8s", "llm", "llms", "rag", "nlp", "sdk",
+    "rest", "crud", "acid", "gaap", "ifrs", "hipaa", "gdpr", "soc", "iso", "cpc",
+    "cfa", "frm", "shrm", "cipd", "icai", "dbt", "php", "cpp", "dns", "ssh", "tls",
+})
+
+
 def _slugify(text: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", (text or "").lower()).strip("-")
     return slug or "module"
+
+
+def _title_case_slug(text: str) -> str:
+    """Convert a slug like 'aws-iam-basics' into a human title 'AWS IAM Basics'."""
+    parts = [p for p in re.split(r"[-_\s]+", (text or "").strip()) if p]
+    if not parts:
+        return ""
+    words: list[str] = []
+    for p in parts:
+        low = p.lower()
+        if low in _ACRONYM_WORDS:
+            words.append(low.upper())
+        else:
+            words.append(p[0].upper() + p[1:].lower())
+    return " ".join(words)
+
+
+def _humanize_name(name: str, fallback_slug: str = "") -> str:
+    """Return a clean human name, title-casing raw slugs when needed."""
+    cleaned = " ".join((name or "").split()).strip()
+    if not cleaned:
+        return _title_case_slug(fallback_slug)
+    if _RAW_SLUG_RE.match(cleaned):
+        return _title_case_slug(cleaned)
+    return cleaned
+
+
+def _is_boilerplate_segment(segment: str) -> bool:
+    low = " ".join(segment.split()).strip(" \t\r\n-–—|:•.!").lower()
+    if not low:
+        return True
+    if low in _BOILERPLATE_EXACT or low.rstrip("?") in _BOILERPLATE_EXACT:
+        return True
+    if low.startswith(("cookie ", "cookies ", "sign in", "log in", "feedback", "what's new", "what’s new")):
+        return True
+    return False
+
+
+def _clean_resource_title(raw_title: str) -> str:
+    """Strip boilerplate page/section titles and humanize raw slugs."""
+    text = " ".join((raw_title or "").split()).strip()
+    if not text:
+        return ""
+
+    # Split on common page title separators and drop boilerplate segments
+    segments = re.split(r"\s+(?:\||—|–|::|-)\s+", text)
+    kept: list[str] = []
+    for seg in segments:
+        stripped = _BOILERPLATE_INLINE_RE.sub("", seg)
+        stripped = " ".join(stripped.split()).strip(" \t\r\n-–—|:•")
+        if not stripped or _is_boilerplate_segment(stripped):
+            continue
+        kept.append(stripped)
+
+    cleaned = " — ".join(kept) if kept else ""
+    cleaned = " ".join(cleaned.split()).strip(" \t\r\n-–—|:•")
+    if not cleaned or _is_boilerplate_segment(cleaned):
+        return ""
+    if _RAW_SLUG_RE.match(cleaned):
+        return _title_case_slug(cleaned)
+    return cleaned
+
+
+def _primary_gap(covered_gaps: list[Gap]) -> Gap:
+    return max(
+        covered_gaps,
+        key=lambda g: (
+            1 if g.must else 0,
+            1 if g.category in ("certification", "license") else 0,
+            g.posting_count,
+        ),
+    )
+
+
+def _module_category(covered_gaps: list[Gap]) -> str:
+    if any(g.category == "license" for g in covered_gaps):
+        return "license"
+    if any(g.category == "certification" for g in covered_gaps):
+        return "certification"
+    if covered_gaps:
+        return _primary_gap(covered_gaps).category or "skill"
+    return "skill"
+
+
+def _build_module_title(res: Resource, covered_gaps: list[Gap], *, is_guided: bool) -> str:
+    """Build a human-readable module title: '<Skill name>: <clean resource title>' for normal modules."""
+    primary = _primary_gap(covered_gaps)
+    skill_name = _humanize_name(primary.name, primary.skill_id) or "Skill"
+
+    if is_guided:
+        raw_guided = res.title.strip()
+        if raw_guided.startswith("Guided:"):
+            rest = raw_guided[len("Guided:") :].strip()
+            return f"Guided: {_humanize_name(rest, primary.skill_id) or skill_name}"
+        return f"Guided: {skill_name}"
+
+    clean_res = _clean_resource_title(res.title)
+    if not clean_res:
+        clean_res = _clean_resource_title(res.publisher)
+    if not clean_res or clean_res.lower() == skill_name.lower():
+        return skill_name
+    if clean_res.lower().startswith(f"{skill_name.lower()}:"):
+        return clean_res
+    return f"{skill_name}: {clean_res}"
 
 
 def _is_usable_resource(gap: Gap, res: Resource) -> bool:
@@ -345,7 +516,9 @@ def outline(
         skills = list(dict.fromkeys(g.skill_id for g in covered_gaps))
         reaches = max((g.target for g in covered_gaps), default=Level.FAMILIAR)
         must = any(g.must for g in covered_gaps)
-        title = res.title.strip() or ", ".join(g.name for g in covered_gaps)
+        category = _module_category(covered_gaps)
+        posting_count = max((g.posting_count for g in covered_gaps), default=0)
+        title = _build_module_title(res, covered_gaps, is_guided=is_guided)
         modules.append(
             Module(
                 id=mod_id,
@@ -357,6 +530,8 @@ def outline(
                 hours_measured=final_measured,
                 depends_on=[],
                 must=must,
+                category=category,
+                posting_count=posting_count,
                 status="outline",
                 error=GUIDED_ERROR_HINT if is_guided else "",
             )

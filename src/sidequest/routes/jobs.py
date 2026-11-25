@@ -15,6 +15,7 @@ from ..db import Store
 from ..jobs import JobQueue, register_handler
 from ..models import Advisory, Application, Job, PositioningKit, Posting, Resource
 from ..outcomes import advisory, applications, positioning
+from ..outcomes import postings as _postings  # noqa: F401 - registers 'add_posting' job handler
 
 router = APIRouter(prefix="/api")
 
@@ -130,9 +131,10 @@ def get_postings(request: Request) -> list[Posting]:
     return service.store_all(store, "posting", Posting)
 
 
-@router.post("/postings", response_model=Posting)
-def post_posting(body: PostingCreateRequest, request: Request) -> Posting:
+@router.post("/postings", response_model=Job)
+def post_posting(body: PostingCreateRequest, request: Request) -> Job:
     store: Store = request.app.state.store
+    jobs: JobQueue = request.app.state.jobs
     text = (body.text or "").strip()
     url = (body.url or "").strip()
     title = (body.title or "").strip()
@@ -141,35 +143,18 @@ def post_posting(body: PostingCreateRequest, request: Request) -> Posting:
     if not text and not url:
         raise HTTPException(status_code=400, detail="Provide posting text or a URL.")
 
-    if url and not text:
-        res = _read_posting_url(url, store)
-        if not res.readable:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Could not extract readable text from URL '{url}'; paste the posting text instead.",
-            )
-        section_text = "\n\n".join(
-            sec.text.strip() for sec in res.sections if sec.text and sec.text.strip()
-        ).strip()
-        text = section_text or str(getattr(res, "text", "") or "").strip() or res.title.strip()
-        title = title or res.title.strip()
-        company = company or res.publisher.strip()
-
-    if not text:
-        raise HTTPException(status_code=400, detail="Posting text is empty.")
-
     posting_id = _next_posting_id(store, body.id)
     posting = Posting(
         id=posting_id,
         source="pasted",
         url=url,
-        title=title or f"Posting {posting_id}",
+        title=title,
         company=company,
         text=text,
         requirements=[],
     )
     store.put("posting", posting.id, posting)
-    return posting
+    return jobs.submit("add_posting", {"posting_id": posting.id})
 
 
 @router.post("/postings/{posting_id}/positioning", response_model=Job)

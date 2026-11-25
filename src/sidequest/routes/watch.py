@@ -140,6 +140,21 @@ def patch_watch_source(
     return updated
 
 
+@router.delete("/watch/sources/{source_id}")
+def delete_watch_source(source_id: str, request: Request) -> dict[str, object]:
+    store: Store = request.app.state.store
+    src = service.store_get(store, "watch_source", source_id, WatchSource)
+    if src is None:
+        raise HTTPException(status_code=404, detail=f"WatchSource '{source_id}' not found")
+    if src.proposed_by != "user":
+        raise HTTPException(
+            status_code=400,
+            detail="System sources cannot be deleted; disable them instead.",
+        )
+    store.delete("watch_source", source_id)
+    return {"ok": True, "id": source_id}
+
+
 @router.post("/watch/suggest", response_model=list[WatchSource])
 def suggest_watch_sources(request: Request) -> list[WatchSource]:
     store: Store = request.app.state.store
