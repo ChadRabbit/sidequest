@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Systems Engineering Weekly</title>
+  <updated>2026-11-22T08:00:00Z</updated>
+  <entry>
+    <id>urn:uuid:sys-101</id>
+    <title>Why SQLite WAL Mode Changed Our Local Apps</title>
+    <link rel="alternate" href="https://sysweekly.example.org/posts/sqlite-wal/?utm_campaign=weekly"/>
+    <published>2026-11-22T08:00:00Z</published>
+    <author><name>Maya Lin</name></author>
+    <summary>Benchmarks comparing WAL checkpoints and busy_timeout tuning for concurrent readers.</summary>
+  </entry>
+</feed>

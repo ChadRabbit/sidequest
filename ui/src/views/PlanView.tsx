@@ -2,19 +2,29 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   addResource,
   adjustPlan,
+  getDecodedPostings,
   getErrorMessage,
   getPlan,
   rebalancePlan,
 } from '../api/client';
 import {
+  GAP_TYPE_LABELS,
   LEVEL_LABELS,
+  PROOF_STATUS_LABELS,
   type Block,
+  type DecodedPosting,
   type PlanAdjustRequest,
   type PlanResponse,
 } from '../api/types';
 import { JobProgress } from '../components/JobProgress';
 import { Tag } from '../components/Tag';
-import { blockStatusTone, moduleStatusTone } from '../components/tagTones';
+import {
+  blockStatusTone,
+  gapTypeTone,
+  moduleStatusTone,
+  proofStatusTone,
+} from '../components/tagTones';
+import { TestoutPanel } from '../components/TestoutPanel';
 import { formatHours, formatShortDate, safeExternalUrl } from '../utils/url';
 
 interface PlanViewProps {
@@ -41,6 +51,7 @@ function parseFeasibilityOption(option: string): PlanAdjustRequest {
 
 export function PlanView({ onStartOnboarding, onSwitchProvider }: PlanViewProps) {
   const [data, setData] = useState<PlanResponse | null>(null);
+  const [decodedPostings, setDecodedPostings] = useState<DecodedPosting[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -48,6 +59,10 @@ export function PlanView({ onStartOnboarding, onSwitchProvider }: PlanViewProps)
   const [adjustJobId, setAdjustJobId] = useState<string | null>(null);
   const [rebalancing, setRebalancing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+
+  // Module test-out & jump highlight
+  const [testoutModuleId, setTestoutModuleId] = useState<string | null>(null);
+  const [highlightedModuleId, setHighlightedModuleId] = useState<string | null>(null);
 
   // Add user resource panel
   const [showAddResource, setShowAddResource] = useState(false);
@@ -61,8 +76,12 @@ export function PlanView({ onStartOnboarding, onSwitchProvider }: PlanViewProps)
     setLoading(true);
     setError(null);
     try {
-      const response = await getPlan();
+      const [response, decoded] = await Promise.all([
+        getPlan(),
+        getDecodedPostings().catch(() => [] as DecodedPosting[]),
+      ]);
       setData(response);
+      setDecodedPostings(decoded);
       if (response.gaps.length > 0 && !resSkillId) {
         setResSkillId(response.gaps[0].skill_id);
       }
@@ -76,6 +95,17 @@ export function PlanView({ onStartOnboarding, onSwitchProvider }: PlanViewProps)
   useEffect(() => {
     void loadPlan();
   }, [loadPlan]);
+
+  const handleJumpToModule = (moduleId: string) => {
+    setHighlightedModuleId(moduleId);
+    const el = document.getElementById(`module-${moduleId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    window.setTimeout(() => {
+      setHighlightedModuleId((prev) => (prev === moduleId ? null : prev));
+    }, 2400);
+  };
 
   const handleAdjust = async (req: PlanAdjustRequest) => {
     setError(null);
@@ -179,9 +209,10 @@ export function PlanView({ onStartOnboarding, onSwitchProvider }: PlanViewProps)
   }
 
   const { feasibility } = plan;
+  const activeTestoutModule = testoutModuleId ? moduleById.get(testoutModuleId) : undefined;
 
   return (
-    <section aria-labelledby="plan-heading" className="space-y-5">
+    <section aria-labelledby="plan-heading" className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 id="plan-heading" className="text-2xl font-medium text-ink">
@@ -236,6 +267,24 @@ export function PlanView({ onStartOnboarding, onSwitchProvider }: PlanViewProps)
           jobId={adjustJobId}
           title="Adjusting your plan"
           onDone={handleAdjustDone}
+          onSwitchProvider={onSwitchProvider}
+        />
+      )}
+
+      {/* Active module test-out panel */}
+      {testoutModuleId && (
+        <TestoutPanel
+          moduleId={testoutModuleId}
+          moduleTitle={activeTestoutModule?.title}
+          onClose={() => setTestoutModuleId(null)}
+          onCompleted={({ passed }) => {
+            if (passed) {
+              setNotice(
+                `Passed test-out for "${activeTestoutModule?.title ?? testoutModuleId}". Skills and plan updated.`,
+              );
+              void loadPlan();
+            }
+          }}
           onSwitchProvider={onSwitchProvider}
         />
       )}
@@ -315,6 +364,135 @@ export function PlanView({ onStartOnboarding, onSwitchProvider }: PlanViewProps)
           </div>
           <span className="text-xs text-ink-faint">~ marks estimated hours</span>
         </div>
+      )}
+
+      {/* Your target jobs (Posting decoder) */}
+      {decodedPostings.length > 0 && (
+        <section aria-labelledby="target-jobs-heading" className="space-y-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="target-jobs-heading" className="text-lg font-medium text-ink">
+              Your target jobs ({decodedPostings.length})
+            </h2>
+            <span className="text-xs text-ink-faint">
+              Decoded from your saved postings — no extra AI calls
+            </span>
+          </div>
+
+          <div className="space-y-3">
+            {decodedPostings.map((posting) => {
+              const wordsToUse = Array.from(
+                new Set(
+                  posting.items
+                    .map((it) => it.mirror_phrase.trim())
+                    .filter((phrase) => phrase.length > 0),
+                ),
+              );
+
+              return (
+                <article
+                  key={posting.posting_id}
+                  className="space-y-3 rounded-lg border border-line bg-surface p-4"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <h3 className="text-base font-medium text-ink">
+                        {posting.title || 'Saved posting'}
+                        {posting.company ? ` · ${posting.company}` : ''}
+                      </h3>
+                      <span className="text-xs tabular-nums text-ink-faint">
+                        {posting.must_defended}/{posting.must_total} must-haves defended
+                      </span>
+                    </div>
+                    <p className="text-sm text-ink-muted">{posting.match_line}</p>
+                  </div>
+
+                  {posting.items.length > 0 ? (
+                    <details className="rounded-md border border-line bg-canvas/60 p-3" open>
+                      <summary className="cursor-pointer text-xs font-medium text-ink">
+                        Requirements ({posting.items.length})
+                      </summary>
+                      <ul className="mt-3 divide-y divide-line">
+                        {posting.items.map((item, idx) => (
+                          <li
+                            key={`${posting.posting_id}-${item.requirement.skill_id}-${idx}`}
+                            className="space-y-1.5 py-2.5 first:pt-0 last:pb-0"
+                          >
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-sm font-medium text-ink">
+                                {item.requirement.name}
+                              </span>
+                              <Tag tone={item.requirement.kind === 'must' ? 'stone' : 'amber'}>
+                                {item.requirement.kind === 'must' ? 'Must' : 'Nice'}
+                              </Tag>
+                              <Tag tone={gapTypeTone(item.gap_type)}>
+                                {GAP_TYPE_LABELS[item.gap_type]}
+                              </Tag>
+                              <Tag tone={proofStatusTone(item.proof)}>
+                                {PROOF_STATUS_LABELS[item.proof]}
+                              </Tag>
+                            </div>
+
+                            {item.requirement.quote && (
+                              <p className="text-xs leading-relaxed text-ink-muted">
+                                “{item.requirement.quote}”{' '}
+                                <span className="text-[11px] text-ink-faint">
+                                  {item.quote_verified ? '(verified quote)' : '(paraphrased)'}
+                                </span>
+                              </p>
+                            )}
+
+                            {item.module_ids.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                                <span className="text-ink-faint">Covered by:</span>
+                                {item.module_ids.map((mid) => {
+                                  const mod = moduleById.get(mid);
+                                  return (
+                                    <button
+                                      key={mid}
+                                      type="button"
+                                      onClick={() => handleJumpToModule(mid)}
+                                      className="rounded border border-line-strong bg-surface px-2 py-0.5 text-xs font-medium text-ink underline decoration-line-strong underline-offset-2 hover:bg-subtle"
+                                    >
+                                      {mod ? mod.title : mid}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  ) : (
+                    <p className="text-xs text-ink-faint">
+                      No structured requirements extracted for this posting yet.
+                    </p>
+                  )}
+
+                  <div className="space-y-1.5 border-t border-line pt-2.5">
+                    <p className="text-xs font-medium uppercase tracking-wide text-ink-faint">
+                      Words to use
+                    </p>
+                    {wordsToUse.length > 0 ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        {wordsToUse.map((phrase) => (
+                          <Tag key={phrase} tone="sage">
+                            {phrase}
+                          </Tag>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-ink-faint">
+                        Pass blocks (Self-check or Defended) to unlock verified phrases from this
+                        posting.
+                      </p>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
       )}
 
       {/* Optional Add Resource Form */}
@@ -427,20 +605,29 @@ export function PlanView({ onStartOnboarding, onSwitchProvider }: PlanViewProps)
                     const resource = resourceById.get(mod.resource_id);
                     const safeUrl = safeExternalUrl(resource?.url);
                     const modBlocks = blocksByModuleId.get(mod.id) ?? [];
+                    const allPassed =
+                      modBlocks.length > 0 && modBlocks.every((b) => b.status === 'passed');
+                    const isHighlighted = highlightedModuleId === mod.id;
 
                     return (
                       <li
                         key={mod.id}
-                        className="space-y-2 rounded-md border border-line bg-canvas/70 p-3"
+                        id={`module-${mod.id}`}
+                        className={`space-y-2 rounded-md border p-3 transition-colors ${
+                          isHighlighted
+                            ? 'border-ink bg-subtle/80'
+                            : 'border-line bg-canvas/70'
+                        }`}
                       >
                         <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div className="space-y-1">
+                          <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span className="text-sm font-medium text-ink">{mod.title}</span>
                               <Tag tone={mod.must ? 'stone' : 'amber'}>
                                 {mod.must ? 'Must-have' : 'Nice-to-have'}
                               </Tag>
                               <Tag tone={moduleStatusTone(mod.status)}>{mod.status}</Tag>
+                              {allPassed && <Tag tone="sage">Passed</Tag>}
                             </div>
                             {resource && (
                               <p className="text-xs text-ink-muted">
@@ -462,21 +649,33 @@ export function PlanView({ onStartOnboarding, onSwitchProvider }: PlanViewProps)
                             )}
                           </div>
 
-                          <div className="text-right">
-                            <span
-                              className="text-sm font-medium tabular-nums text-ink"
-                              title={
-                                mod.hours_measured
-                                  ? 'Measured from resource length'
-                                  : 'Estimated duration'
-                              }
-                            >
-                              {formatHours(mod.hours, mod.hours_measured)}
-                            </span>
-                            <p className="text-[11px] text-ink-faint">
-                              {mod.hours_measured ? 'measured' : 'estimate'} · to{' '}
-                              {LEVEL_LABELS[mod.reaches]}
-                            </p>
+                          <div className="flex flex-col items-end gap-1.5">
+                            <div className="text-right">
+                              <span
+                                className="text-sm font-medium tabular-nums text-ink"
+                                title={
+                                  mod.hours_measured
+                                    ? 'Measured from resource length'
+                                    : 'Estimated duration'
+                                }
+                              >
+                                {formatHours(mod.hours, mod.hours_measured)}
+                              </span>
+                              <p className="text-[11px] text-ink-faint">
+                                {mod.hours_measured ? 'measured' : 'estimate'} · to{' '}
+                                {LEVEL_LABELS[mod.reaches]}
+                              </p>
+                            </div>
+
+                            {!allPassed && (
+                              <button
+                                type="button"
+                                onClick={() => setTestoutModuleId(mod.id)}
+                                className="rounded-md border border-line-strong bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:bg-subtle"
+                              >
+                                Test out
+                              </button>
+                            )}
                           </div>
                         </div>
 

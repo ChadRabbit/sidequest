@@ -240,7 +240,16 @@ export interface Weakness {
 
 // ---------- background jobs and UI views ----------
 
-export type JobKind = 'onboard' | 'plan' | 'generate_module' | 'grade' | 'hint';
+export type JobKind =
+  | 'onboard'
+  | 'plan'
+  | 'generate_module'
+  | 'grade'
+  | 'hint'
+  | 'testout'
+  | 'watch'
+  | 'positioning';
+
 export type JobStatus = 'queued' | 'running' | 'paused' | 'done' | 'failed';
 
 export interface Job {
@@ -256,7 +265,13 @@ export interface Job {
   updated_at: string;
 }
 
-export type ProviderName = 'claude_cli' | 'gemini_cli' | 'openai_compat';
+export type ProviderName =
+  | 'claude_cli'
+  | 'gemini_cli'
+  | 'openai_compat'
+  | 'codex_cli'
+  | 'agy'
+  | 'anthropic';
 
 export interface ProbeResult {
   name: ProviderName;
@@ -286,6 +301,264 @@ export interface SearchHit {
   title: string;
   url: string;
   snippet: string;
+}
+
+// ---------- v2.5: posting decoder, progress, retrieval ----------
+
+export type GapType = 'met' | 'studyable' | 'unproven_claim' | 'gate';
+
+export const GAP_TYPE_LABELS: Record<GapType, string> = {
+  met: 'Met',
+  studyable: 'Studyable',
+  unproven_claim: 'Not proven yet',
+  gate: 'Gate',
+};
+
+export interface DecodedRequirement {
+  requirement: Requirement;
+  quote_verified: boolean;
+  level: Level;
+  proof: ProofStatus;
+  gap_type: GapType;
+  module_ids: string[];
+  mirror_phrase: string;
+}
+
+export interface DecodedPosting {
+  posting_id: string;
+  title: string;
+  company: string;
+  match_line: string;
+  must_total: number;
+  must_defended: number;
+  must_in_plan: number;
+  gates: string[];
+  items: DecodedRequirement[];
+}
+
+export interface ProgressPoint {
+  week_start: string;
+  blocks_passed: number;
+  hours: number;
+  skills_by_proof: Record<string, number>;
+  posting_fit: Record<string, number>;
+}
+
+export interface RetrievalCard {
+  block_id: string;
+  module_id: string;
+  module_title: string;
+  title: string;
+  prompt: string;
+  drill_prompt: string;
+  source: 'weakness' | 'spaced' | string;
+  passed_on?: string;
+  weakness_id?: string | null;
+  weakness_text?: string;
+  skill_id?: string;
+  url?: string;
+}
+
+export interface TestoutStartResponse {
+  block?: Block;
+  job?: Job;
+}
+
+export interface StandingResponse {
+  module_ids: string[];
+}
+
+// ---------- v2.5: field watch ----------
+
+export type SourceKind =
+  | 'page_diff'
+  | 'github_releases'
+  | 'registry'
+  | 'vendor_rss'
+  | 'saved_posting'
+  | 'hn'
+  | 'reddit'
+  | 'telegram_public'
+  | 'telegram_login'
+  | 'rss'
+  | 'youtube';
+
+export type WatchTier = 'official' | 'community';
+
+export interface WatchSource {
+  id: string;
+  kind: SourceKind;
+  tier: WatchTier;
+  target: string;
+  label: string;
+  plan_entity: string;
+  enabled: boolean;
+  proposed_by: 'system' | 'user';
+  last_checked: string | null;
+  state: Record<string, unknown>;
+}
+
+export interface WatchItem {
+  id: string;
+  source_id: string;
+  platform: string;
+  author: string;
+  url: string;
+  canonical_url: string;
+  title: string;
+  text: string;
+  score: number;
+  simhash: string;
+  published_at: string | null;
+  fetched_at: string;
+}
+
+export type SignalTargetKind = 'module' | 'resource' | 'tool' | 'cert' | 'skill';
+
+export type SignalEvent =
+  | 'retired'
+  | 'deprecated'
+  | 'major_release'
+  | 'minor_release'
+  | 'superseded'
+  | 'endorsement'
+  | 'warning'
+  | 'posting_closed'
+  | 'dead_link';
+
+export interface Signal {
+  id: string;
+  item_ids: string[];
+  target_kind: SignalTargetKind;
+  target_id: string;
+  event: SignalEvent;
+  tier: WatchTier;
+  independent_sources: number;
+  platforms: string[];
+  first_seen: string;
+  last_seen: string;
+  agree: number;
+  disagree: number;
+  summary: string;
+  alternative_resource_id: string;
+}
+
+export type ProposalImpact = 'hard' | 'replaces' | 'integrates' | 'fyi';
+export type ProposalStatus = 'open' | 'accepted' | 'declined' | 'snoozed';
+export type ProposalAction = 'accept' | 'decline' | 'snooze';
+
+export interface Proposal {
+  id: string;
+  signal_id: string;
+  impact: ProposalImpact;
+  title: string;
+  plan_effect: string;
+  status: ProposalStatus;
+  available_from: string;
+  created_at: string;
+  // Optional enrichment fields if provided by the brief endpoint
+  tier?: WatchTier;
+  independent_sources?: number;
+  signal?: Signal;
+}
+
+export interface WeeklyBrief {
+  week_start: string;
+  items: Proposal[];
+  radar: Signal[];
+  message: string;
+  llm_calls: number;
+  signals?: Record<string, Signal>;
+}
+
+export interface WatchSetupStatus {
+  reddit_configured: boolean;
+  telegram_login_available: boolean;
+  telegram_session_present: boolean;
+}
+
+export interface AddWatchSourceRequest {
+  kind: SourceKind;
+  target: string;
+  label?: string;
+  tier?: WatchTier;
+  plan_entity?: string;
+  enabled?: boolean;
+}
+
+// ---------- Increment 1: jobs and outcomes ----------
+
+export type ApplicationStatus =
+  | 'saved'
+  | 'applied'
+  | 'screen'
+  | 'interview'
+  | 'offer'
+  | 'rejected'
+  | 'withdrawn';
+
+export const APPLICATION_STATUS_LABELS: Record<ApplicationStatus, string> = {
+  saved: 'Saved',
+  applied: 'Applied',
+  screen: 'Screen',
+  interview: 'Interview',
+  offer: 'Offer',
+  rejected: 'Rejected',
+  withdrawn: 'Withdrawn',
+};
+
+export interface Application {
+  id: string;
+  posting_id: string;
+  status: ApplicationStatus;
+  applied_on: string | null;
+  updated_on: string | null;
+  notes: string;
+  topics: string[];
+}
+
+export type AdvisoryAction =
+  | 'swap_blocks_to_positioning'
+  | 'add_interview_prep'
+  | 'review_targets'
+  | 'none';
+
+export interface Advisory {
+  id: string;
+  text: string;
+  action: AdvisoryAction;
+  created_at: string;
+  dismissed: boolean;
+}
+
+export interface PositioningKit {
+  posting_id: string;
+  resume_bullets: string[];
+  talking_points: string[];
+  words_to_use: string[];
+}
+
+export interface AddPostingRequest {
+  text?: string;
+  url?: string;
+  title?: string;
+  company?: string;
+}
+
+export interface CreateApplicationRequest {
+  posting_id: string;
+  status?: ApplicationStatus;
+  applied_on?: string | null;
+  notes?: string;
+  topics?: string[];
+}
+
+export interface UpdateApplicationRequest {
+  status?: ApplicationStatus;
+  applied_on?: string | null;
+  updated_on?: string | null;
+  notes?: string;
+  topics?: string[];
 }
 
 // ---------- API route request/response envelopes ----------

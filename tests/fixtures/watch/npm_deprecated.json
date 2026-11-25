@@ -1,0 +1,17 @@
+{
+  "name": "old-router",
+  "description": "Legacy router",
+  "dist-tags": {
+    "latest": "2.9.0"
+  },
+  "time": {
+    "2.9.0": "2026-10-01T10:00:00.000Z"
+  },
+  "versions": {
+    "2.9.0": {
+      "name": "old-router",
+      "version": "2.9.0",
+      "deprecated": "old-router is deprecated; migrate to modern-router v5"
+    }
+  }
+}

@@ -97,6 +97,15 @@ class OpenAICompatProvider:
 
     def probe(self) -> ProbeResult:
         """Check endpoint reachability, run tiny JSON smoke test, and verify canary."""
+        if not self.model.strip():
+            return ProbeResult(
+                name="openai_compat",
+                installed=True,
+                version="http",
+                isolation_ok=True,
+                detail="set a model",
+            )
+
         try:
             smoke = self.complete(
                 "Reply only with valid JSON.",

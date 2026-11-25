@@ -1,0 +1,18 @@
+{
+  "name": "react",
+  "description": "React is a JavaScript library for building user interfaces.",
+  "dist-tags": {
+    "latest": "19.2.0"
+  },
+  "time": {
+    "modified": "2026-11-18T15:00:00.000Z",
+    "19.2.0": "2026-11-18T14:55:00.000Z"
+  },
+  "versions": {
+    "19.2.0": {
+      "name": "react",
+      "version": "19.2.0",
+      "description": "React is a JavaScript library for building user interfaces."
+    }
+  }
+}

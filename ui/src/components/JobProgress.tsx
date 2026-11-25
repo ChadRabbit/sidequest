@@ -17,6 +17,9 @@ const KIND_LABELS: Record<Job['kind'], string> = {
   generate_module: 'Preparing module blocks',
   grade: 'Grading your answer',
   hint: 'Preparing guidance',
+  testout: 'Grading your test-out answer',
+  watch: 'Checking field watch sources',
+  positioning: 'Drafting your positioning kit',
 };
 
 export function JobProgress({

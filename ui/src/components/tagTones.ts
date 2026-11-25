@@ -1,4 +1,13 @@
-import type { BlockStatus, Level, ModuleStatus, ProofStatus } from '../api/types';
+import type {
+  ApplicationStatus,
+  BlockStatus,
+  GapType,
+  Level,
+  ModuleStatus,
+  ProofStatus,
+  ProposalImpact,
+  WatchTier,
+} from '../api/types';
 
 export type TagTone = 'stone' | 'sage' | 'amber' | 'rose' | 'sky';
 
@@ -51,6 +60,57 @@ export function moduleStatusTone(status: ModuleStatus): TagTone {
     case 'failed':
       return 'rose';
     case 'outline':
+    default:
+      return 'stone';
+  }
+}
+
+export function gapTypeTone(gapType: GapType): TagTone {
+  switch (gapType) {
+    case 'met':
+      return 'sage';
+    case 'studyable':
+      return 'sky';
+    case 'unproven_claim':
+      return 'amber';
+    case 'gate':
+      return 'rose';
+    default:
+      return 'stone';
+  }
+}
+
+export function proposalImpactTone(impact: ProposalImpact): TagTone {
+  switch (impact) {
+    case 'hard':
+      return 'rose';
+    case 'replaces':
+      return 'amber';
+    case 'integrates':
+      return 'sky';
+    case 'fyi':
+    default:
+      return 'stone';
+  }
+}
+
+export function sourceTierTone(tier: WatchTier): TagTone {
+  return tier === 'official' ? 'sky' : 'stone';
+}
+
+export function applicationStatusTone(status: ApplicationStatus): TagTone {
+  switch (status) {
+    case 'offer':
+      return 'sage';
+    case 'screen':
+    case 'interview':
+      return 'sky';
+    case 'applied':
+      return 'amber';
+    case 'rejected':
+    case 'withdrawn':
+      return 'rose';
+    case 'saved':
     default:
       return 'stone';
   }

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015"
+      xmlns:media="http://search.yahoo.com/mrss/"
+      xmlns="http://www.w3.org/2005/Atom">
+  <title>Distributed Systems Lectures</title>
+  <author><name>Systems Lab</name></author>
+  <entry>
+    <id>yt:video:dQw4w9WgXcQ</id>
+    <yt:videoId>dQw4w9WgXcQ</yt:videoId>
+    <title>Raft Consensus Explained in 25 Minutes</title>
+    <link rel="alternate" href="https://www.youtube.com/watch?v=dQw4w9WgXcQ"/>
+    <author><name>Systems Lab</name></author>
+    <published>2026-11-18T17:00:00+00:00</published>
+    <media:group>
+      <media:title>Raft Consensus Explained in 25 Minutes</media:title>
+      <media:description>Walkthrough of leader election, log replication, and safety properties.</media:description>
+    </media:group>
+  </entry>
+  <entry>
+    <id>yt:video:abcDEF12345</id>
+    <yt:videoId>abcDEF12345</yt:videoId>
+    <title>PostgreSQL Indexing Internals</title>
+    <link rel="alternate" href="https://www.youtube.com/watch?v=abcDEF12345"/>
+    <author><name>Systems Lab</name></author>
+    <published>2026-11-10T12:00:00+00:00</published>
+    <media:group>
+      <media:description>B-Tree, GIN, and BRIN trade-offs on large tables.</media:description>
+    </media:group>
+  </entry>
+</feed>

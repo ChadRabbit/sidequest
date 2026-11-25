@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>PostgreSQL Release News</title>
+    <link>https://www.postgresql.org/</link>
+    <item>
+      <title>PostgreSQL 18.1 Released</title>
+      <link>https://www.postgresql.org/about/news/postgresql-181-released/?utm_source=rss&amp;utm_medium=feed#top</link>
+      <guid>pg-18-1</guid>
+      <dc:creator>PostgreSQL Global Development Group</dc:creator>
+      <pubDate>Thu, 19 Nov 2026 14:00:00 GMT</pubDate>
+      <description>&lt;p&gt;PostgreSQL 18.1 improves async I/O and fixes planner edge cases.&lt;/p&gt;</description>
+    </item>
+    <item>
+      <title>PostgreSQL 14 End of Life Notice</title>
+      <link>https://www.postgresql.org/about/news/postgresql-14-eol/</link>
+      <guid>pg-14-eol</guid>
+      <pubDate>Thu, 12 Nov 2026 10:00:00 GMT</pubDate>
+      <description>PostgreSQL 14 has reached end of life and will no longer receive security updates.</description>
+    </item>
+  </channel>
+</rss>

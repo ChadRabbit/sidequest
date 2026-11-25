@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <id>tag:github.com,2008:https://github.com/tiangolo/fastapi/releases</id>
+  <title>Release notes from fastapi</title>
+  <updated>2026-11-20T12:00:00Z</updated>
+  <entry>
+    <id>tag:github.com,2008:Repository/160919119/0.120.0</id>
+    <updated>2026-11-20T12:00:00Z</updated>
+    <link rel="alternate" type="text/html" href="/tiangolo/fastapi/releases/tag/0.120.0"/>
+    <title>0.120.0</title>
+    <content type="html">&lt;p&gt;Major release: dropped Pydantic v1 compatibility and added streaming validation.&lt;/p&gt;</content>
+    <author><name>tiangolo</name></author>
+  </entry>
+  <entry>
+    <id>tag:github.com,2008:Repository/160919119/0.119.1</id>
+    <updated>2026-11-05T09:15:00Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/tiangolo/fastapi/releases/tag/0.119.1"/>
+    <title>0.119.1</title>
+    <content type="html">&lt;p&gt;Bug fix for OpenAPI schema caching.&lt;/p&gt;</content>
+    <author><name>tiangolo</name></author>
+  </entry>
+</feed>

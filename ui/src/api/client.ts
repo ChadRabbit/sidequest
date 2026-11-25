@@ -1,23 +1,42 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
+  AddPostingRequest,
   AddResourceRequest,
+  AddWatchSourceRequest,
+  Advisory,
+  Application,
   AppState,
+  Attempt,
   Block,
   BlockHelpResponse,
+  CreateApplicationRequest,
+  DecodedPosting,
   Job,
   Level,
   OnboardingRequest,
   Plan,
   PlanAdjustRequest,
   PlanResponse,
+  PositioningKit,
+  Posting,
   ProbeResult,
+  ProgressPoint,
   ProofResponse,
+  Proposal,
+  ProposalAction,
   ProviderConfig,
   Resource,
   ResumeUploadResponse,
+  RetrievalCard,
   SkillState,
+  StandingResponse,
+  TestoutStartResponse,
   TodayCard,
   TodayMinutes,
+  UpdateApplicationRequest,
+  WatchSetupStatus,
+  WatchSource,
+  WeeklyBrief,
 } from './types';
 
 export class ApiError extends Error {
@@ -101,6 +120,57 @@ export function getErrorMessage(err: unknown): string {
     return err.message;
   }
   return 'Something went wrong. Please try again.';
+}
+
+export function extractAttemptFromJob(job: Job): Attempt | null {
+  const res = job.result;
+  if (!res || typeof res !== 'object') return null;
+
+  const candidate =
+    res.attempt && typeof res.attempt === 'object'
+      ? (res.attempt as Record<string, unknown>)
+      : (res as Record<string, unknown>);
+
+  if (
+    Array.isArray(candidate.results) &&
+    typeof candidate.passed === 'boolean' &&
+    typeof candidate.feedback === 'string'
+  ) {
+    return candidate as unknown as Attempt;
+  }
+  return null;
+}
+
+export function extractPositioningKitFromJob(job: Job): PositioningKit | null {
+  const res = job.result;
+  if (!res || typeof res !== 'object') return null;
+
+  const candidate =
+    res.kit && typeof res.kit === 'object'
+      ? (res.kit as Record<string, unknown>)
+      : res.positioning && typeof res.positioning === 'object'
+        ? (res.positioning as Record<string, unknown>)
+        : (res as Record<string, unknown>);
+
+  if (
+    typeof candidate.posting_id === 'string' &&
+    Array.isArray(candidate.resume_bullets) &&
+    Array.isArray(candidate.talking_points) &&
+    Array.isArray(candidate.words_to_use)
+  ) {
+    return candidate as unknown as PositioningKit;
+  }
+  return null;
+}
+
+export function isJobEnvelope(value: unknown): value is Job {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const record = value as Record<string, unknown>;
+  return (
+    typeof record.id === 'string' &&
+    typeof record.kind === 'string' &&
+    typeof record.status === 'string'
+  );
 }
 
 // ---------- State & Providers ----------
@@ -230,6 +300,142 @@ export function addResource(payload: AddResourceRequest): Promise<Resource> {
     method: 'POST',
     body: JSON.stringify(payload),
   });
+}
+
+// ---------- Wave 3: Insight (Decoder, Progress, Test-out, Standing, Retrieval) ----------
+
+export function getDecodedPostings(): Promise<DecodedPosting[]> {
+  return requestJson<DecodedPosting[]>('/api/postings/decoded');
+}
+
+export function getProgress(): Promise<ProgressPoint[]> {
+  return requestJson<ProgressPoint[]>('/api/progress');
+}
+
+export function startModuleTestout(moduleId: string): Promise<TestoutStartResponse> {
+  return requestJson<TestoutStartResponse>(
+    `/api/modules/${encodeURIComponent(moduleId)}/testout`,
+    {
+      method: 'POST',
+    },
+  );
+}
+
+export function submitModuleTestoutAnswer(moduleId: string, answer: string): Promise<Job> {
+  return requestJson<Job>(`/api/modules/${encodeURIComponent(moduleId)}/testout/answer`, {
+    method: 'POST',
+    body: JSON.stringify({ answer }),
+  });
+}
+
+export function startStandingCheck(): Promise<StandingResponse> {
+  return requestJson<StandingResponse>('/api/standing', {
+    method: 'POST',
+  });
+}
+
+export function getRetrievalCard(): Promise<RetrievalCard | null> {
+  return requestJson<RetrievalCard | null>('/api/retrieval');
+}
+
+// ---------- Wave 3: Field Watch & Weekly Brief ----------
+
+export function getWatchBrief(): Promise<WeeklyBrief | null> {
+  return requestJson<WeeklyBrief | null>('/api/watch/brief');
+}
+
+export function runWatch(force = false): Promise<Job> {
+  return requestJson<Job>('/api/watch/run', {
+    method: 'POST',
+    body: JSON.stringify({ force }),
+  });
+}
+
+export function getWatchSources(): Promise<WatchSource[]> {
+  return requestJson<WatchSource[]>('/api/watch/sources');
+}
+
+export function addWatchSource(payload: AddWatchSourceRequest): Promise<WatchSource> {
+  return requestJson<WatchSource>('/api/watch/sources', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function toggleWatchSource(sourceId: string, enabled: boolean): Promise<WatchSource> {
+  return requestJson<WatchSource>(`/api/watch/sources/${encodeURIComponent(sourceId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ enabled }),
+  });
+}
+
+export function suggestWatchSources(): Promise<Job | WatchSource[]> {
+  return requestJson<Job | WatchSource[]>('/api/watch/suggest', {
+    method: 'POST',
+  });
+}
+
+export function actOnProposal(proposalId: string, action: ProposalAction): Promise<Proposal> {
+  return requestJson<Proposal>(`/api/proposals/${encodeURIComponent(proposalId)}`, {
+    method: 'POST',
+    body: JSON.stringify({ action }),
+  });
+}
+
+export function getWatchSetup(): Promise<WatchSetupStatus> {
+  return requestJson<WatchSetupStatus>('/api/watch/setup');
+}
+
+// ---------- Wave 3: Jobs, Applications, Advisories, Positioning ----------
+
+export function getApplications(): Promise<Application[]> {
+  return requestJson<Application[]>('/api/applications');
+}
+
+export function createApplication(payload: CreateApplicationRequest): Promise<Application> {
+  return requestJson<Application>('/api/applications', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateApplication(
+  applicationId: string,
+  payload: UpdateApplicationRequest,
+): Promise<Application> {
+  return requestJson<Application>(`/api/applications/${encodeURIComponent(applicationId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getAdvisories(): Promise<Advisory[]> {
+  return requestJson<Advisory[]>('/api/advisories');
+}
+
+export function dismissAdvisory(advisoryId: string): Promise<Advisory> {
+  return requestJson<Advisory>(`/api/advisories/${encodeURIComponent(advisoryId)}/dismiss`, {
+    method: 'POST',
+  });
+}
+
+export function addPosting(payload: AddPostingRequest): Promise<Posting> {
+  return requestJson<Posting>('/api/postings', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function generatePositioningKit(postingId: string): Promise<Job> {
+  return requestJson<Job>(`/api/postings/${encodeURIComponent(postingId)}/positioning`, {
+    method: 'POST',
+  });
+}
+
+export function getPositioningKit(postingId: string): Promise<PositioningKit | null> {
+  return requestJson<PositioningKit | null>(
+    `/api/postings/${encodeURIComponent(postingId)}/positioning`,
+  );
 }
 
 // ---------- useJob Hook (SSE + Polling Fallback) ----------

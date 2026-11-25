@@ -1,20 +1,24 @@
-import { useCallback, useEffect, useState } from 'react';
-import { getErrorMessage, getState } from './api/client';
-import type { AppState } from './api/types';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { getErrorMessage, getState, getWatchBrief, runWatch } from './api/client';
+import type { AppState, WeeklyBrief } from './api/types';
+import { BriefDrawer } from './components/BriefDrawer';
 import { JobProgress } from './components/JobProgress';
+import { JobsView } from './views/JobsView';
 import { OnboardingView } from './views/OnboardingView';
 import { PlanView } from './views/PlanView';
 import { ProofView } from './views/ProofView';
 import { SetupView } from './views/SetupView';
+import { SourcesView } from './views/SourcesView';
 import { TodayView } from './views/TodayView';
 
-type TabId = 'today' | 'plan' | 'proof';
-type ScreenOverride = 'none' | 'setup' | 'onboarding';
+type TabId = 'today' | 'plan' | 'proof' | 'jobs';
+type ScreenOverride = 'none' | 'setup' | 'onboarding' | 'sources';
 
 const TABS: { id: TabId; label: string }[] = [
   { id: 'today', label: 'Today' },
   { id: 'plan', label: 'Plan' },
   { id: 'proof', label: 'Proof' },
+  { id: 'jobs', label: 'Jobs' },
 ];
 
 export default function App() {
@@ -23,6 +27,13 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<TabId>('today');
   const [override, setOverride] = useState<ScreenOverride>('none');
+
+  // Weekly brief drawer state
+  const [briefOpen, setBriefOpen] = useState(false);
+  const [brief, setBrief] = useState<WeeklyBrief | null>(null);
+  const [briefLoading, setBriefLoading] = useState(false);
+  const [briefError, setBriefError] = useState<string | null>(null);
+  const watchTriggeredRef = useRef(false);
 
   const refreshState = useCallback(async () => {
     setError(null);
@@ -36,9 +47,34 @@ export default function App() {
     }
   }, []);
 
+  const refreshBrief = useCallback(async () => {
+    setBriefLoading(true);
+    setBriefError(null);
+    try {
+      const latest = await getWatchBrief();
+      setBrief(latest);
+    } catch (err) {
+      setBriefError(getErrorMessage(err));
+    } finally {
+      setBriefLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     void refreshState();
   }, [refreshState]);
+
+  const hasPlan = Boolean(appState && appState.plan_version !== null && appState.plan_version > 0);
+
+  // On app load, call POST /api/watch/run once (no force; 7-day cadence applies) and load latest brief
+  useEffect(() => {
+    if (!appState?.setup_done || !hasPlan || watchTriggeredRef.current) return;
+    watchTriggeredRef.current = true;
+    void runWatch(false).catch(() => {
+      // Quietly ignore if watch route is unavailable or skipped
+    });
+    void refreshBrief();
+  }, [appState?.setup_done, hasPlan, refreshBrief]);
 
   const handleSetupComplete = useCallback(() => {
     setOverride('none');
@@ -51,12 +87,17 @@ export default function App() {
     void refreshState();
   }, [refreshState]);
 
+  const handleOpenBrief = () => {
+    setBriefOpen(true);
+    void refreshBrief();
+  };
+
   const showingSetup = override === 'setup' || (appState !== null && !appState.setup_done);
   const showingOnboarding =
     !showingSetup &&
     (override === 'onboarding' || (appState !== null && !appState.has_profile));
+  const showingSources = !showingSetup && !showingOnboarding && override === 'sources';
 
-  const hasPlan = Boolean(appState && appState.plan_version !== null && appState.plan_version > 0);
   const activeJob =
     appState?.active_job &&
     (appState.active_job.status === 'queued' ||
@@ -65,26 +106,31 @@ export default function App() {
       ? appState.active_job
       : null;
 
+  const openBriefItemsCount = (brief?.items ?? []).filter((it) => it.status === 'open').length;
+
   return (
     <div className="min-h-screen bg-canvas text-ink">
       <header className="border-b border-line bg-canvas/95">
-        <div className="mx-auto flex max-w-2xl flex-wrap items-center justify-between gap-3 px-4 py-3.5">
-          <div className="flex items-center gap-4">
+        <div className="mx-auto flex max-w-2xl flex-wrap items-center justify-between gap-2.5 px-4 py-3.5">
+          <div className="flex flex-wrap items-center gap-3">
             <span className="font-serif text-xl font-medium tracking-tight text-ink">
               Sidequest
             </span>
 
             {appState?.setup_done && appState.has_profile && !showingSetup && !showingOnboarding && (
-              <nav aria-label="Primary" className="flex items-center gap-1" role="tablist">
+              <nav aria-label="Primary" className="flex items-center gap-0.5" role="tablist">
                 {TABS.map((item) => {
-                  const active = tab === item.id;
+                  const active = !showingSources && tab === item.id;
                   return (
                     <button
                       key={item.id}
                       type="button"
                       role="tab"
                       aria-selected={active}
-                      onClick={() => setTab(item.id)}
+                      onClick={() => {
+                        setOverride('none');
+                        setTab(item.id);
+                      }}
                       className={`rounded-md px-2.5 py-1 text-sm font-medium transition-colors ${
                         active
                           ? 'bg-subtle text-ink'
@@ -99,18 +145,41 @@ export default function App() {
             )}
           </div>
 
-          {appState?.setup_done && (
-            <button
-              type="button"
-              onClick={() => setOverride(showingSetup ? 'none' : 'setup')}
-              aria-label="Provider settings"
-              className="rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink-muted hover:border-line-strong hover:text-ink"
-            >
-              {appState.provider?.name
-                ? appState.provider.name.replace('_', ' ')
-                : 'Provider'}
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {appState?.setup_done &&
+              hasPlan &&
+              !showingSetup &&
+              !showingOnboarding && (
+                <button
+                  type="button"
+                  onClick={handleOpenBrief}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink-muted hover:border-line-strong hover:text-ink"
+                >
+                  {openBriefItemsCount > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="h-1.5 w-1.5 rounded-full bg-[#1f5e3b]"
+                    />
+                  )}
+                  <span>
+                    {openBriefItemsCount > 0 || brief ? 'Weekly brief ready' : 'Weekly brief'}
+                  </span>
+                </button>
+              )}
+
+            {appState?.setup_done && (
+              <button
+                type="button"
+                onClick={() => setOverride(showingSetup ? 'none' : 'setup')}
+                aria-label="Provider and settings"
+                className="rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink-muted hover:border-line-strong hover:text-ink"
+              >
+                {appState.provider?.name
+                  ? appState.provider.name.replace('_', ' ')
+                  : 'Provider'}
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
@@ -150,11 +219,19 @@ export default function App() {
                 canCancel={Boolean(appState?.setup_done)}
                 onComplete={handleSetupComplete}
                 onCancel={() => setOverride('none')}
+                onOpenSources={
+                  appState?.setup_done && hasPlan ? () => setOverride('sources') : undefined
+                }
               />
             ) : showingOnboarding ? (
               <OnboardingView
                 initialStep={appState?.has_profile && !hasPlan ? 2 : 1}
                 onComplete={handleOnboardingComplete}
+                onSwitchProvider={() => setOverride('setup')}
+              />
+            ) : showingSources ? (
+              <SourcesView
+                onBack={() => setOverride('none')}
                 onSwitchProvider={() => setOverride('setup')}
               />
             ) : tab === 'today' ? (
@@ -169,12 +246,29 @@ export default function App() {
                 onStartOnboarding={() => setOverride('onboarding')}
                 onSwitchProvider={() => setOverride('setup')}
               />
+            ) : tab === 'proof' ? (
+              <ProofView onSwitchProvider={() => setOverride('setup')} />
             ) : (
-              <ProofView />
+              <JobsView onSwitchProvider={() => setOverride('setup')} />
             )}
           </>
         )}
       </main>
+
+      <BriefDrawer
+        open={briefOpen}
+        brief={brief}
+        loading={briefLoading}
+        error={briefError}
+        onClose={() => setBriefOpen(false)}
+        onRefresh={refreshBrief}
+        onPlanChanged={() => void refreshState()}
+        onOpenSources={() => setOverride('sources')}
+        onSwitchProvider={() => {
+          setBriefOpen(false);
+          setOverride('setup');
+        }}
+      />
     </div>
   );
 }

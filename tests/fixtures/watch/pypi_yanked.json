@@ -1,0 +1,23 @@
+{
+  "info": {
+    "name": "legacy-sdk",
+    "version": "1.4.2",
+    "summary": "Old SDK superseded by v2",
+    "author": "Vendor",
+    "package_url": "https://pypi.org/project/legacy-sdk/",
+    "yanked": false,
+    "classifiers": [
+      "Development Status :: 7 - Inactive"
+    ]
+  },
+  "releases": {
+    "1.4.2": [
+      {
+        "filename": "legacy_sdk-1.4.2-py3-none-any.whl",
+        "upload_time_iso_8601": "2026-11-10T08:00:00Z",
+        "yanked": true,
+        "yanked_reason": "Broken TLS verification; upgrade to v2-sdk"
+      }
+    ]
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "info": {
+    "name": "fastapi",
+    "version": "0.120.0",
+    "summary": "FastAPI framework, high performance, easy to learn",
+    "author": "Sebastián Ramírez",
+    "package_url": "https://pypi.org/project/fastapi/",
+    "yanked": false,
+    "yanked_reason": null,
+    "classifiers": [
+      "Development Status :: 5 - Production/Stable"
+    ]
+  },
+  "urls": [
+    {
+      "filename": "fastapi-0.120.0-py3-none-any.whl",
+      "upload_time_iso_8601": "2026-11-20T12:05:00Z",
+      "yanked": false
+    }
+  ],
+  "releases": {
+    "0.120.0": [
+      {
+        "filename": "fastapi-0.120.0-py3-none-any.whl",
+        "upload_time_iso_8601": "2026-11-20T12:05:00Z",
+        "yanked": false
+      }
+    ]
+  }
+}

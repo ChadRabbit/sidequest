@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   deferBlock,
+  extractAttemptFromJob,
   getBlockHelp,
   getErrorMessage,
   getPlan,
   getProof,
+  getRetrievalCard,
   getToday,
   startBlock,
   submitBlockAnswer,
@@ -15,13 +17,14 @@ import {
   type BlockHelpResponse,
   type Job,
   type PlanResponse,
+  type RetrievalCard,
   type TodayCard,
   type TodayMinutes,
 } from '../api/types';
 import { JobProgress } from '../components/JobProgress';
 import { Tag } from '../components/Tag';
 import { blockStatusTone, proofStatusTone } from '../components/tagTones';
-import { formatMinutes, safeExternalUrl } from '../utils/url';
+import { formatMinutes, formatShortDate, safeExternalUrl } from '../utils/url';
 
 interface TodayViewProps {
   hasPlan: boolean;
@@ -31,25 +34,6 @@ interface TodayViewProps {
 }
 
 const MINUTE_OPTIONS: TodayMinutes[] = [20, 45, 90];
-
-function extractAttemptFromJob(job: Job): Attempt | null {
-  const res = job.result;
-  if (!res || typeof res !== 'object') return null;
-
-  const candidate =
-    res.attempt && typeof res.attempt === 'object'
-      ? (res.attempt as Record<string, unknown>)
-      : (res as Record<string, unknown>);
-
-  if (
-    Array.isArray(candidate.results) &&
-    typeof candidate.passed === 'boolean' &&
-    typeof candidate.feedback === 'string'
-  ) {
-    return candidate as unknown as Attempt;
-  }
-  return null;
-}
 
 interface TodayBlockCardProps {
   card: TodayCard;
@@ -392,6 +376,9 @@ export function TodayView({
   const [lowEnergy, setLowEnergy] = useState(false);
   const [cards, setCards] = useState<TodayCard[]>([]);
   const [planMeta, setPlanMeta] = useState<PlanResponse | null>(null);
+  const [retrieval, setRetrieval] = useState<RetrievalCard | null>(null);
+  const [retrievalDismissed, setRetrievalDismissed] = useState(false);
+  const [retrievalDraft, setRetrievalDraft] = useState('');
   const [loading, setLoading] = useState(hasPlan);
   const [error, setError] = useState<string | null>(null);
 
@@ -418,6 +405,22 @@ export function TodayView({
       void loadToday();
     }
   }, [hasPlan, loadToday]);
+
+  // Fetch optional retrieval card once when Today mounts with a plan
+  useEffect(() => {
+    if (!hasPlan) return;
+    let active = true;
+    void getRetrievalCard()
+      .then((card) => {
+        if (active) setRetrieval(card);
+      })
+      .catch(() => {
+        // Optional drill; ignore errors quietly
+      });
+    return () => {
+      active = false;
+    };
+  }, [hasPlan]);
 
   if (!hasPlan) {
     return (
@@ -453,6 +456,7 @@ export function TodayView({
   const totalMinutesShown = Math.round(cards.reduce((sum, c) => sum + c.block.minutes, 0));
   const currentSprint = planMeta?.plan?.sprints.find((s) => s.locked) ?? planMeta?.plan?.sprints[0];
   const hoursThisWeek = planMeta?.profile?.hours_per_week;
+  const retrievalSafeUrl = safeExternalUrl(retrieval?.url);
 
   return (
     <section aria-labelledby="today-heading" className="space-y-5">
@@ -513,6 +517,83 @@ export function TodayView({
           </button>
         </div>
       </header>
+
+      {/* Small optional retrieval card above the block */}
+      {retrieval && !retrievalDismissed && (
+        <aside
+          aria-label="Quick retrieval drill"
+          className="space-y-2.5 rounded-lg border border-line bg-subtle/60 p-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Tag tone={retrieval.source === 'weakness' ? 'amber' : 'sky'}>
+                {retrieval.source === 'weakness' ? 'Weakness drill' : 'Spaced review'}
+              </Tag>
+              <span className="text-xs text-ink-muted">
+                {retrieval.module_title ? `${retrieval.module_title} · ` : ''}
+                {retrieval.title}
+              </span>
+              {retrieval.passed_on && (
+                <span className="text-[11px] text-ink-faint">
+                  Passed {formatShortDate(retrieval.passed_on)}
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setRetrievalDismissed(true)}
+              className="text-xs text-ink-faint underline hover:text-ink"
+            >
+              Dismiss
+            </button>
+          </div>
+
+          {retrieval.weakness_text && (
+            <p className="text-xs text-ink-muted">
+              Missed earlier: {retrieval.weakness_text}
+            </p>
+          )}
+
+          <p className="text-sm leading-relaxed text-ink">
+            {retrieval.drill_prompt || retrieval.prompt}
+          </p>
+
+          <details className="text-xs text-ink-muted">
+            <summary className="cursor-pointer font-medium text-ink hover:underline">
+              Quick scratchpad (optional)
+            </summary>
+            <textarea
+              rows={2}
+              value={retrievalDraft}
+              onChange={(e) => setRetrievalDraft(e.target.value)}
+              placeholder="Recall from memory before opening your notes..."
+              className="mt-2 w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-sm text-ink placeholder:text-ink-faint"
+            />
+          </details>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {retrievalSafeUrl ? (
+              <a
+                href={retrievalSafeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs text-ink-muted underline decoration-line-strong underline-offset-2 hover:text-ink"
+              >
+                Review source ↗
+              </a>
+            ) : (
+              <span />
+            )}
+            <button
+              type="button"
+              onClick={() => setRetrievalDismissed(true)}
+              className="rounded-md border border-line-strong bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:bg-canvas"
+            >
+              Done with recall
+            </button>
+          </div>
+        </aside>
+      )}
 
       {error && (
         <div

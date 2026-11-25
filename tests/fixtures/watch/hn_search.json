@@ -1,0 +1,31 @@
+{
+  "hits": [
+    {
+      "objectID": "420001",
+      "title": "PostgreSQL 18 Async I/O Deep Dive",
+      "url": "https://blog.example.org/pg18-aio/?utm_source=hn&ref_src=front#bench",
+      "author": "pg_hacker",
+      "points": 145,
+      "created_at": "2026-11-21T16:30:00Z",
+      "story_text": null
+    },
+    {
+      "objectID": "420002",
+      "title": "Low-score spammy post",
+      "url": "https://spam.example.org/post",
+      "author": "bot1",
+      "points": 7,
+      "created_at": "2026-11-21T15:00:00Z",
+      "story_text": null
+    },
+    {
+      "objectID": "420003",
+      "title": "Ask HN: Best resources for learning distributed consensus in 2026?",
+      "url": null,
+      "author": "curious_dev",
+      "points": 62,
+      "created_at": "2026-11-20T11:00:00Z",
+      "story_text": "<p>Looking for practical courses and labs beyond Raft papers.</p>"
+    }
+  ]
+}

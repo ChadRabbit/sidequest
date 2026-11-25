@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from ..db import Store
 from ..models import ProbeResult, ProviderConfig
+from .agy import AgyProvider
+from .anthropic_api import AnthropicAPIProvider
 from .base import LLM, IsolationError, Provider, ProviderError
 from .canary import run_canary
 from .claude_cli import ClaudeCLIProvider
+from .codex_cli import CodexCLIProvider
 from .gemini_cli import GeminiCLIProvider
 from .llm import CachedLLM
 from .openai_compat import OpenAICompatProvider
@@ -24,15 +27,28 @@ def build_provider(config: ProviderConfig) -> Provider:
             base_url=config.base_url,
             api_key_env=config.api_key_env,
         )
+    if config.name == "codex_cli":
+        return CodexCLIProvider(model=config.model)
+    if config.name == "agy":
+        return AgyProvider(model=config.model)
+    if config.name == "anthropic":
+        return AnthropicAPIProvider(
+            model=config.model,
+            api_key_env=config.api_key_env,
+            base_url=config.base_url,
+        )
     raise ProviderError(f"Unknown provider: {config.name}")
 
 
 def probe_all() -> list[ProbeResult]:
-    """Probe all Slice 0 providers without raising."""
+    """Probe all supported providers without raising."""
     providers: list[Provider] = [
         ClaudeCLIProvider(),
         GeminiCLIProvider(),
         OpenAICompatProvider(),
+        CodexCLIProvider(),
+        AgyProvider(),
+        AnthropicAPIProvider(),
     ]
     return [p.probe() for p in providers]
 

@@ -1,21 +1,68 @@
 import { useCallback, useEffect, useState } from 'react';
-import { getErrorMessage, getProof } from '../api/client';
-import { LEVEL_LABELS, PROOF_STATUS_LABELS, type ProofResponse } from '../api/types';
+import {
+  getDecodedPostings,
+  getErrorMessage,
+  getPlan,
+  getProgress,
+  getProof,
+  startStandingCheck,
+} from '../api/client';
+import {
+  LEVEL_LABELS,
+  PROOF_STATUS_LABELS,
+  type DecodedPosting,
+  type Module,
+  type ProgressPoint,
+  type ProofResponse,
+  type ProofStatus,
+} from '../api/types';
 import { Tag } from '../components/Tag';
 import { levelTone, proofStatusTone } from '../components/tagTones';
+import { TestoutPanel } from '../components/TestoutPanel';
 import { formatShortDate } from '../utils/url';
 
-export function ProofView() {
+interface ProofViewProps {
+  onSwitchProvider: () => void;
+}
+
+const PROOF_TIERS: { key: ProofStatus; label: string; barClass: string }[] = [
+  { key: 'artifact_backed', label: 'Artifact-backed', barClass: 'bg-[#2b4c6f]' },
+  { key: 'defended', label: 'Defended', barClass: 'bg-[#1f5e3b]' },
+  { key: 'self_check', label: 'Self-check', barClass: 'bg-[#b45309]' },
+  { key: 'self_assessed', label: 'Self-assessed', barClass: 'bg-[#cfc8bd]' },
+];
+
+export function ProofView({ onSwitchProvider }: ProofViewProps) {
   const [data, setData] = useState<ProofResponse | null>(null);
+  const [progressPoints, setProgressPoints] = useState<ProgressPoint[]>([]);
+  const [decodedPostings, setDecodedPostings] = useState<DecodedPosting[]>([]);
+  const [modulesById, setModulesById] = useState<Map<string, Module>>(new Map());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // "Where do I stand?" sequential test-out session
+  const [startingStanding, setStartingStanding] = useState(false);
+  const [standingQueue, setStandingQueue] = useState<string[]>([]);
+  const [standingIndex, setStandingIndex] = useState(0);
+  const [standingResults, setStandingResults] = useState<Record<string, boolean>>({});
+  const [standingSummary, setStandingSummary] = useState<string | null>(null);
 
   const loadProof = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const response = await getProof();
-      setData(response);
+      const [proofRes, progressRes, decodedRes, planRes] = await Promise.all([
+        getProof(),
+        getProgress().catch(() => [] as ProgressPoint[]),
+        getDecodedPostings().catch(() => [] as DecodedPosting[]),
+        getPlan().catch(() => null),
+      ]);
+      setData(proofRes);
+      setProgressPoints(progressRes);
+      setDecodedPostings(decodedRes);
+      if (planRes?.modules) {
+        setModulesById(new Map(planRes.modules.map((m) => [m.id, m])));
+      }
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -26,6 +73,49 @@ export function ProofView() {
   useEffect(() => {
     void loadProof();
   }, [loadProof]);
+
+  const handleStartStanding = async () => {
+    setError(null);
+    setStandingSummary(null);
+    setStartingStanding(true);
+    try {
+      const res = await startStandingCheck();
+      if (!res.module_ids || res.module_ids.length === 0) {
+        setStandingSummary(
+          'No eligible must-have modules to test out of right now. Complete onboarding or check your plan.',
+        );
+        return;
+      }
+      setStandingQueue(res.module_ids);
+      setStandingIndex(0);
+      setStandingResults({});
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setStartingStanding(false);
+    }
+  };
+
+  const handleStandingStepDone = (moduleId: string, passed: boolean) => {
+    setStandingResults((prev) => ({ ...prev, [moduleId]: passed }));
+    void loadProof();
+  };
+
+  const handleAdvanceStanding = () => {
+    if (standingIndex + 1 < standingQueue.length) {
+      setStandingIndex((i) => i + 1);
+    } else {
+      const passedCount = Object.values(standingResults).filter(Boolean).length;
+      setStandingSummary(
+        `Standing check finished: passed ${passedCount} of ${standingQueue.length} ${
+          standingQueue.length === 1 ? 'module' : 'modules'
+        }.`,
+      );
+      setStandingQueue([]);
+      setStandingIndex(0);
+      void loadProof();
+    }
+  };
 
   if (loading && !data) {
     return (
@@ -47,15 +137,45 @@ export function ProofView() {
   ).length;
   const passedAttempts = recentAttempts.filter((a) => a.passed).length;
 
+  const activeStandingModuleId = standingQueue[standingIndex] ?? null;
+  const activeStandingModule = activeStandingModuleId
+    ? modulesById.get(activeStandingModuleId)
+    : undefined;
+
+  const maxWeekHours = Math.max(
+    1,
+    ...progressPoints.map((pt) => pt.hours),
+  );
+  const maxWeekBlocks = Math.max(
+    1,
+    ...progressPoints.map((pt) => pt.blocks_passed),
+  );
+
+  const postingLookup = new Map(decodedPostings.map((p) => [p.posting_id, p]));
+  const trackedPostingIds = Array.from(
+    new Set(progressPoints.flatMap((pt) => Object.keys(pt.posting_fit ?? {}))),
+  );
+
   return (
     <section aria-labelledby="proof-heading" className="space-y-6">
-      <header className="space-y-1">
-        <h1 id="proof-heading" className="text-2xl font-medium text-ink">
-          Proof
-        </h1>
-        <p className="text-sm text-ink-muted">
-          Honest labels for every skill: Self-assessed, Self-check, Defended, or Artifact-backed.
-        </p>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <h1 id="proof-heading" className="text-2xl font-medium text-ink">
+            Proof
+          </h1>
+          <p className="text-sm text-ink-muted">
+            Honest labels for every skill: Self-assessed, Self-check, Defended, or Artifact-backed.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void handleStartStanding()}
+          disabled={startingStanding || standingQueue.length > 0}
+          className="rounded-md border border-ink bg-ink px-3.5 py-1.5 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-45"
+        >
+          {startingStanding ? 'Checking...' : 'Where do I stand?'}
+        </button>
       </header>
 
       {error && (
@@ -65,6 +185,37 @@ export function ProofView() {
         >
           {error}
         </div>
+      )}
+
+      {standingSummary && (
+        <div
+          role="status"
+          className="rounded-lg border border-[#cce4d6] bg-[#e7f3ec] p-3 text-xs text-[#1f5e3b]"
+        >
+          {standingSummary}
+        </div>
+      )}
+
+      {/* Sequential "Where do I stand?" test-out flow */}
+      {activeStandingModuleId && (
+        <TestoutPanel
+          key={activeStandingModuleId}
+          moduleId={activeStandingModuleId}
+          moduleTitle={activeStandingModule?.title ?? activeStandingModuleId}
+          headerLabel={`Where do I stand? · ${standingIndex + 1} of ${standingQueue.length}`}
+          onClose={() => {
+            setStandingQueue([]);
+            setStandingIndex(0);
+          }}
+          onCompleted={({ passed }) =>
+            handleStandingStepDone(activeStandingModuleId, passed)
+          }
+          nextLabel={
+            standingIndex + 1 < standingQueue.length ? 'Next module →' : 'Finish check'
+          }
+          onNext={handleAdvanceStanding}
+          onSwitchProvider={onSwitchProvider}
+        />
       )}
 
       {/* Raw counts summary */}
@@ -86,6 +237,181 @@ export function ProofView() {
           </p>
         </div>
       </div>
+
+      {/* Progress over time (simple bars & tables, no chart library) */}
+      <section
+        aria-labelledby="progress-heading"
+        className="space-y-4 rounded-lg border border-line bg-surface p-4"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="progress-heading" className="text-base font-medium text-ink">
+            Progress
+          </h2>
+          <span className="text-xs text-ink-faint">Weekly blocks, hours, proof tiers, and fit</span>
+        </div>
+
+        {progressPoints.length === 0 ? (
+          <p className="text-sm text-ink-muted">
+            Weekly progress appears here once you start passing blocks.
+          </p>
+        ) : (
+          <div className="space-y-5">
+            {/* Blocks passed & hours per week */}
+            <div className="space-y-2">
+              <p className="text-xs font-medium uppercase tracking-wide text-ink-faint">
+                Blocks passed &amp; hours by week
+              </p>
+              <div className="space-y-2">
+                {progressPoints.map((pt) => {
+                  const hoursPct = Math.round((pt.hours / maxWeekHours) * 100);
+                  const blocksPct = Math.round((pt.blocks_passed / maxWeekBlocks) * 100);
+                  const barPct = pt.hours > 0 ? Math.max(4, hoursPct) : pt.blocks_passed > 0 ? Math.max(4, blocksPct) : 0;
+
+                  return (
+                    <div
+                      key={pt.week_start}
+                      className="grid grid-cols-[5.5rem_1fr_auto] items-center gap-2.5 text-xs"
+                    >
+                      <span className="tabular-nums text-ink-muted">
+                        {formatShortDate(pt.week_start).replace(/,\s*\d{4}$/, '')}
+                      </span>
+                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-subtle">
+                        <div
+                          className="h-full rounded-full bg-ink transition-all"
+                          style={{ width: `${barPct}%` }}
+                        />
+                      </div>
+                      <span className="whitespace-nowrap tabular-nums text-ink">
+                        {pt.blocks_passed} {pt.blocks_passed === 1 ? 'block' : 'blocks'} ·{' '}
+                        {Math.round(pt.hours * 10) / 10}h
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Skills by proof tier */}
+            <div className="space-y-2 border-t border-line pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-medium uppercase tracking-wide text-ink-faint">
+                  Skills by proof tier
+                </p>
+                <div className="flex flex-wrap gap-2 text-[11px] text-ink-muted">
+                  {PROOF_TIERS.map((tier) => (
+                    <span key={tier.key} className="inline-flex items-center gap-1">
+                      <span className={`inline-block h-2 w-2 rounded-full ${tier.barClass}`} />
+                      {tier.label}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-line text-ink-faint">
+                      <th scope="col" className="py-1.5 pr-3 font-medium">
+                        Week
+                      </th>
+                      <th scope="col" className="w-full py-1.5 pr-3 font-medium">
+                        Distribution
+                      </th>
+                      <th scope="col" className="whitespace-nowrap py-1.5 text-right font-medium">
+                        Defended
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {progressPoints.map((pt) => {
+                      const counts = pt.skills_by_proof ?? {};
+                      const total = PROOF_TIERS.reduce(
+                        (sum, tier) => sum + (counts[tier.key] ?? 0),
+                        0,
+                      );
+                      const defended =
+                        (counts.defended ?? 0) + (counts.artifact_backed ?? 0);
+
+                      return (
+                        <tr key={`tiers-${pt.week_start}`}>
+                          <td className="whitespace-nowrap py-2 pr-3 tabular-nums text-ink-muted">
+                            {formatShortDate(pt.week_start).replace(/,\s*\d{4}$/, '')}
+                          </td>
+                          <td className="py-2 pr-3">
+                            <div
+                              className="flex h-2.5 w-full overflow-hidden rounded-full bg-subtle"
+                              title={PROOF_TIERS.map(
+                                (t) => `${t.label}: ${counts[t.key] ?? 0}`,
+                              ).join(' · ')}
+                            >
+                              {total > 0 &&
+                                PROOF_TIERS.map((tier) => {
+                                  const n = counts[tier.key] ?? 0;
+                                  if (n <= 0) return null;
+                                  return (
+                                    <div
+                                      key={tier.key}
+                                      className={tier.barClass}
+                                      style={{ width: `${(n / total) * 100}%` }}
+                                    />
+                                  );
+                                })}
+                            </div>
+                          </td>
+                          <td className="whitespace-nowrap py-2 text-right tabular-nums text-ink">
+                            {defended}/{total}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Posting fit over time */}
+            {trackedPostingIds.length > 0 && (
+              <div className="space-y-2 border-t border-line pt-4">
+                <p className="text-xs font-medium uppercase tracking-wide text-ink-faint">
+                  Target posting fit (must-haves defended)
+                </p>
+                <div className="space-y-2.5">
+                  {trackedPostingIds.map((pid) => {
+                    const posting = postingLookup.get(pid);
+                    const firstVal = progressPoints[0]?.posting_fit?.[pid] ?? 0;
+                    const latestVal =
+                      progressPoints[progressPoints.length - 1]?.posting_fit?.[pid] ?? 0;
+                    const total = posting?.must_total ?? Math.max(latestVal, 1);
+                    const pct = total > 0 ? Math.min(100, Math.round((latestVal / total) * 100)) : 0;
+
+                    return (
+                      <div key={pid} className="space-y-1 text-xs">
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                          <span className="font-medium text-ink">
+                            {posting?.title || pid}
+                            {posting?.company ? ` · ${posting.company}` : ''}
+                          </span>
+                          <span className="tabular-nums text-ink-muted">
+                            {progressPoints.length > 1
+                              ? `${firstVal}/${total} → ${latestVal}/${total} defended`
+                              : `${latestVal}/${total} defended`}
+                          </span>
+                        </div>
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-subtle">
+                          <div
+                            className="h-full rounded-full bg-[#1f5e3b]"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
 
       {/* Skills table */}
       <div className="rounded-lg border border-line bg-surface">
