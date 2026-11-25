@@ -236,20 +236,24 @@ export default function App() {
               />
             ) : tab === 'today' ? (
               <TodayView
-                hasPlan={hasPlan}
-                onStartOnboarding={() => setOverride('onboarding')}
-                onGoToPlan={() => setTab('plan')}
+                activeJob={activeJob}
+                planVersion={hasPlan ? appState?.plan_version ?? null : null}
+                onOpenUpdates={handleOpenBrief}
                 onSwitchProvider={() => setOverride('setup')}
               />
             ) : tab === 'plan' ? (
               <PlanView
-                onStartOnboarding={() => setOverride('onboarding')}
+                planVersion={appState?.plan_version ?? null}
                 onSwitchProvider={() => setOverride('setup')}
               />
             ) : tab === 'proof' ? (
               <ProofView onSwitchProvider={() => setOverride('setup')} />
             ) : (
-              <JobsView onSwitchProvider={() => setOverride('setup')} />
+              <JobsView
+                planVersion={appState?.plan_version ?? null}
+                onOpenUpdates={handleOpenBrief}
+                onSwitchProvider={() => setOverride('setup')}
+              />
             )}
           </>
         )}

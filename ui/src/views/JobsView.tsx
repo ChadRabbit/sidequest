@@ -27,6 +27,8 @@ import { applicationStatusTone } from '../components/tagTones';
 import { formatShortDate } from '../utils/url';
 
 interface JobsViewProps {
+  planVersion?: number | null;
+  onOpenUpdates?: () => void;
   onSwitchProvider: () => void;
 }
 

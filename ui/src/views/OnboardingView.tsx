@@ -9,6 +9,7 @@ import {
 } from '../api/client';
 import {
   LEVEL_LABELS,
+  type Job,
   type Level,
   type OnboardingPostingInput,
   type Seniority,
@@ -20,6 +21,7 @@ import { levelTone } from '../components/tagTones';
 
 interface OnboardingViewProps {
   initialStep?: 1 | 2;
+  activeJob?: Job | null;
   onComplete: () => void;
   onSwitchProvider: () => void;
 }

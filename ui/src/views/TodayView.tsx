@@ -22,14 +22,15 @@ import {
   type TodayMinutes,
 } from '../api/types';
 import { JobProgress } from '../components/JobProgress';
+import { navigate } from '../lib/router';
 import { Tag } from '../components/Tag';
 import { blockStatusTone, proofStatusTone } from '../components/tagTones';
 import { formatMinutes, formatShortDate, safeExternalUrl } from '../utils/url';
 
 interface TodayViewProps {
-  hasPlan: boolean;
-  onStartOnboarding: () => void;
-  onGoToPlan: () => void;
+  activeJob?: Job | null;
+  planVersion?: number | null;
+  onOpenUpdates?: () => void;
   onSwitchProvider: () => void;
 }
 
@@ -367,11 +368,12 @@ function TodayBlockCard({ card, onRefresh, onSwitchProvider }: TodayBlockCardPro
 }
 
 export function TodayView({
-  hasPlan,
-  onStartOnboarding,
-  onGoToPlan,
+  planVersion,
   onSwitchProvider,
 }: TodayViewProps) {
+  const hasPlan = planVersion != null;
+  const onStartOnboarding = () => navigate('start');
+  const onGoToPlan = () => navigate('plan');
   const [minutes, setMinutes] = useState<TodayMinutes>(45);
   const [lowEnergy, setLowEnergy] = useState(false);
   const [cards, setCards] = useState<TodayCard[]>([]);

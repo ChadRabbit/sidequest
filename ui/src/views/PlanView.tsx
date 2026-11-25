@@ -17,6 +17,7 @@ import {
   type PlanResponse,
 } from '../api/types';
 import { JobProgress } from '../components/JobProgress';
+import { navigate } from '../lib/router';
 import { Tag } from '../components/Tag';
 import {
   blockStatusTone,
@@ -28,7 +29,7 @@ import { TestoutPanel } from '../components/TestoutPanel';
 import { formatHours, formatShortDate, safeExternalUrl } from '../utils/url';
 
 interface PlanViewProps {
-  onStartOnboarding: () => void;
+  planVersion?: number | null;
   onSwitchProvider: () => void;
 }
 
@@ -49,7 +50,8 @@ function parseFeasibilityOption(option: string): PlanAdjustRequest {
   return { choice: 'narrow' };
 }
 
-export function PlanView({ onStartOnboarding, onSwitchProvider }: PlanViewProps) {
+export function PlanView({ onSwitchProvider }: PlanViewProps) {
+  const onStartOnboarding = () => navigate('start');
   const [data, setData] = useState<PlanResponse | null>(null);
   const [decodedPostings, setDecodedPostings] = useState<DecodedPosting[]>([]);
   const [loading, setLoading] = useState(true);

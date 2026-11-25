@@ -29,14 +29,6 @@ export const IMPACT_LABEL: Record<ProposalImpact, string> = {
   fyi: 'For your info',
 };
 
-export function formatMinutes(min: number): string {
-  if (!Number.isFinite(min) || min <= 0) return '0 min';
-  if (min < 60) return `${Math.round(min)} min`;
-  const h = Math.floor(min / 60);
-  const m = Math.round(min % 60);
-  return m ? `${h} h ${m} min` : `${h} h`;
-}
-
 export function formatDay(iso: string): string {
   const d = new Date(`${iso.slice(0, 10)}T00:00:00`);
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
