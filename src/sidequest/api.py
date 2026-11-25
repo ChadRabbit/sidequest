@@ -85,6 +85,21 @@ class AddResourceRequest(BaseModel):
     title: str | None = None
 
 
+def _include_extra_routers(app: FastAPI) -> None:
+    """Mount every `sidequest.routes.<name>.router` (APIRouter with prefix '/api'). Routes reach shared state via
+    `request.app.state.store` and `request.app.state.jobs`."""
+    import importlib
+    import pkgutil
+
+    from . import routes as routes_pkg
+
+    for mod in sorted(pkgutil.iter_modules(routes_pkg.__path__), key=lambda m: m.name):
+        module = importlib.import_module(f"{routes_pkg.__name__}.{mod.name}")
+        router = getattr(module, "router", None)
+        if router is not None:
+            app.include_router(router)
+
+
 def create_app(
     store: Store | None = None,
     llm_factory: LLMFactory | None = None,
@@ -361,6 +376,7 @@ def create_app(
         return resource
 
     app.include_router(api)
+    _include_extra_routers(app)
 
     @app.get("/{full_path:path}", include_in_schema=False)
     def spa_fallback(full_path: str):

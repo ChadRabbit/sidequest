@@ -18,6 +18,14 @@ LLMFactory = Callable[[Store], LLM]
 _STOP = "__SIDEQUEST_JOB_STOP__"
 
 
+# Extra job kinds registered by feature modules: kind -> fn(store, llm, payload, progress, submit) -> dict.
+EXTRA_HANDLERS: dict[str, Callable[..., dict[str, Any]]] = {}
+
+
+def register_handler(kind: str, fn: Callable[..., dict[str, Any]]) -> None:
+    EXTRA_HANDLERS[kind] = fn
+
+
 def _default_llm_factory(store: Store) -> LLM:
     from .providers.registry import get_llm
 
@@ -320,4 +328,7 @@ class JobQueue:
         if job.kind == "hint":
             block_id = str(payload.get("block_id") or "")
             return service.generate_hint(self.store, llm, block_id, progress)
+        handler = EXTRA_HANDLERS.get(job.kind)
+        if handler is not None:
+            return handler(self.store, llm, payload, progress, self.submit)
         raise ValueError(f"Unsupported job kind: {job.kind}")
