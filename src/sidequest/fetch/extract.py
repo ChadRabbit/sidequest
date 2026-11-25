@@ -5,10 +5,11 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import posixpath
 import re
 from pathlib import PurePosixPath
 from typing import Literal
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import httpx
 from lxml import html as lxml_html
@@ -88,6 +89,120 @@ _CHAPTER_LINE_RE = re.compile(
 )
 
 _NOISE_TAGS = frozenset({"script", "style", "noscript", "svg", "nav", "footer", "aside", "form", "template"})
+_COURSE_KINDS = frozenset({"docs", "course", "practice", "book"})
+_ASSET_EXTENSIONS: tuple[str, ...] = (
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+    ".svg",
+    ".webp",
+    ".ico",
+    ".css",
+    ".js",
+    ".zip",
+    ".tar",
+    ".gz",
+    ".xml",
+    ".json",
+    ".mp4",
+    ".mp3",
+)
+_GENERIC_LINK_TEXTS = frozenset(
+    {
+        "next",
+        "previous",
+        "prev",
+        "back",
+        "home",
+        "skip to content",
+        "skip to main content",
+        "read more",
+        "learn more",
+        "here",
+        "click here",
+    }
+)
+_UTILITY_PATH_SEGS = frozenset(
+    {
+        "login",
+        "signin",
+        "sign-in",
+        "signup",
+        "sign-up",
+        "register",
+        "logout",
+        "pricing",
+        "about",
+        "contact",
+        "privacy",
+        "terms",
+        "cookie",
+        "cookies",
+        "search",
+        "careers",
+        "jobs",
+        "legal",
+        "account",
+        "settings",
+        "cart",
+        "checkout",
+        "support",
+    }
+)
+_LESSON_PREFIX_SEGS = frozenset(
+    {
+        "lesson",
+        "lessons",
+        "chapter",
+        "chapters",
+        "module",
+        "modules",
+        "docs",
+        "doc",
+        "tutorial",
+        "tutorials",
+        "guide",
+        "guides",
+        "unit",
+        "units",
+        "lecture",
+        "lectures",
+        "week",
+        "weeks",
+        "part",
+        "parts",
+        "course",
+        "courses",
+        "section",
+        "sections",
+        "topic",
+        "topics",
+        "exercise",
+        "exercises",
+        "learn",
+    }
+)
+_COURSE_LINK_COUNTS: dict[str, int] = {}
+_MAX_COURSE_LINK_CACHE = 256
+
+
+def _record_course_links(url: str, final_url: str, count: int) -> None:
+    for key in {url, final_url}:
+        if not key:
+            continue
+        _COURSE_LINK_COUNTS[key] = count
+        if len(_COURSE_LINK_COUNTS) > _MAX_COURSE_LINK_CACHE:
+            oldest = next(iter(_COURSE_LINK_COUNTS))
+            _COURSE_LINK_COUNTS.pop(oldest, None)
+
+
+def course_link_count(*urls: str) -> int:
+    """Return the cached TOC lesson link count recorded by `read()` for any matching URL."""
+    for u in urls:
+        if u and u in _COURSE_LINK_COUNTS:
+            return _COURSE_LINK_COUNTS[u]
+    return 0
 
 
 def _word_count(text: str) -> int:
@@ -476,34 +591,172 @@ def _extract_html_sections(doc: lxml_html.HtmlElement, base_url: str, fallback_t
     return sections
 
 
-def _is_html_readable(html_text: str, main_text: str, words: int, doc: lxml_html.HtmlElement) -> bool:
-    if words < MIN_READABLE_WORDS:
-        return False
-
+def _has_blockers(html_text: str, main_text: str, words: int, doc: lxml_html.HtmlElement) -> bool:
+    """Return True when the HTML shows paywall, login-wall, or JS-shell markers."""
     lowered_html = html_text.lower()
     lowered_text = main_text.lower()
 
-    # Paywall / login markers: in main text at any length (if < 1000 words) or prominently in page when < 800 words
     for marker in _PAYWALL_LOGIN_MARKERS:
         if marker in lowered_text:
-            return False
+            return True
         if words < 800 and marker in lowered_html:
-            return False
+            return True
 
-    # JS-shell markers
     noscript_text = " ".join(el.text_content() or "" for el in doc.xpath("//noscript")).lower()
     for marker in _JS_SHELL_MARKERS:
         if marker in lowered_text:
-            return False
+            return True
         if words < 600 and (marker in noscript_text or marker in lowered_html):
-            return False
+            return True
 
-    # Very low text-to-markup ratio (excluding huge real docs by requiring words < 500 too)
     ratio = len(main_text) / max(len(html_text), 1)
     if ratio < 0.01 and words < 500:
-        return False
+        return True
 
-    return True
+    return False
+
+
+def _is_html_readable(html_text: str, main_text: str, words: int, doc: lxml_html.HtmlElement) -> bool:
+    if words < MIN_READABLE_WORDS:
+        return False
+    return not _has_blockers(html_text, main_text, words, doc)
+
+
+def _is_utility_path(path: str) -> bool:
+    segs = [s.lower() for s in path.split("/") if s]
+    if not segs:
+        return True
+    first = segs[0]
+    last = segs[-1].rsplit(".", 1)[0]
+    if first in _UTILITY_PATH_SEGS or last in _UTILITY_PATH_SEGS:
+        return True
+    return False
+
+
+def _extract_course_links(doc: lxml_html.HtmlElement, base_url: str) -> list[tuple[str, str]]:
+    """Extract ordered same-host TOC/lesson links from main content or nav."""
+    parsed_base = urlparse(base_url)
+    base_host = (parsed_base.hostname or "").lower()
+    if not base_host:
+        return []
+    landing_path = parsed_base.path or "/"
+    landing_norm = _strip_fragment(base_url).rstrip("/")
+
+    has_structural_containers = bool(
+        doc.xpath("//main | //article | //*[@role='main'] | //*[@id='content'] | //*[@id='mw-content-text'] | //nav")
+    )
+
+    body_nodes = doc.xpath("//body//a[@href]")
+    anchors = body_nodes if body_nodes else doc.xpath("//a[@href]")
+
+    # (clean_url, title, path, in_main, in_nav, in_list)
+    collected: list[tuple[str, str, str, bool, bool, bool]] = []
+    seen_urls: set[str] = set()
+
+    for a in anchors:
+        if a.xpath("ancestor::footer"):
+            continue
+        in_main = bool(
+            a.xpath(
+                "ancestor::main | ancestor::article | ancestor::*[@role='main'] "
+                "| ancestor::*[@id='content'] | ancestor::*[@id='mw-content-text']"
+            )
+        )
+        in_nav = bool(a.xpath("ancestor::nav"))
+        if has_structural_containers and not (in_main or in_nav):
+            continue
+        if not has_structural_containers and a.xpath("ancestor::header"):
+            continue
+
+        href = (a.get("href") or "").strip()
+        if not href or href.startswith(("#", "mailto:", "javascript:", "tel:")):
+            continue
+
+        clean_url = _strip_fragment(urljoin(base_url, href))
+        if clean_url in seen_urls or clean_url.rstrip("/") == landing_norm:
+            continue
+
+        pu = urlparse(clean_url)
+        if pu.scheme not in ("http", "https"):
+            continue
+        if (pu.hostname or "").lower() != base_host:
+            continue
+        path = pu.path or "/"
+        if path == "/" or path.lower().endswith(_ASSET_EXTENSIONS):
+            continue
+
+        link_title = _clean_ws(a.text_content() or "")
+        if not link_title:
+            link_title = _clean_ws(a.get("aria-label") or a.get("title") or "")
+        if len(link_title) < 2 or link_title.lower() in _GENERIC_LINK_TEXTS:
+            continue
+
+        in_list = bool(a.xpath("ancestor::ul | ancestor::ol"))
+        seen_urls.add(clean_url)
+        collected.append((clean_url, link_title, path, in_main, in_nav, in_list))
+
+    if not collected:
+        return []
+
+    # 1. Links sharing the landing page's non-root path prefix
+    if landing_path != "/":
+        prefixes: list[str] = []
+        self_dir = landing_path if landing_path.endswith("/") else (landing_path.rstrip("/") + "/")
+        if self_dir != "/":
+            prefixes.append(self_dir)
+        parent = posixpath.dirname(landing_path.rstrip("/"))
+        parent_dir = (parent.rstrip("/") + "/") if parent and parent != "/" else ""
+        if parent_dir and parent_dir not in prefixes:
+            prefixes.append(parent_dir)
+
+        for prefix in prefixes:
+            matched = [
+                (u, t)
+                for (u, t, p, _im, _in, _il) in collected
+                if p.startswith(prefix) and not _is_utility_path(p)
+            ]
+            if len(matched) >= 3:
+                return matched
+
+    # 2. Common lesson path prefix (e.g. /lesson/..., /docs/..., /chapter/...)
+    prefix_groups: dict[str, list[tuple[str, str, bool]]] = {}
+    for u, t, p, im, _in, _il in collected:
+        if _is_utility_path(p):
+            continue
+        segs = [s for s in p.split("/") if s]
+        if len(segs) >= 2:
+            p1 = f"/{segs[0]}/"
+            prefix_groups.setdefault(p1, []).append((u, t, im))
+        if len(segs) >= 3:
+            p2 = f"/{segs[0]}/{segs[1]}/"
+            prefix_groups.setdefault(p2, []).append((u, t, im))
+
+    best_group: list[tuple[str, str]] | None = None
+    best_score: tuple[int, int, int, int] | None = None
+    for pfx, items in prefix_groups.items():
+        if len(items) < 3:
+            continue
+        main_hits = sum(1 for _u, _t, im in items if im)
+        segs = [s.lower() for s in pfx.split("/") if s]
+        lesson_hint = 1 if any(s in _LESSON_PREFIX_SEGS for s in segs) else 0
+        score = (1 if main_hits > 0 else 0, lesson_hint, len(items), len(segs))
+        if best_score is None or score > best_score:
+            best_score = score
+            best_group = [(u, t) for u, t, _im in items]
+
+    if best_group is not None:
+        return best_group
+
+    # 3. Ordered chapter list fallback (ul/ol inside main content or nav)
+    list_links = [
+        (u, t)
+        for (u, t, p, im, in_nav, in_list) in collected
+        if (im or in_nav) and in_list and not _is_utility_path(p)
+    ]
+    if len(list_links) >= 3:
+        return list_links
+
+    return []
 
 
 def _extract_html(html_text: str, final_url: str, fallback_title: str, publisher: str) -> dict:
@@ -717,6 +970,11 @@ def read(
     # Re-run kind detection with extracted title (unless already pdf/video)
     if kind not in ("pdf", "video"):
         kind = detect_kind(final_url, res.content_type, res.bytes_, title=info["title"])
+        try:
+            doc = lxml_html.fromstring(res.text)
+            _record_course_links(url, final_url, len(_extract_course_links(doc, final_url)))
+        except Exception:
+            _record_course_links(url, final_url, 0)
 
     return Resource(
         id=_resource_id(final_url),
@@ -731,6 +989,175 @@ def read(
         duration_minutes=info["duration_minutes"],
         duration_measured=info["duration_measured"],
         sections=info["sections"],
+        checked_at=now(),
+    )
+
+
+def read_course(
+    url: str,
+    *,
+    max_pages: int = 40,
+    title: str = "",
+    publisher: str = "",
+    origin: ResourceOrigin = "search",
+    store: Store | None = None,
+    transport: httpx.BaseTransport | None = None,
+) -> Resource:
+    """Read a course/docs landing page, follow its ordered TOC lesson links politely, and return one Section per lesson."""
+    guessed_kind = detect_kind(url, title=title)
+    accept = (
+        "application/pdf"
+        if guessed_kind == "pdf"
+        else "text/html,application/xhtml+xml,application/pdf;q=0.9,*/*;q=0.8"
+    )
+    try:
+        res = polite.fetch(url, accept=accept, store=store, transport=transport)
+    except (polite.FetchError, httpx.HTTPError):
+        return Resource(
+            id=_resource_id(url),
+            title=title or url,
+            publisher=publisher or (urlparse(url).hostname or ""),
+            url=url,
+            kind=guessed_kind,
+            origin=origin,
+            live=False,
+            readable=False,
+            checked_at=now(),
+        )
+
+    final_url = res.final_url or url
+    live = 200 <= res.status < 400
+    kind = detect_kind(final_url, res.content_type, res.bytes_, title=title)
+
+    if not live:
+        return Resource(
+            id=_resource_id(final_url),
+            title=title or final_url,
+            publisher=publisher or (urlparse(final_url).hostname or ""),
+            url=final_url,
+            kind=kind,
+            origin=origin,
+            live=False,
+            readable=False,
+            checked_at=now(),
+        )
+
+    if kind in ("pdf", "video"):
+        return read(final_url, title=title, publisher=publisher, origin=origin, store=store, transport=transport)
+
+    try:
+        doc = lxml_html.fromstring(res.text)
+        landing_info = _extract_html(res.text, final_url, title, publisher)
+        toc_links = _extract_course_links(doc, final_url)
+    except Exception:
+        return Resource(
+            id=_resource_id(final_url),
+            title=title or final_url,
+            publisher=publisher or (urlparse(final_url).hostname or ""),
+            url=final_url,
+            kind=kind,
+            origin=origin,
+            live=True,
+            readable=False,
+            checked_at=now(),
+        )
+
+    kind = detect_kind(final_url, res.content_type, res.bytes_, title=landing_info["title"])
+    _record_course_links(url, final_url, len(toc_links))
+
+    if not toc_links or max_pages <= 0:
+        return Resource(
+            id=_resource_id(final_url),
+            title=landing_info["title"],
+            publisher=landing_info["publisher"],
+            url=final_url,
+            kind=kind,
+            origin=origin,
+            live=True,
+            readable=landing_info["readable"],
+            words=landing_info["words"],
+            duration_minutes=landing_info["duration_minutes"],
+            duration_measured=landing_info["duration_measured"],
+            sections=landing_info["sections"],
+            checked_at=now(),
+        )
+
+    sections: list[Section] = []
+    for lesson_url, link_title in toc_links[:max_pages]:
+        try:
+            lres = polite.fetch(
+                lesson_url,
+                accept="text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
+                store=store,
+                transport=transport,
+            )
+        except polite.Blocked:
+            break
+        except (polite.CrawlDisallowed, polite.FetchError, httpx.HTTPError):
+            continue
+
+        if not (200 <= lres.status < 400):
+            continue
+
+        lfinal_url = _strip_fragment(lres.final_url or lesson_url)
+        try:
+            ldoc = lxml_html.fromstring(lres.text)
+            lesson_text = _extract_html_main_text(lres.text, ldoc)
+        except Exception:
+            continue
+
+        lw = _word_count(lesson_text)
+        if lw == 0 or _has_blockers(lres.text, lesson_text, lw, ldoc):
+            continue
+
+        sec_title = (
+            link_title
+            or _clean_ws(ldoc.xpath("string(//h1)") or "")
+            or _clean_ws(ldoc.xpath("string(//title)") or "")
+            or lfinal_url
+        )
+        sections.append(
+            Section(
+                title=sec_title,
+                anchor_url=lfinal_url,
+                words=lw,
+                minutes=_reading_minutes(lw),
+                text=lesson_text,
+            )
+        )
+
+    if not sections:
+        return Resource(
+            id=_resource_id(final_url),
+            title=landing_info["title"],
+            publisher=landing_info["publisher"],
+            url=final_url,
+            kind=kind,
+            origin=origin,
+            live=True,
+            readable=landing_info["readable"],
+            words=landing_info["words"],
+            duration_minutes=landing_info["duration_minutes"],
+            duration_measured=landing_info["duration_measured"],
+            sections=landing_info["sections"],
+            checked_at=now(),
+        )
+
+    total_words = sum(s.words for s in sections)
+    readable = total_words >= MIN_READABLE_WORDS
+    return Resource(
+        id=_resource_id(final_url),
+        title=landing_info["title"],
+        publisher=landing_info["publisher"],
+        url=final_url,
+        kind=kind,
+        origin=origin,
+        live=True,
+        readable=readable,
+        words=total_words,
+        duration_minutes=_reading_minutes(total_words) if readable else 0.0,
+        duration_measured=readable,
+        sections=sections,
         checked_at=now(),
     )
 

@@ -739,6 +739,109 @@ def test_chunk_unreadable_fallback_and_measured_flag():
     assert out[0].minutes == 20.0
 
 
+def test_read_course_follows_toc_respects_robots_and_stops_on_challenge(store, monkeypatch):
+    lesson_body = " ".join(["select", "from", "where", "join", "group", "order"] * 30)  # 180 words per lesson
+    landing_html = """
+    <html><head><title>SQLBolt Interactive</title></head><body>
+      <header><a href="/about">About</a><a href="/pricing">Pricing</a></header>
+      <main>
+        <h1>Learn SQL</h1>
+        <p>Interactive SQL lessons.</p>
+        <ol>
+          <li><a href="/lesson/1">Lesson 1: SELECT queries</a></li>
+          <li><a href="/lesson/2">Lesson 2: Constraints</a></li>
+          <li><a href="/lesson/3">Lesson 3: Filtering</a></li>
+          <li><a href="/lesson/4">Lesson 4: Joins</a></li>
+        </ol>
+      </main>
+    </body></html>
+    """
+    visited: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *\nDisallow: /lesson/2\n", headers={"content-type": "text/plain"})
+        visited.append(path)
+        if path == "/":
+            return httpx.Response(200, text=landing_html, headers={"content-type": "text/html"})
+        if path == "/lesson/1":
+            return httpx.Response(200, text=f"<html><body><main><h1>SELECT</h1><p>{lesson_body}</p></main></body></html>", headers={"content-type": "text/html"})
+        if path == "/lesson/3":
+            return httpx.Response(200, text=f"<html><body><main><h1>Filtering</h1><p>{lesson_body}</p></main></body></html>", headers={"content-type": "text/html"})
+        if path == "/lesson/4":
+            return httpx.Response(200, text="<html><title>Just a moment...</title><div id='cf-chl'></div></html>", headers={"content-type": "text/html"})
+        return httpx.Response(404)
+
+    monkeypatch.setattr(socket, "getaddrinfo", _make_fake_getaddrinfo({}))
+    monkeypatch.setattr(polite, "_transport", httpx.MockTransport(handler))
+    monkeypatch.setattr(polite.time, "sleep", lambda _s: None)
+
+    res = extract.read_course("https://course.example/", max_pages=40, store=store)
+    assert res.live is True
+    assert res.readable is True  # 180 + 180 = 360 >= 300
+    assert [s.title for s in res.sections] == ["Lesson 1: SELECT queries", "Lesson 3: Filtering"]
+    assert [s.anchor_url for s in res.sections] == [
+        "https://course.example/lesson/1",
+        "https://course.example/lesson/3",
+    ]
+    assert "/lesson/2" not in visited  # disallowed by robots.txt
+    assert "/lesson/4" in visited  # stopped cleanly on challenge without failing whole course
+
+
+def test_chunk_merges_across_lessons_and_enforces_20_to_45_min():
+    # 6 lessons x 1,000 words (8 min each) -> total 48 min -> two 24-min blocks
+    lessons = [
+        Section(
+            title=f"Lesson {i}: Topic {i}",
+            anchor_url=f"https://sql.example/lesson/{i}",
+            words=1000,
+            minutes=8.0,
+            text=("query " * 1000).strip(),
+        )
+        for i in range(1, 7)
+    ]
+    res = Resource(
+        id="r_lessons",
+        title="SQL Lessons",
+        url="https://sql.example/",
+        kind="practice",
+        live=True,
+        readable=True,
+        words=6000,
+        duration_minutes=48.0,
+        duration_measured=True,
+        sections=lessons,
+    )
+    out = chunk.split(res)
+    assert len(out) == 2
+    assert all(20.0 <= b.minutes <= 45.0 for b in out)
+    assert out[0].anchor_url == "https://sql.example/lesson/1"
+    assert out[0].title.startswith("Lesson 1-3:")
+    assert out[1].anchor_url == "https://sql.example/lesson/4"
+    assert out[1].title.startswith("Lesson 4-6:")
+
+    # Resource whose total is under 20 min yields one shorter block
+    tiny = Resource(
+        id="r_tiny",
+        title="Quick Note",
+        url="https://sql.example/tiny",
+        kind="article",
+        live=True,
+        readable=True,
+        words=1000,
+        duration_minutes=8.0,
+        duration_measured=True,
+        sections=[
+            Section(title="Lesson 1: Intro", anchor_url="https://sql.example/l1", words=500, minutes=4.0, text=("word " * 500).strip()),
+            Section(title="Lesson 2: End", anchor_url="https://sql.example/l2", words=500, minutes=4.0, text=("word " * 500).strip()),
+        ],
+    )
+    tiny_out = chunk.split(tiny)
+    assert len(tiny_out) == 1
+    assert tiny_out[0].minutes == pytest.approx(8.0)
+
+
 # ==================== index.py tests ====================
 
 

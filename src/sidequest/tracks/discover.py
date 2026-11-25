@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 from urllib.parse import urlparse
 
 import yaml
@@ -185,10 +185,42 @@ _CERT_KEYWORDS: tuple[str, ...] = (
     "certification guide",
 )
 
+_CERT_BOILERPLATE_WORDS: frozenset[str] = frozenset(
+    {
+        "certified",
+        "certificate",
+        "certification",
+        "license",
+        "licensed",
+        "associate",
+        "professional",
+        "expert",
+        "specialist",
+        "practitioner",
+        "fundamentals",
+        "foundation",
+        "exam",
+        "guide",
+        "official",
+        "the",
+        "of",
+        "and",
+        "for",
+        "in",
+        "on",
+        "to",
+        "a",
+        "an",
+        "by",
+    }
+)
+
 
 class ProposedCandidate(BaseModel):
     title: str
     publisher: str = ""
+    url: str = ""
+    publisher_url: str = ""
     kind: ProposedKind = "docs"
     why: str = ""
     is_official: bool = False
@@ -206,10 +238,23 @@ class _ResolvedItem:
     kind: ProposedKind
     origin: ResourceOrigin
     is_cert_guide: bool = False
+    fallback_hits: list[tuple[SearchHit, ResourceOrigin]] = field(default_factory=list)
 
 
 def _slugify(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", (text or "").lower()).strip("-")
+
+
+def _norm_words(text: str) -> list[str]:
+    return [w for w in re.sub(r"[^a-z0-9]+", " ", (text or "").lower()).split() if w]
+
+
+def _is_valid_http_url(url: str) -> bool:
+    u = (url or "").strip()
+    if not u.startswith(("http://", "https://")):
+        return False
+    parsed = urlparse(u)
+    return bool(parsed.hostname)
 
 
 def _default_catalog_path() -> Path:
@@ -218,8 +263,13 @@ def _default_catalog_path() -> Path:
     return repo_root / "v1" / "backend" / "src" / "sidequest" / "data" / "catalog_seed.yaml"
 
 
-def _load_v1_catalog_matches(gap: Gap, catalog_path: Path | None) -> list[_ResolvedItem]:
-    """Read matching entries from the v1 catalog seed YAML if present; skip if absent."""
+def _load_v1_catalog_matches(
+    gap: Gap,
+    catalog_path: Path | None,
+    *,
+    aliases: list[str] | None = None,
+) -> list[_ResolvedItem]:
+    """Read exact normalized matches from the v1 catalog seed YAML if present; skip if absent."""
     if catalog_path is None or not catalog_path.is_file():
         return []
     try:
@@ -229,56 +279,81 @@ def _load_v1_catalog_matches(gap: Gap, catalog_path: Path | None) -> list[_Resol
     if not isinstance(raw, list):
         return []
 
-    gap_slug = _slugify(gap.skill_id)
-    gap_name_slug = _slugify(gap.name)
-    targets = {t for t in (gap_slug, gap_name_slug) if t}
+    is_cert_gap = gap.category in ("certification", "license")
+    targets = {
+        _slugify(t)
+        for t in (gap.skill_id, gap.name, *(aliases or []))
+        if t and _slugify(t)
+    }
     if not targets:
         return []
 
-    matches: list[_ResolvedItem] = []
+    distinctive_cert_words: list[str] = []
+    if is_cert_gap:
+        raw_words = _norm_words(gap.name or gap.skill_id)
+        distinctive_cert_words = [w for w in raw_words if w not in _CERT_BOILERPLATE_WORDS] or raw_words
+        if not distinctive_cert_words:
+            return []
+
+    weighted_matches: list[tuple[float, _ResolvedItem]] = []
     for entry in raw:
         if not isinstance(entry, dict):
             continue
         url = str(entry.get("url") or "").strip()
-        if not url.startswith(("http://", "https://")):
-            continue
-
-        entry_tokens: set[str] = set()
-        for key_field in ("key", "title"):
-            val = entry.get(key_field)
-            if isinstance(val, str) and val.strip():
-                entry_tokens.add(_slugify(val))
-        skills_map = entry.get("skills")
-        if isinstance(skills_map, dict):
-            for sk in skills_map.keys():
-                entry_tokens.add(_slugify(str(sk)))
-        aliases = entry.get("aliases")
-        if isinstance(aliases, list):
-            for al in aliases:
-                entry_tokens.add(_slugify(str(al)))
-
-        if not (targets & entry_tokens):
+        if not _is_valid_http_url(url):
             continue
 
         raw_kind = str(entry.get("kind") or "docs").lower()
-        kind: ProposedKind = "exam_guide" if raw_kind == "certification" else (
-            raw_kind if raw_kind in ("docs", "course", "book", "video", "exam_guide", "article", "practice", "pdf") else "docs"
-        )
-        is_cert = gap.category in ("certification", "license") and raw_kind == "certification"
-        matches.append(
-            _ResolvedItem(
-                url=url,
-                title=str(entry.get("title") or gap.name).strip(),
-                publisher=str(entry.get("provider") or "").strip(),
-                kind=kind,
-                origin="posting_cert" if is_cert else "catalog",
-                is_cert_guide=is_cert,
+        entry_title = str(entry.get("title") or "").strip()
+
+        if is_cert_gap:
+            if raw_kind not in ("certification", "exam_guide"):
+                continue
+            title_words = set(_norm_words(entry_title))
+            if not all(w in title_words for w in distinctive_cert_words):
+                continue
+            weight = 1.0
+        else:
+            if raw_kind == "certification":
+                continue
+            skills_map = entry.get("skills")
+            if not isinstance(skills_map, dict) or not skills_map:
+                continue
+            matched_weights = [
+                float(w) if isinstance(w, (int, float)) else 0.5
+                for sk, w in skills_map.items()
+                if _slugify(str(sk)) in targets
+            ]
+            if not matched_weights:
+                continue
+            weight = max(matched_weights)
+
+        kind: ProposedKind = (
+            "exam_guide"
+            if raw_kind == "certification"
+            else (
+                raw_kind  # type: ignore[assignment]
+                if raw_kind in ("docs", "course", "book", "video", "exam_guide", "article", "practice", "pdf")
+                else "docs"
             )
         )
-        if len(matches) >= 2:
-            break
+        is_cert = is_cert_gap and raw_kind in ("certification", "exam_guide")
+        weighted_matches.append(
+            (
+                weight,
+                _ResolvedItem(
+                    url=url,
+                    title=entry_title or gap.name,
+                    publisher=str(entry.get("provider") or "").strip(),
+                    kind=kind,
+                    origin="posting_cert" if is_cert else "catalog",
+                    is_cert_guide=is_cert,
+                ),
+            )
+        )
 
-    return matches
+    weighted_matches.sort(key=lambda pair: pair[0], reverse=True)
+    return [item for _w, item in weighted_matches[:TOP_K_CANDIDATES]]
 
 
 def is_official_domain(url: str) -> bool:
@@ -405,8 +480,14 @@ def score_resource(resource: Resource, *, publisher: str = "", region: str = "")
     return score
 
 
-def _propose_candidates(llm: LLM, gap: Gap, profile: Profile) -> list[tuple[ProposedCandidate, bool]]:
-    """Ask the LLM for up to 6 named resources (no URLs); guarantee an exam guide for certs/licenses."""
+def _propose_candidates(
+    llm: LLM,
+    gap: Gap,
+    profile: Profile,
+    *,
+    excluded_urls: list[str] | None = None,
+) -> list[tuple[ProposedCandidate, bool]]:
+    """Ask the LLM for up to 6 resources with best-guess URLs + publisher homepage; guarantee exam guide for certs."""
     region_str = profile.region.strip() or "any"
     context = (
         f"Target role: {profile.role}\n"
@@ -426,19 +507,29 @@ def _propose_candidates(llm: LLM, gap: Gap, profile: Profile) -> list[tuple[Prop
         else ""
     )
 
+    retry_block = ""
+    if excluded_urls:
+        retry_block = (
+            "\nPrevious candidate URLs did not resolve to live readable pages; propose different authoritative "
+            "resources (or separate tools if the skill names multiple tools like 'A/B'):\n"
+            f"{data_block('failed_urls', chr(10).join(excluded_urls[:12]))}"
+        )
+
     system = (
         "You recommend authoritative learning resources for a specific skill gap.\n"
         "Prefer official documentation, standards bodies, government or regulator guides, university open "
         "courseware, open textbooks, and official exam guides for named certifications or licenses.\n"
         "Respect the user's region and jurisdiction when local rules, laws, standards, or licenses apply.\n"
-        "Never invent or include URLs; provide only title, publisher, kind, why (plain words using 'you'), "
-        "and is_official.\n"
+        "For each candidate, provide title, publisher, your best-guess url for the resource, "
+        "publisher_url (the publisher's official homepage), kind, why (plain words using 'you'), and is_official.\n"
+        "Every URL will be verified live, so give your best canonical URL and homepage.\n"
         "Propose up to 6 distinct resources."
     )
     prompt = (
         f"{cert_instruction}"
         "Propose up to 6 high-signal resources for the skill gap described below:\n"
         f"{data_block('gap_context', context)}"
+        f"{retry_block}"
     )
 
     result = llm.structured(system, prompt, ProposedList, task="discover_propose")
@@ -461,7 +552,6 @@ def _propose_candidates(llm: LLM, gap: Gap, profile: Profile) -> list[tuple[Prop
             why=f"Official exam guide and syllabus handbook so you cover every required domain for {gap.name}.",
             is_official=True,
         )
-        # Keep total proposed bounded while guaranteeing the official exam guide is present
         tagged = [(guide, True)] + tagged[: MAX_PROPOSED - 1]
 
     return tagged
@@ -481,29 +571,36 @@ def _build_search_query(title: str, publisher: str, region: str) -> str:
     return " ".join(parts).strip()
 
 
+def _rank_hits(
+    hits: list[tuple[SearchHit, ResourceOrigin]],
+    *,
+    publisher: str,
+) -> list[tuple[SearchHit, ResourceOrigin]]:
+    """Order valid HTTP(S) hits by non-mill, publisher match, and official domain."""
+    valid: list[tuple[SearchHit, ResourceOrigin]] = [
+        (h, orig) for h, orig in hits if _is_valid_http_url(h.url)
+    ]
+    if not valid:
+        return []
+
+    scored = []
+    for idx, (hit, orig) in enumerate(valid):
+        pub_match = 1 if domain_matches_publisher(hit.url, publisher) else 0
+        official = 1 if is_official_domain(hit.url) else 0
+        not_mill = 0 if is_content_mill(hit.url) else 1
+        scored.append(((not_mill, pub_match, official, -idx), hit, orig))
+    scored.sort(key=lambda tup: tup[0], reverse=True)
+    return [(h, orig) for _k, h, orig in scored]
+
+
 def _pick_best_hit(
     hits: list[tuple[SearchHit, ResourceOrigin]],
     *,
     publisher: str,
 ) -> tuple[SearchHit, ResourceOrigin] | None:
     """Pick the hit whose domain matches the publisher when possible, avoiding content mills."""
-    valid: list[tuple[SearchHit, ResourceOrigin]] = [
-        (h, orig) for h, orig in hits if h.url and h.url.strip().startswith(("http://", "https://"))
-    ]
-    if not valid:
-        return None
-
-    best_idx = 0
-    best_key: tuple[int, int, int, int] | None = None
-    for idx, (hit, _orig) in enumerate(valid):
-        pub_match = 1 if domain_matches_publisher(hit.url, publisher) else 0
-        official = 1 if is_official_domain(hit.url) else 0
-        not_mill = 0 if is_content_mill(hit.url) else 1
-        key = (not_mill, pub_match, official, -idx)
-        if best_key is None or key > best_key:
-            best_key = key
-            best_idx = idx
-    return valid[best_idx]
+    ranked = _rank_hits(hits, publisher=publisher)
+    return ranked[0] if ranked else None
 
 
 def _resolve_candidates(
@@ -511,13 +608,17 @@ def _resolve_candidates(
     proposed: list[tuple[ProposedCandidate, bool]],
     profile: Profile,
     catalog_matches: list[_ResolvedItem],
+    *,
+    unresolved_out: list[str] | None = None,
 ) -> list[_ResolvedItem]:
-    """Resolve proposed candidates to concrete URLs via llm.search + fetch.index.lookup."""
+    """Resolve proposed candidates via llm.search, index.lookup, and LLM-proposed URLs."""
     resolved: list[_ResolvedItem] = []
     by_url: dict[str, int] = {}
 
     def _add(item: _ResolvedItem) -> None:
         norm = item.url.strip()
+        if not _is_valid_http_url(norm):
+            return
         if norm in by_url:
             existing = resolved[by_url[norm]]
             if item.is_cert_guide and not existing.is_cert_guide:
@@ -539,25 +640,83 @@ def _resolve_candidates(
         for h in index.lookup(cand.title, cand.publisher):
             tagged_hits.append((h, "posting_cert" if is_cert_guide else "index"))
 
-        picked = _pick_best_hit(tagged_hits, publisher=cand.publisher)
-        if picked is None:
-            continue
-        hit, origin = picked
-        _add(
-            _ResolvedItem(
-                url=hit.url.strip(),
-                title=cand.title.strip() or hit.title.strip(),
-                publisher=cand.publisher.strip(),
-                kind="exam_guide" if is_cert_guide else cand.kind,
-                origin="posting_cert" if is_cert_guide else origin,
-                is_cert_guide=is_cert_guide,
+        ranked_hits = _rank_hits(tagged_hits, publisher=cand.publisher)
+        added_any = False
+
+        if ranked_hits:
+            hit, origin = ranked_hits[0]
+            _add(
+                _ResolvedItem(
+                    url=hit.url.strip(),
+                    title=cand.title.strip() or hit.title.strip(),
+                    publisher=cand.publisher.strip(),
+                    kind="exam_guide" if is_cert_guide else cand.kind,
+                    origin="posting_cert" if is_cert_guide else origin,
+                    is_cert_guide=is_cert_guide,
+                    fallback_hits=ranked_hits[1:],
+                )
             )
-        )
+            added_any = True
+
+        if _is_valid_http_url(cand.url):
+            _add(
+                _ResolvedItem(
+                    url=cand.url.strip(),
+                    title=cand.title.strip(),
+                    publisher=cand.publisher.strip(),
+                    kind="exam_guide" if is_cert_guide else cand.kind,
+                    origin="posting_cert" if is_cert_guide else "search",
+                    is_cert_guide=is_cert_guide,
+                )
+            )
+            added_any = True
+
+        if _is_valid_http_url(cand.publisher_url) and cand.publisher_url.strip() != cand.url.strip():
+            _add(
+                _ResolvedItem(
+                    url=cand.publisher_url.strip(),
+                    title=cand.title.strip() or cand.publisher.strip(),
+                    publisher=cand.publisher.strip(),
+                    kind="exam_guide" if is_cert_guide else cand.kind,
+                    origin="posting_cert" if is_cert_guide else "search",
+                    is_cert_guide=is_cert_guide,
+                )
+            )
+            added_any = True
+
+        if not added_any and unresolved_out is not None:
+            unresolved_out.append(cand.title.strip())
 
     for item in catalog_matches:
         _add(item)
 
     return resolved
+
+
+def _read_candidate(item: _ResolvedItem) -> Resource:
+    """Fetch a candidate URL and expand multi-lesson courses/docs/books when >= 3 lesson links exist."""
+    res = extract.read(item.url)
+    if (
+        res.live
+        and res.kind in ("docs", "course", "practice", "book")
+        and extract.course_link_count(res.url, item.url) >= 3
+    ):
+        course_res = extract.read_course(item.url)
+        if course_res.live and (course_res.readable or len(course_res.sections) > len(res.sections)):
+            return course_res
+    return res
+
+
+def _split_skill_terms(name: str) -> list[str]:
+    terms: list[str] = []
+    clean = (name or "").strip()
+    if clean:
+        terms.append(clean)
+    parts = [p.strip() for p in re.split(r"\s*[/,&]\s*|\s+\band\b\s+", clean, flags=re.IGNORECASE) if p.strip()]
+    for p in parts:
+        if p and p not in terms:
+            terms.append(p)
+    return terms
 
 
 def candidates(
@@ -566,18 +725,43 @@ def candidates(
     profile: Profile,
     *,
     catalog_path: Path | None = None,
+    log: list[dict[str, Any]] | None = None,
 ) -> list[Resource]:
     """Discover, fetch, score, and return up to 3 live candidate Resources for `gap`."""
+    unresolved_titles: list[str] = []
     proposed = _propose_candidates(llm, gap, profile)
     cat_path = catalog_path if catalog_path is not None else _default_catalog_path()
     catalog_matches = _load_v1_catalog_matches(gap, cat_path)
-    resolved = _resolve_candidates(llm, proposed, profile, catalog_matches)
+    resolved = _resolve_candidates(
+        llm,
+        proposed,
+        profile,
+        catalog_matches,
+        unresolved_out=unresolved_titles,
+    )
 
     scored: list[tuple[int, bool, int, bool, Resource]] = []
-    for item in resolved:
-        res = extract.read(item.url)
+    seen_urls: set[str] = set()
+    attempted_records: list[dict[str, Any]] = []
+
+    def _evaluate_item(item: _ResolvedItem) -> bool:
+        norm = item.url.strip()
+        if not norm or norm in seen_urls:
+            return False
+        seen_urls.add(norm)
+
+        res = _read_candidate(item)
         if not res.live:
-            continue
+            attempted_records.append(
+                {
+                    "url": norm,
+                    "title": item.title,
+                    "origin": item.origin,
+                    "status": "rejected",
+                    "reason": "unreachable_or_not_live",
+                }
+            )
+            return False
 
         host = (urlparse(res.url or item.url).hostname or "").lower()
         publisher = res.publisher
@@ -604,6 +788,78 @@ def candidates(
         )
         pts = score_resource(enriched, publisher=item.publisher or enriched.publisher, region=profile.region)
         scored.append((pts, enriched.readable, enriched.words, item.is_cert_guide, enriched))
+        attempted_records.append(
+            {
+                "url": enriched.url or norm,
+                "title": enriched.title,
+                "origin": enriched.origin,
+                "status": "candidate",
+                "reason": "live",
+                "score": pts,
+                "readable": enriched.readable,
+                "words": enriched.words,
+            }
+        )
+        return True
+
+    for item in resolved:
+        _evaluate_item(item)
+
+    # For must-have gaps, keep searching until at least one live candidate is found or all options are exhausted
+    if gap.must and not scored:
+        # 1. Remaining search/index hits that were not top-picked
+        for item in resolved:
+            for hit, hit_origin in item.fallback_hits:
+                fb_item = _ResolvedItem(
+                    url=hit.url.strip(),
+                    title=item.title or hit.title.strip(),
+                    publisher=item.publisher,
+                    kind=item.kind,
+                    origin="posting_cert" if item.is_cert_guide else hit_origin,
+                    is_cert_guide=item.is_cert_guide,
+                )
+                if _evaluate_item(fb_item):
+                    break
+            if scored:
+                break
+
+        # 2. Direct skill / split-term search & structured index queries
+        if not scored:
+            is_cert = gap.category in ("certification", "license")
+            for term in _split_skill_terms(gap.name):
+                extra_hits: list[tuple[SearchHit, ResourceOrigin]] = []
+                q = _build_search_query(f"{term} official documentation", "", profile.region)
+                if q:
+                    for h in llm.search(q):
+                        extra_hits.append((h, "posting_cert" if is_cert else "search"))
+                for h in index.lookup(term, ""):
+                    extra_hits.append((h, "posting_cert" if is_cert else "index"))
+                for h, orig in _rank_hits(extra_hits, publisher=""):
+                    fb_item = _ResolvedItem(
+                        url=h.url.strip(),
+                        title=h.title.strip() or term,
+                        publisher="",
+                        kind="exam_guide" if is_cert else "docs",
+                        origin=orig,
+                        is_cert_guide=is_cert,
+                    )
+                    if _evaluate_item(fb_item):
+                        break
+                if scored:
+                    break
+
+        # 3. Second LLM proposal round excluding already-tried dead URLs
+        if not scored:
+            retry_proposed = _propose_candidates(llm, gap, profile, excluded_urls=sorted(seen_urls))
+            retry_resolved = _resolve_candidates(
+                llm,
+                retry_proposed,
+                profile,
+                [],
+                unresolved_out=unresolved_titles,
+            )
+            for item in retry_resolved:
+                _evaluate_item(item)
 
     scored.sort(key=lambda tup: (tup[0], int(tup[1]), tup[2]), reverse=True)
 
@@ -620,4 +876,27 @@ def candidates(
                 else:
                     selected.append(cert_fallback)
 
-    return [tup[4] for tup in selected]
+    selected_resources = [tup[4] for tup in selected]
+    if log is not None:
+        selected_urls = {r.url for r in selected_resources}
+        for rec in attempted_records:
+            if rec["status"] == "candidate":
+                if rec["url"] in selected_urls:
+                    rec["status"] = "selected"
+                    rec["reason"] = "selected"
+                else:
+                    rec["status"] = "rejected"
+                    rec["reason"] = "content_mill_outscored" if is_content_mill(rec["url"]) else "outscored_top3"
+            log.append(rec)
+        for title in unresolved_titles:
+            log.append(
+                {
+                    "url": "",
+                    "title": title,
+                    "origin": "search",
+                    "status": "rejected",
+                    "reason": "no_url_resolved",
+                }
+            )
+
+    return selected_resources

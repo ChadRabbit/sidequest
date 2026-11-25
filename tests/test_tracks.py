@@ -385,8 +385,6 @@ def test_outline_hours_precedence_merge_and_depends_filtering(tmp_path, monkeypa
     )
 
     def handler(system: str, prompt: str, schema: type[BaseModel], task: str):
-        if task == "outline_hours":
-            return {"estimates": [{"module_id": "mod-r-cpa", "hours": 14.5}]}
         if task == "outline_depends":
             return {
                 "dependencies": [
@@ -408,15 +406,18 @@ def test_outline_hours_precedence_merge_and_depends_filtering(tmp_path, monkeypa
     assert m_sql.skills == ["sql", "postgres"]
     assert m_sql.reaches == Level.CONFIDENT  # max(FAMILIAR, CONFIDENT)
     assert m_sql.must is True  # any(True, False)
-    assert m_sql.hours == pytest.approx(3.0)
-    assert m_sql.hours_measured is True
+    # 3.0 h measured < 14.0 h floor (NEW -> CONFIDENT) -> floored to 14.0 h, hours_measured=False
+    assert m_sql.hours == pytest.approx(14.0)
+    assert m_sql.hours_measured is False
 
     m_py = by_res["r_py"]
-    assert m_py.hours == pytest.approx(2.0)
-    assert m_py.hours_measured is True
+    # 2.0 h from words < 6.0 h floor (NEW -> FAMILIAR) -> floored to 6.0 h, hours_measured=False
+    assert m_py.hours == pytest.approx(6.0)
+    assert m_py.hours_measured is False
 
     m_cpa = by_res["r_cpa"]
-    assert m_cpa.hours == pytest.approx(14.5)
+    # Certification with no stated hours defaults to 20.0 h, hours_measured=False
+    assert m_cpa.hours == pytest.approx(20.0)
     assert m_cpa.hours_measured is False
 
     # Unknown IDs and self-dependency dropped; valid edges preserved
@@ -424,9 +425,9 @@ def test_outline_hours_precedence_merge_and_depends_filtering(tmp_path, monkeypa
     assert m_cpa.depends_on == [m_sql.id]
     assert m_py.depends_on == []
 
-    # Exactly one hours estimate call + one depends_on call
+    # Cert default 20h avoids an outline_hours call when no non-cert module is unmeasured
     tasks = [c["task"] for c in llm.structured_calls]
-    assert tasks == ["outline_hours", "outline_depends"]
+    assert tasks == ["outline_depends"]
 
 
 # ---------- blocks.py tests ----------

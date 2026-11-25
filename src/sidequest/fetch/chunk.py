@@ -150,6 +150,33 @@ def _merge_title(titles: list[str]) -> str:
         return "Section"
     if len(clean) == 1:
         return clean[0]
+
+    numbered_re = re.compile(
+        r"^(Lesson|Chapter|Module|Unit|Section|Part)\s+(\d+)\s*[:.\-–]?\s*(.*)$",
+        re.IGNORECASE,
+    )
+    parsed: list[tuple[str, str, str]] = []
+    for t in clean:
+        m = numbered_re.match(t)
+        if not m:
+            parsed = []
+            break
+        parsed.append((m.group(1).capitalize(), m.group(2), m.group(3).strip()))
+
+    if parsed and len({p[0] for p in parsed}) == 1:
+        label = parsed[0][0]
+        first_num, last_num = parsed[0][1], parsed[-1][1]
+        topics = [p[2] for p in parsed if p[2]]
+        if topics:
+            if len(topics) == 1:
+                topic_summary = topics[0]
+            elif len(topics) <= 3:
+                topic_summary = ", ".join(topics)
+            else:
+                topic_summary = f"{topics[0]} - {topics[-1]}"
+            return f"{label} {first_num}-{last_num}: {topic_summary}"
+        return f"{label} {first_num}-{last_num}"
+
     if len(clean) == 2:
         return f"{clean[0]} & {clean[1]}"
     return f"{clean[0]} - {clean[-1]}"
@@ -271,19 +298,93 @@ def _split_video(resource: Resource, min_minutes: float, max_minutes: float) -> 
     return [_merge_sections_group(g, is_video=True) for g in merged]
 
 
+def _split_text_balanced(
+    text: str,
+    *,
+    min_words: int,
+    max_words: int,
+) -> list[str]:
+    """Split oversized text on paragraph boundaries so each window sits in [min_words, max_words]."""
+    raw_paras = [p.strip() for p in re.split(r"\n\s*\n+", text.strip()) if p.strip()]
+    if len(raw_paras) <= 1 and "\n" in text:
+        raw_paras = [p.strip() for p in text.splitlines() if p.strip()]
+
+    total_w = sum(_word_count(p) for p in raw_paras)
+    if total_w <= max_words:
+        return [text.strip()] if text.strip() else []
+
+    max_k = max(1, total_w // max(1, min_words))
+    min_k = max(1, math.ceil(total_w / max(1, max_words)))
+    k = min(max_k, max(min_k, math.ceil(total_w / WINDOW_MAX_WORDS)))
+    if k <= 1:
+        return [text.strip()]
+
+    target_w = total_w / k
+    para_cap = max(min_words, min(max_words, int(round(target_w))))
+
+    paragraphs: list[str] = []
+    for p in raw_paras:
+        if _word_count(p) > para_cap:
+            paragraphs.extend(_split_long_paragraph(p, para_cap))
+        else:
+            paragraphs.append(p)
+
+    # Partition paragraphs sequentially into k groups, aiming for total_w / k per group
+    # while leaving at least min_words for each remaining group.
+    windows: list[list[str]] = []
+    idx = 0
+    n_paras = len(paragraphs)
+    rem_words = sum(_word_count(p) for p in paragraphs)
+
+    for grp_idx in range(k):
+        remaining_groups = k - grp_idx
+        if remaining_groups == 1:
+            windows.append(paragraphs[idx:])
+            break
+
+        ideal = rem_words / remaining_groups
+        min_reserve = (remaining_groups - 1) * min_words
+        cur: list[str] = []
+        cur_w = 0
+
+        while idx < n_paras:
+            pw = _word_count(paragraphs[idx])
+            left_after = rem_words - cur_w - pw
+            # Always keep enough paragraphs/words to satisfy remaining groups
+            if cur and left_after < min_reserve:
+                break
+            if cur and cur_w >= min_words and cur_w + pw > max_words:
+                break
+            if cur and cur_w >= min_words and abs((cur_w + pw) - ideal) > abs(cur_w - ideal):
+                break
+            cur.append(paragraphs[idx])
+            cur_w += pw
+            idx += 1
+
+        if not cur and idx < n_paras:
+            cur.append(paragraphs[idx])
+            cur_w += _word_count(paragraphs[idx])
+            idx += 1
+
+        rem_words -= cur_w
+        windows.append(cur)
+
+    return ["\n\n".join(w) for w in windows if w]
+
+
 def split(
     resource: Resource,
     *,
     min_minutes: float = 20.0,
     max_minutes: float = 45.0,
 ) -> list[Section]:
-    """Split/merge resource sections into study-sized blocks.
+    """Split/merge resource sections into study-sized blocks (20-45 min unless total < 20 min).
 
     - Video resources: 15-20 minute slices with timestamp anchors.
-    - Text/PDF/HTML resources: merge small adjacent sections toward [min_minutes, max_minutes],
-      and split oversized sections (> max_minutes) on paragraph boundaries into 1,500-2,500 word
-      windows. Reading time uses `words / 200 * 1.6`.
-    - Unreadable/empty resources: estimated sections sized to [min_minutes, max_minutes].
+    - Text/PDF/HTML/course resources: merge consecutive small sections across lessons
+      (preserving first section's anchor_url and joining titles) so every block is
+      [min_minutes, max_minutes], splitting oversized sections on paragraph boundaries.
+      Only a resource whose total is under min_minutes may yield one shorter block.
     """
     if resource.kind == "video":
         return _split_video(resource, min_minutes, max_minutes)
@@ -291,7 +392,16 @@ def split(
     if not resource.sections:
         if resource.duration_minutes > 0:
             total = resource.duration_minutes
-            target = min(max_minutes, max(min_minutes, 30.0))
+            if total < min_minutes:
+                return [
+                    Section(
+                        title=resource.title or "Study resource",
+                        anchor_url=resource.url,
+                        words=0,
+                        minutes=round(total, 1),
+                        text="",
+                    )
+                ]
             n = max(1, math.ceil(total / max_minutes))
             per = round(max(min_minutes, min(max_minutes, total / n)), 1) if n > 1 else round(total, 1)
             return [
@@ -329,25 +439,31 @@ def split(
             )
         )
 
-    # Step 1: merge small adjacent sections (< min_minutes) without exceeding max_minutes
+    total_words = sum(s.words for s in normalized)
+    total_minutes = minutes_for_words(total_words) if total_words > 0 else sum(s.minutes for s in normalized)
+    if total_minutes < min_minutes:
+        return [_merge_sections_group(normalized)]
+
+    # Step 1: merge consecutive small sections across lessons until each group >= min_minutes
     grouped: list[list[Section]] = []
     cur: list[Section] = []
     cur_min = 0.0
 
     for sec in normalized:
-        if sec.minutes > max_minutes:
-            if cur:
-                grouped.append(cur)
-                cur, cur_min = [], 0.0
-            grouped.append([sec])
-            continue
-
         if not cur:
             cur = [sec]
             cur_min = sec.minutes
-        elif cur_min < min_minutes and cur_min + sec.minutes <= max_minutes:
-            cur.append(sec)
-            cur_min += sec.minutes
+            continue
+
+        if cur_min < min_minutes:
+            has_splittable_text = bool(sec.text.strip() or any(s.text.strip() for s in cur))
+            if cur_min + sec.minutes <= max_minutes or has_splittable_text:
+                cur.append(sec)
+                cur_min += sec.minutes
+            else:
+                grouped.append(cur)
+                cur = [sec]
+                cur_min = sec.minutes
         else:
             grouped.append(cur)
             cur = [sec]
@@ -356,29 +472,50 @@ def split(
     if cur:
         grouped.append(cur)
 
-    # Fold a small trailing group into the previous group when it still fits within max_minutes
-    if len(grouped) >= 2:
+    # Fold any trailing group < min_minutes into the previous group so no block < min_minutes remains
+    while len(grouped) >= 2:
         last_min = sum(s.minutes for s in grouped[-1])
+        if last_min >= min_minutes:
+            break
         prev_min = sum(s.minutes for s in grouped[-2])
-        if last_min < min_minutes and prev_min + last_min <= max_minutes:
+        has_splittable_text = any(s.text.strip() for s in grouped[-2]) or any(s.text.strip() for s in grouped[-1])
+        if prev_min + last_min <= max_minutes or has_splittable_text:
             grouped[-2].extend(grouped[-1])
             grouped.pop()
+        else:
+            break
 
     merged_sections = [_merge_sections_group(g) for g in grouped]
 
-    # Step 2: split any oversized section (> max_minutes) on paragraph boundaries into 1,500-2,500 word windows
-    hard_cap_words = int(max_minutes / PRACTICE_FACTOR * WORDS_PER_MINUTE)
+    # Step 2: split any oversized section (> max_minutes) into [min_minutes, max_minutes] blocks
+    min_block_words = max(1, int(math.ceil((min_minutes / PRACTICE_FACTOR) * WORDS_PER_MINUTE)))
+    max_block_words = max(min_block_words, int(math.floor((max_minutes / PRACTICE_FACTOR) * WORDS_PER_MINUTE)))
+
     result: list[Section] = []
     for sec in merged_sections:
-        if sec.minutes <= max_minutes or not sec.text.strip():
+        if sec.minutes <= max_minutes:
             result.append(sec)
             continue
 
-        windows = _split_text_into_windows(
+        if not sec.text.strip():
+            n_parts = max(2, math.ceil(sec.minutes / max_minutes))
+            part_min = round(sec.minutes / n_parts, 1)
+            for i in range(1, n_parts + 1):
+                result.append(
+                    Section(
+                        title=f"{sec.title} (part {i}/{n_parts})",
+                        anchor_url=sec.anchor_url,
+                        words=0,
+                        minutes=part_min,
+                        text="",
+                    )
+                )
+            continue
+
+        windows = _split_text_balanced(
             sec.text,
-            min_words=WINDOW_MIN_WORDS,
-            max_words=WINDOW_MAX_WORDS,
-            hard_cap_words=hard_cap_words,
+            min_words=min_block_words,
+            max_words=max_block_words,
         )
         if len(windows) <= 1:
             result.append(sec)

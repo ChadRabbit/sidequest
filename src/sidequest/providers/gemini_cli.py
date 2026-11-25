@@ -9,18 +9,15 @@ Verified flags from `gemini --help` (Gemini CLI 0.66.0):
 - `--allowed-mcp-server-names ""`: restricts allowed MCP server names to empty
   so no MCP servers are permitted.
 - `-m <model>` / `--model <model>`: selects the model when configured.
-
-Note on `search()`:
-`gemini --help` (v0.66.0) only provides `--allowed-tools` (deprecated, auto-approves
-tools without confirmation) and `--approval-mode plan`, with no flag to restrict
-built-in tools exclusively to `google_web_search`. Therefore `search()` returns `[]`
-so untrusted queries never run with broader tools enabled.
+- `--policy <path>`: policy-engine file controlling tool decisions.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import shutil
+from pathlib import Path
 
 from ..models import ProbeResult, SearchHit
 from ._isolate import run_isolated
@@ -29,6 +26,25 @@ from .canary import run_canary
 from .quota import raise_if_quota
 
 _SHORT_PROMPT_FLAG = "Follow the instructions provided on stdin and respond directly."
+_SENTINEL_RE = re.compile(r"<<<JSON\s*(.*?)\s*JSON>>>", re.DOTALL)
+
+
+def _extract_json_array(raw: str) -> list:
+    """Extract a JSON array from sentinel-wrapped or fenced CLI text."""
+    match = _SENTINEL_RE.search(raw)
+    candidate = match.group(1).strip() if match else raw.strip()
+    if candidate.startswith("```"):
+        candidate = re.sub(r"^```(?:json)?\s*|\s*```$", "", candidate, flags=re.DOTALL).strip()
+    if not candidate.startswith("["):
+        start, end = candidate.find("["), candidate.rfind("]")
+        if start == -1 or end == -1 or end < start:
+            return []
+        candidate = candidate[start : end + 1]
+    try:
+        parsed = json.loads(candidate)
+    except json.JSONDecodeError:
+        return []
+    return parsed if isinstance(parsed, list) else []
 
 
 def _parse_gemini_json(stdout: str, stderr: str) -> str:
@@ -55,15 +71,26 @@ def _parse_gemini_json(stdout: str, stderr: str) -> str:
     raise ProviderError("gemini_cli JSON response missing 'response' field")
 
 
-def _deny_all_policy() -> "Path":
+def _deny_all_policy() -> Path:
     """Policy-engine file that denies all tools (written once into SIDEQUEST_HOME)."""
-    from pathlib import Path
-
     from ..db import home
 
     f = Path(home()) / "gemini-deny-all.toml"
     if not f.exists():
         f.write_text('[[rule]]\ntoolName = "*"\ndecision = "deny"\npriority = 999\n')
+    return f
+
+
+def _allow_search_policy() -> Path:
+    """Policy-engine file that allows ONLY google_web_search (written once into SIDEQUEST_HOME)."""
+    from ..db import home
+
+    f = Path(home()) / "gemini-allow-search.toml"
+    if not f.exists():
+        f.write_text(
+            '[[rule]]\ntoolName = "google_web_search"\ndecision = "allow"\npriority = 1000\n\n'
+            '[[rule]]\ntoolName = "*"\ndecision = "deny"\npriority = 999\n'
+        )
     return f
 
 
@@ -76,7 +103,8 @@ class GeminiCLIProvider:
         self.model = model
         self.executable = executable
 
-    def _build_argv(self) -> list[str]:
+    def _build_argv(self, *, policy_path: Path | str | None = None) -> list[str]:
+        policy = policy_path if policy_path is not None else _deny_all_policy()
         argv = [
             self.executable,
             "-p",
@@ -89,7 +117,7 @@ class GeminiCLIProvider:
             "-e",
             "none",  # no extensions
             "--policy",
-            str(_deny_all_policy()),  # deny every tool; if this file is rejected the CLI errors and the probe fails closed
+            str(policy),  # policy-engine file controlling tool execution
         ]
         if self.model:
             argv.extend(["-m", self.model])
@@ -102,7 +130,11 @@ class GeminiCLIProvider:
             if system.strip()
             else prompt
         )
-        rc, stdout, stderr = run_isolated(self._build_argv(), full_prompt, timeout_s=timeout_s)
+        rc, stdout, stderr = run_isolated(
+            self._build_argv(policy_path=_deny_all_policy()),
+            full_prompt,
+            timeout_s=timeout_s,
+        )
         if rc != 0:
             raise_if_quota("gemini_cli", stderr, stdout)
             detail = (stderr or stdout).strip()[:400]
@@ -110,8 +142,41 @@ class GeminiCLIProvider:
         return _parse_gemini_json(stdout, stderr)
 
     def search(self, query: str, *, max_results: int = 8) -> list[SearchHit]:
-        """Gemini CLI 0.66.0 lacks a strict search-only tool allowlist flag; return []."""
-        return []
+        """Web search with ONLY google_web_search allowed via policy file."""
+        if not query or not query.strip() or max_results <= 0:
+            return []
+        try:
+            prompt = (
+                f"Search the web for: {query.strip()}\n"
+                f"Return up to {max_results} results as a JSON list of {{title, url, snippet}} "
+                f"between <<<JSON and JSON>>>."
+            )
+            argv = self._build_argv(policy_path=_allow_search_policy())
+            rc, stdout, stderr = run_isolated(argv, prompt, timeout_s=120)
+            if rc != 0:
+                return []
+            raw_result = _parse_gemini_json(stdout, stderr)
+            items = _extract_json_array(raw_result)
+            hits: list[SearchHit] = []
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                url = str(item.get("url", "")).strip()
+                title = str(item.get("title", "")).strip()
+                if not title or not url.startswith(("http://", "https://")):
+                    continue
+                hits.append(
+                    SearchHit(
+                        title=title,
+                        url=url,
+                        snippet=str(item.get("snippet", "")).strip(),
+                    )
+                )
+                if len(hits) >= max_results:
+                    break
+            return hits
+        except Exception:
+            return []
 
     def probe(self) -> ProbeResult:
         """Check CLI installation, version, tiny JSON smoke test, and isolation canary."""

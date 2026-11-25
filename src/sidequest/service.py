@@ -253,14 +253,15 @@ def generate_module(
     if res is None:
         raise ValueError(f"Resource {mod.resource_id} not found for module {module_id}")
 
-    mod = mod.model_copy(update={"status": "generating", "error": ""})
+    guided_hint = mod.error if (not res.readable and mod.error == "Add your own resource for this skill") else ""
+    mod = mod.model_copy(update={"status": "generating", "error": guided_hint})
     store.put("module", mod.id, mod)
     cb(f"Generating blocks for {mod.title}", 0.25)
 
     try:
         blocks = list(tracks_blocks.generate(llm, mod, res))
     except QuotaError:
-        mod = mod.model_copy(update={"status": "outline", "error": ""})
+        mod = mod.model_copy(update={"status": "outline", "error": guided_hint})
         store.put("module", mod.id, mod)
         raise
     except Exception as exc:
@@ -271,7 +272,7 @@ def generate_module(
     for blk in blocks:
         store.put("block", blk.id, blk)
 
-    mod = mod.model_copy(update={"status": "ready", "error": ""})
+    mod = mod.model_copy(update={"status": "ready", "error": guided_hint})
     store.put("module", mod.id, mod)
 
     plan_ver = store_kv_get(store, "plan_version")
@@ -318,19 +319,92 @@ def build_plan(
         r.id: r for r in store_all(store, "resource", Resource) if r.origin == "user"
     }
 
+    discovery_log: list[dict[str, Any]] = []
+    supports_log = "log" in inspect.signature(tracks_discover.candidates).parameters
+
     total_gaps = len(gaps)
     for idx, gap in enumerate(gaps, start=1):
         pct = 0.1 + 0.4 * ((idx - 1) / max(total_gaps, 1))
         cb(f"Finding resources for {gap.name} ({idx}/{total_gaps})", pct)
-        found = list(tracks_discover.candidates(llm, gap, profile))
+        gap_attempts: list[dict[str, Any]] = []
+        if supports_log:
+            found = list(tracks_discover.candidates(llm, gap, profile, log=gap_attempts))
+        else:
+            found = list(tracks_discover.candidates(llm, gap, profile))
+            gap_attempts = [
+                {
+                    "url": r.url,
+                    "title": r.title,
+                    "origin": r.origin,
+                    "status": "selected",
+                    "reason": "selected",
+                    "readable": r.readable,
+                    "words": r.words,
+                }
+                for r in found
+            ]
         for res in found:
             resources_by_id[res.id] = res
             store.put("resource", res.id, res)
+        discovery_log.append(
+            {
+                "skill_id": gap.skill_id,
+                "name": gap.name,
+                "must": gap.must,
+                "category": gap.category,
+                "selected_count": len(found),
+                "selected_urls": [r.url for r in found],
+                "candidates": gap_attempts,
+            }
+        )
+
+    store.kv_set("last_discovery", discovery_log)
 
     cb("Outlining modules", 0.55)
     resources = list(resources_by_id.values())
-    modules = list(tracks_outline.outline(llm, gaps, resources, profile))
+    guided_resources: list[Resource] = []
+    outline_params = inspect.signature(tracks_outline.outline).parameters
+    if "out_resources" in outline_params:
+        modules = list(tracks_outline.outline(llm, gaps, resources, profile, out_resources=guided_resources))
+    else:
+        modules = list(tracks_outline.outline(llm, gaps, resources, profile))
+
+    for g_res in guided_resources:
+        resources_by_id[g_res.id] = g_res
+        store.put("resource", g_res.id, g_res)
+
+    # Safety net: never drop a must gap silently even if outline omitted it
+    covered_skills = {sid for mod in modules for sid in mod.skills}
+    gaps_by_skill = {g.skill_id: g for g in gaps}
+    for gap in gaps:
+        if gap.must and gap.skill_id not in covered_skills:
+            fallback_res = tracks_outline.guided_resource(gap)
+            resources_by_id[fallback_res.id] = fallback_res
+            store.put("resource", fallback_res.id, fallback_res)
+            floor = tracks_outline._hours_floor([gap])
+            hrs = tracks_outline.DEFAULT_CERT_HOURS if gap.category in ("certification", "license") else max(floor, 6.0)
+            modules.append(
+                Module(
+                    id=f"mod-{fallback_res.id}",
+                    title=fallback_res.title,
+                    resource_id=fallback_res.id,
+                    skills=[gap.skill_id],
+                    reaches=gap.target,
+                    hours=hrs,
+                    hours_measured=False,
+                    depends_on=[],
+                    must=True,
+                    status="outline",
+                    error=tracks_outline.GUIDED_ERROR_HINT,
+                )
+            )
+            covered_skills.add(gap.skill_id)
+
     for mod in modules:
+        if mod.resource_id not in resources_by_id:
+            g_res = tracks_outline.guided_resource_for_module(mod, gaps_by_skill)
+            resources_by_id[g_res.id] = g_res
+            store.put("resource", g_res.id, g_res)
         store.put("module", mod.id, mod)
 
     if previous is None:
