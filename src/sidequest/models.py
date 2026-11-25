@@ -205,7 +205,7 @@ class Weakness(BaseModel):
 # ---------- background jobs and UI views ----------
 class Job(BaseModel):
     id: str
-    kind: Literal["onboard", "plan", "generate_module", "grade", "hint"]
+    kind: Literal["onboard", "plan", "generate_module", "grade", "hint", "testout", "watch", "positioning"]
     status: Literal["queued", "running", "paused", "done", "failed"] = "queued"
     step: str = ""
     progress: float = 0.0
@@ -217,7 +217,7 @@ class Job(BaseModel):
 
 
 class ProbeResult(BaseModel):
-    name: Literal["claude_cli", "gemini_cli", "openai_compat"]
+    name: Literal["claude_cli", "gemini_cli", "openai_compat", "codex_cli", "agy", "anthropic"]
     installed: bool
     version: str = ""
     isolation_ok: bool = False
@@ -225,7 +225,7 @@ class ProbeResult(BaseModel):
 
 
 class ProviderConfig(BaseModel):
-    name: Literal["claude_cli", "gemini_cli", "openai_compat"]
+    name: Literal["claude_cli", "gemini_cli", "openai_compat", "codex_cli", "agy", "anthropic"]
     model: str = ""
     base_url: str = Field("", description="openai_compat only, e.g. http://127.0.0.1:11434/v1 for Ollama")
     api_key_env: str = Field("", description="Name of the env var holding the key; keys are never stored in the DB")
@@ -244,3 +244,128 @@ class SearchHit(BaseModel):
     title: str
     url: str
     snippet: str = ""
+
+
+# ---------- v2.5: posting decoder, progress ----------
+class DecodedRequirement(BaseModel):
+    requirement: Requirement
+    quote_verified: bool
+    level: Level
+    proof: ProofStatus
+    gap_type: Literal["met", "studyable", "unproven_claim", "gate"]
+    module_ids: list[str] = Field(default_factory=list, description="Plan modules that cover it")
+    mirror_phrase: str = Field("", description="Exact posting phrase to use, only when proof is self_check or better")
+
+
+class DecodedPosting(BaseModel):
+    posting_id: str
+    title: str
+    company: str
+    match_line: str = Field(description="e.g. 'Must-haves: 3 defended / 4 in your plan / 9 total; missing license: CPC'")
+    must_total: int
+    must_defended: int
+    must_in_plan: int
+    gates: list[str] = Field(default_factory=list)
+    items: list[DecodedRequirement]
+
+
+class ProgressPoint(BaseModel):
+    week_start: date
+    blocks_passed: int
+    hours: float
+    skills_by_proof: dict[str, int] = Field(description="counts per ProofStatus")
+    posting_fit: dict[str, int] = Field(default_factory=dict, description="posting_id -> must-haves defended")
+
+
+# ---------- v2.5: field watch ----------
+SourceKind = Literal["page_diff", "github_releases", "registry", "vendor_rss", "saved_posting", "hn", "reddit", "telegram_public", "telegram_login", "rss", "youtube"]
+
+
+class WatchSource(BaseModel):
+    id: str
+    kind: SourceKind
+    tier: Literal["official", "community"]
+    target: str = Field(description="URL, feed URL, 'owner/repo', 'pypi:pkg', subreddit name, channel name, or HN query")
+    label: str = ""
+    plan_entity: str = Field("", description="module/resource/skill id this source is pinned to, if any")
+    enabled: bool = True
+    proposed_by: Literal["system", "user"] = "system"
+    last_checked: datetime | None = None
+    state: dict = Field(default_factory=dict, description="etag, last item ids, last outline hash, etc.")
+
+
+class WatchItem(BaseModel):
+    id: str = Field(description="sha256 of canonical_url or source+native id")
+    source_id: str
+    platform: str = Field(description="e.g. 'reddit', 'hn', 'telegram', 'github', 'official'")
+    author: str = ""
+    url: str
+    canonical_url: str = Field("", description="outbound link it points to, normalised; else url")
+    title: str = ""
+    text: str = Field("", description="Never sent to a model when platform == 'reddit'")
+    score: int = 0
+    simhash: str = ""
+    published_at: datetime | None = None
+    fetched_at: datetime
+
+
+class Signal(BaseModel):
+    id: str
+    item_ids: list[str]
+    target_kind: Literal["module", "resource", "tool", "cert", "skill"]
+    target_id: str
+    event: Literal["retired", "deprecated", "major_release", "minor_release", "superseded", "endorsement", "warning", "posting_closed", "dead_link"]
+    tier: Literal["official", "community"]
+    independent_sources: int
+    platforms: list[str] = Field(default_factory=list)
+    first_seen: datetime
+    last_seen: datetime
+    agree: int = 0
+    disagree: int = 0
+    summary: str = Field("", description="one plain sentence; never copied from Reddit text")
+    alternative_resource_id: str = ""
+
+
+class Proposal(BaseModel):
+    id: str
+    signal_id: str
+    impact: Literal["hard", "replaces", "integrates", "fyi"]
+    title: str
+    plan_effect: str = Field(description="e.g. '+15 min pushes Module 4 back a day' or 'Swap Module 5 resource'")
+    status: Literal["open", "accepted", "declined", "snoozed"] = "open"
+    available_from: date = Field(description="sprint boundary when it may be applied; today for hard")
+    created_at: datetime
+
+
+class WeeklyBrief(BaseModel):
+    week_start: date
+    items: list[Proposal] = Field(default_factory=list, description="0-3")
+    radar: list[Signal] = Field(default_factory=list, description="uncorroborated community signals")
+    message: str = Field("", description="e.g. 'Nothing changed this week that affects your plan'")
+    llm_calls: int = 0
+
+
+# ---------- Increment 1: jobs and outcomes ----------
+class Application(BaseModel):
+    id: str
+    posting_id: str
+    status: Literal["saved", "applied", "screen", "interview", "offer", "rejected", "withdrawn"] = "saved"
+    applied_on: date | None = None
+    updated_on: date | None = None
+    notes: str = ""
+    topics: list[str] = Field(default_factory=list, description="what came up in screens/interviews")
+
+
+class Advisory(BaseModel):
+    id: str
+    text: str
+    action: Literal["swap_blocks_to_positioning", "add_interview_prep", "review_targets", "none"] = "none"
+    created_at: datetime
+    dismissed: bool = False
+
+
+class PositioningKit(BaseModel):
+    posting_id: str
+    resume_bullets: list[str] = Field(description="Only from defended / artifact_backed proof")
+    talking_points: list[str]
+    words_to_use: list[str]

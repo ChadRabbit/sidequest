@@ -1,0 +1,706 @@
+"""Orchestration services called by background job handlers and API routes."""
+
+from __future__ import annotations
+
+import importlib
+import inspect
+import re
+import sys
+from collections.abc import Callable
+from datetime import date, timedelta
+from typing import Any, Literal, TypeVar
+
+from pydantic import BaseModel
+
+from .db import Store, now
+from .models import (
+    Attempt,
+    Block,
+    Gap,
+    Job,
+    Module,
+    Plan,
+    Posting,
+    Profile,
+    ProofStatus,
+    Resource,
+    Skill,
+    SkillState,
+    TodayCard,
+    Weakness,
+)
+from .providers.base import LLM, QuotaError
+
+ProgressCallback = Callable[[str, float], None]
+SubmitJobFn = Callable[[str, dict[str, Any]], Job]
+_T = TypeVar("_T", bound=BaseModel)
+
+
+def store_get(store: Store, kind: str, item_id: str, model: type[_T]) -> _T | None:
+    """Thread-safe wrapper around `Store.get` (which does not lock internally)."""
+    lock = getattr(store, "_lock", None)
+    if lock is not None:
+        with lock:
+            return store.get(kind, item_id, model)
+    return store.get(kind, item_id, model)
+
+
+def store_all(store: Store, kind: str, model: type[_T]) -> list[_T]:
+    """Thread-safe wrapper around `Store.all` (which does not lock internally)."""
+    lock = getattr(store, "_lock", None)
+    if lock is not None:
+        with lock:
+            return store.all(kind, model)
+    return store.all(kind, model)
+
+
+def store_kv_get(store: Store, key: str, default: Any = None) -> Any:
+    """Thread-safe wrapper around `Store.kv_get` (which does not lock internally)."""
+    lock = getattr(store, "_lock", None)
+    if lock is not None:
+        with lock:
+            return store.kv_get(key, default)
+    return store.kv_get(key, default)
+
+_DATE_RE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
+_NUMBER_RE = re.compile(r"\b(\d+(?:\.\d+)?)\b")
+
+
+def _import(dotted: str) -> Any:
+    """Import a submodule lazily while honoring monkeypatches on parent pkg or sys.modules."""
+    parent_name, attr = dotted.rsplit(".", 1)
+    parent = sys.modules.get(parent_name)
+    if parent is not None and hasattr(parent, attr):
+        return getattr(parent, attr)
+    if dotted in sys.modules:
+        return sys.modules[dotted]
+    return importlib.import_module(dotted)
+
+
+def _noop_progress(_step: str, _pct: float) -> None:
+    return None
+
+
+def _parse_deadline(raw: Any) -> date | None:
+    if raw is None or raw == "":
+        return None
+    if isinstance(raw, date):
+        return raw
+    if isinstance(raw, str):
+        return date.fromisoformat(raw.strip())
+    raise ValueError(f"Invalid deadline: {raw!r}")
+
+
+def _populate_plan_block_ids(store: Store, plan: Plan) -> Plan:
+    """Attach generated block IDs in sequence order to each sprint in `plan`."""
+    blocks = store_all(store, "block", Block)
+    by_mod: dict[str, list[Block]] = {}
+    for blk in blocks:
+        by_mod.setdefault(blk.module_id, []).append(blk)
+    for mod_blocks in by_mod.values():
+        mod_blocks.sort(key=lambda b: (b.seq, b.id))
+
+    updated_sprints = []
+    for sprint in plan.sprints:
+        b_ids = [b.id for mid in sprint.module_ids for b in by_mod.get(mid, [])]
+        updated_sprints.append(sprint.model_copy(update={"block_ids": b_ids}))
+    return plan.model_copy(update={"sprints": updated_sprints})
+
+
+def onboard(
+    store: Store,
+    llm: LLM,
+    payload: dict[str, Any],
+    progress: ProgressCallback | None = None,
+) -> dict[str, Any]:
+    """Run onboarding: strip contacts, read postings, extract/canonicalise requirements, claim skills."""
+    cb = progress or _noop_progress
+    profile_resume = _import("sidequest.profile.resume")
+    profile_skills = _import("sidequest.profile.skills")
+    targets_req = _import("sidequest.targets.requirements")
+    targets_canon = _import("sidequest.targets.canon")
+    fetch_extract = _import("sidequest.fetch.extract")
+
+    cb("Cleaning contact details from background", 0.05)
+    bg_text = str(payload.get("background_text") or "")
+    clean_text = profile_resume.strip_contacts(bg_text)
+
+    profile = Profile(
+        background_text=bg_text,
+        clean_text=clean_text,
+        role=str(payload.get("role") or "").strip(),
+        seniority=payload.get("seniority") or "mid",
+        region=str(payload.get("region") or "").strip(),
+        hours_per_week=float(payload.get("hours_per_week") or 6.0),
+        deadline=_parse_deadline(payload.get("deadline")),
+        created_at=now(),
+    )
+    store.put("profile", "me", profile)
+
+    # Clear previous onboarding target state so re-onboarding starts cleanly.
+    for kind in ("posting", "skill", "skill_state", "gap"):
+        store.clear(kind)
+
+    raw_postings = list(payload.get("postings") or [])
+    postings: list[Posting] = []
+    for idx, item in enumerate(raw_postings, start=1):
+        url = str(item.get("url") or "").strip()
+        text = str(item.get("text") or "").strip()
+        title = str(item.get("title") or "").strip()
+        company = str(item.get("company") or "").strip()
+
+        if not text and url:
+            cb(f"Fetching posting ({idx}/{len(raw_postings)})", 0.1)
+            res = fetch_extract.read(url, store=store)
+            if not res.readable or not res.sections:
+                raise ValueError(
+                    f"Could not read posting URL {url}; paste the posting text instead."
+                )
+            text = "\n\n".join(sec.text for sec in res.sections if sec.text).strip()
+            title = title or res.title
+            company = company or res.publisher
+
+        if not text:
+            continue
+
+        postings.append(
+            Posting(
+                id=f"post_{idx}",
+                source="pasted",
+                url=url,
+                title=title or f"Posting {idx}",
+                company=company,
+                text=text,
+            )
+        )
+
+    if not postings:
+        raise ValueError("Provide at least one job posting (text or readable URL).")
+
+    req_names: list[str] = []
+    for idx, posting in enumerate(postings, start=1):
+        pct = 0.15 + 0.35 * ((idx - 1) / max(len(postings), 1))
+        cb(f"Extracting requirements ({idx}/{len(postings)})", pct)
+        reqs = list(targets_req.extract(llm, posting))
+        posting.requirements = reqs
+        for req in reqs:
+            if req.name and req.name not in req_names:
+                req_names.append(req.name)
+
+    cb("Merging duplicate skills across postings", 0.55)
+    canon_map: dict[str, Skill] = dict(targets_canon.canonicalise(llm, req_names, []))
+    canon_lower = {k.lower(): v for k, v in canon_map.items()}
+    skills_by_id: dict[str, Skill] = {}
+
+    for skill in canon_map.values():
+        skills_by_id[skill.id] = skill
+
+    for posting in postings:
+        updated_reqs = []
+        for req in posting.requirements:
+            matched = canon_map.get(req.name) or canon_lower.get(req.name.lower())
+            if matched is not None:
+                skills_by_id[matched.id] = matched
+                updated_reqs.append(
+                    req.model_copy(update={"skill_id": matched.id, "name": matched.name})
+                )
+            else:
+                if req.skill_id and req.skill_id not in skills_by_id:
+                    skills_by_id[req.skill_id] = Skill(id=req.skill_id, name=req.name)
+                updated_reqs.append(req)
+        posting.requirements = updated_reqs
+        store.put("posting", posting.id, posting)
+
+    canonical_skills = list(skills_by_id.values())
+    for skill in canonical_skills:
+        store.put("skill", skill.id, skill)
+
+    cb("Assessing your starting skill levels", 0.8)
+    states = list(profile_skills.claimed_skills(llm, profile, canonical_skills))
+    seen_ids: set[str] = set()
+    for state in states:
+        store.put("skill_state", state.skill_id, state)
+        seen_ids.add(state.skill_id)
+    for skill in canonical_skills:
+        if skill.id not in seen_ids:
+            store.put(
+                "skill_state",
+                skill.id,
+                SkillState(skill_id=skill.id, name=skill.name),
+            )
+
+    cb("Skills ready for review", 1.0)
+    return {
+        "postings": len(postings),
+        "skills": len(canonical_skills),
+    }
+
+
+def generate_module(
+    store: Store,
+    llm: LLM,
+    module_id: str,
+    progress: ProgressCallback | None = None,
+) -> dict[str, Any]:
+    """Generate and persist blocks for one module, updating module and current plan."""
+    cb = progress or _noop_progress
+    tracks_blocks = _import("sidequest.tracks.blocks")
+
+    mod = store_get(store, "module", module_id, Module)
+    if mod is None:
+        raise ValueError(f"Module {module_id} not found")
+    res = store_get(store, "resource", mod.resource_id, Resource)
+    if res is None:
+        raise ValueError(f"Resource {mod.resource_id} not found for module {module_id}")
+
+    mod = mod.model_copy(update={"status": "generating", "error": ""})
+    store.put("module", mod.id, mod)
+    cb(f"Generating blocks for {mod.title}", 0.25)
+
+    try:
+        blocks = list(tracks_blocks.generate(llm, mod, res))
+    except QuotaError:
+        mod = mod.model_copy(update={"status": "outline", "error": ""})
+        store.put("module", mod.id, mod)
+        raise
+    except Exception as exc:
+        mod = mod.model_copy(update={"status": "failed", "error": str(exc)})
+        store.put("module", mod.id, mod)
+        raise
+
+    for blk in blocks:
+        store.put("block", blk.id, blk)
+
+    mod = mod.model_copy(update={"status": "ready", "error": ""})
+    store.put("module", mod.id, mod)
+
+    plan_ver = store_kv_get(store, "plan_version")
+    if plan_ver is not None:
+        plan = store_get(store, "plan", str(plan_ver), Plan)
+        if plan is not None:
+            plan = _populate_plan_block_ids(store, plan)
+            store.put("plan", str(plan.version), plan)
+
+    cb(f"Prepared {mod.title}", 1.0)
+    return {"module_id": mod.id, "blocks": len(blocks)}
+
+
+def build_plan(
+    store: Store,
+    llm: LLM,
+    progress: ProgressCallback | None = None,
+    *,
+    submit_fn: SubmitJobFn | None = None,
+    reason: str = "initial",
+    previous: Plan | None = None,
+) -> dict[str, Any]:
+    """Build the full plan: gaps -> discover -> outline -> build_plan -> sprint 1 blocks -> enqueue rest."""
+    cb = progress or _noop_progress
+    targets_gaps = _import("sidequest.targets.gaps")
+    tracks_discover = _import("sidequest.tracks.discover")
+    tracks_outline = _import("sidequest.tracks.outline")
+    planner_plan = _import("sidequest.planner.plan")
+
+    profile = store_get(store, "profile", "me", Profile)
+    if profile is None:
+        raise ValueError("Profile not found; complete onboarding first.")
+
+    postings = store_all(store, "posting", Posting)
+    states = store_all(store, "skill_state", SkillState)
+
+    cb("Identifying skill gaps", 0.05)
+    gaps = list(targets_gaps.gaps(postings, states))
+    store.clear("gap")
+    for gap in gaps:
+        store.put("gap", gap.skill_id, gap)
+
+    resources_by_id: dict[str, Resource] = {
+        r.id: r for r in store_all(store, "resource", Resource) if r.origin == "user"
+    }
+
+    total_gaps = len(gaps)
+    for idx, gap in enumerate(gaps, start=1):
+        pct = 0.1 + 0.4 * ((idx - 1) / max(total_gaps, 1))
+        cb(f"Finding resources for {gap.name} ({idx}/{total_gaps})", pct)
+        found = list(tracks_discover.candidates(llm, gap, profile))
+        for res in found:
+            resources_by_id[res.id] = res
+            store.put("resource", res.id, res)
+
+    cb("Outlining modules", 0.55)
+    resources = list(resources_by_id.values())
+    modules = list(tracks_outline.outline(llm, gaps, resources, profile))
+    for mod in modules:
+        store.put("module", mod.id, mod)
+
+    if previous is None:
+        prev_ver = store_kv_get(store, "plan_version")
+        if prev_ver is not None:
+            previous = store_get(store, "plan", str(prev_ver), Plan)
+
+    existing_blocks = store_all(store, "block", Block)
+    cb("Scheduling 1-week sprints", 0.65)
+    plan = planner_plan.build_plan(
+        modules,
+        profile,
+        date.today(),
+        previous=previous,
+        reason=reason,
+        blocks=existing_blocks,
+    )
+    store.put("plan", str(plan.version), plan)
+    store.kv_set("plan_version", plan.version)
+
+    mod_by_id = {m.id: m for m in modules}
+    sprint1_ids = list(plan.sprints[0].module_ids) if plan.sprints else []
+    sprint1_set = set(sprint1_ids)
+
+    for idx, mid in enumerate(sprint1_ids, start=1):
+        mod = mod_by_id.get(mid)
+        if mod is None or mod.status == "ready":
+            continue
+        pct = 0.7 + 0.25 * ((idx - 1) / max(len(sprint1_ids), 1))
+        cb(f"Building Sprint 1 module {mod.title} ({idx}/{len(sprint1_ids)})", pct)
+        generate_module(store, llm, mid)
+
+    plan = _populate_plan_block_ids(store, plan)
+    store.put("plan", str(plan.version), plan)
+
+    rest_ids = [mid for mid in plan.module_order if mid not in sprint1_set]
+    for m in modules:
+        if m.id not in sprint1_set and m.id not in rest_ids:
+            rest_ids.append(m.id)
+
+    enqueued = 0
+    if submit_fn is not None:
+        for mid in rest_ids:
+            mod = store_get(store, "module", mid, Module)
+            if mod is not None and mod.status != "ready":
+                submit_fn("generate_module", {"module_id": mid})
+                enqueued += 1
+
+    cb("Plan ready", 1.0)
+    return {
+        "plan_version": plan.version,
+        "modules": len(modules),
+        "sprints": len(plan.sprints),
+        "enqueued_modules": enqueued,
+    }
+
+
+def adjust_plan(
+    store: Store,
+    llm: LLM,
+    choice: Literal["extend", "add_hours", "narrow"],
+    value: str | float | int | None = None,
+    progress: ProgressCallback | None = None,
+    *,
+    submit_fn: SubmitJobFn | None = None,
+) -> dict[str, Any]:
+    """Apply a feasibility adjustment (extend, add_hours, or narrow) and rebuild sprints."""
+    cb = progress or _noop_progress
+    planner_plan = _import("sidequest.planner.plan")
+
+    profile = store_get(store, "profile", "me", Profile)
+    if profile is None:
+        raise ValueError("Profile not found; complete onboarding first.")
+
+    prev_ver = store_kv_get(store, "plan_version")
+    previous = store_get(store, "plan", str(prev_ver), Plan) if prev_ver is not None else None
+    today_d = date.today()
+
+    cb("Applying plan adjustment", 0.15)
+    if choice == "extend":
+        new_deadline: date
+        if isinstance(value, str):
+            m = _DATE_RE.search(value)
+            if m:
+                new_deadline = date.fromisoformat(m.group(1))
+            else:
+                new_deadline = (profile.deadline or (today_d + timedelta(days=84))) + timedelta(weeks=4)
+        elif isinstance(value, (int, float)):
+            base = profile.deadline or (today_d + timedelta(days=84))
+            new_deadline = base + timedelta(weeks=max(1, int(value)))
+        else:
+            base = profile.deadline or (today_d + timedelta(days=84))
+            new_deadline = base + timedelta(weeks=4)
+        profile = profile.model_copy(update={"deadline": new_deadline})
+        store.put("profile", "me", profile)
+
+    elif choice == "add_hours":
+        delta = 2.0
+        if isinstance(value, (int, float)):
+            delta = float(value)
+        elif isinstance(value, str):
+            m = _NUMBER_RE.search(value)
+            if m:
+                delta = float(m.group(1))
+        new_hpw = max(1.0, float(profile.hours_per_week) + delta)
+        profile = profile.model_copy(update={"hours_per_week": new_hpw})
+        store.put("profile", "me", profile)
+
+    elif choice == "narrow":
+        modules = store_all(store, "module", Module)
+        blocks = store_all(store, "block", Block)
+        protected_mods: set[str] = {
+            b.module_id for b in blocks if b.status in ("in_progress", "passed")
+        }
+        if previous is not None:
+            for s in previous.sprints:
+                if s.locked or s.start <= today_d:
+                    protected_mods.update(s.module_ids)
+
+        top_k: int | None = None
+        if isinstance(value, int):
+            top_k = value
+        elif isinstance(value, float):
+            top_k = int(value)
+        elif isinstance(value, str):
+            m = _NUMBER_RE.search(value)
+            if m:
+                top_k = int(float(m.group(1)))
+
+        order_rank = (
+            {mid: i for i, mid in enumerate(previous.module_order)}
+            if previous is not None
+            else {}
+        )
+        ordered_mods = sorted(modules, key=lambda m: (order_rank.get(m.id, 999999), m.id))
+
+        kept_ids: set[str] = set(protected_mods)
+        must_kept = 0
+        for m in ordered_mods:
+            if not m.must:
+                continue
+            if m.id in kept_ids:
+                must_kept += 1
+                continue
+            if top_k is None or must_kept < top_k:
+                kept_ids.add(m.id)
+                must_kept += 1
+
+        for m in modules:
+            if m.id not in kept_ids:
+                store.delete("module", m.id)
+                for b in blocks:
+                    if b.module_id == m.id:
+                        store.delete("block", b.id)
+    else:
+        raise ValueError(f"Unknown adjustment choice: {choice!r}")
+
+    modules = store_all(store, "module", Module)
+    blocks = store_all(store, "block", Block)
+
+    cb("Rebuilding sprints", 0.45)
+    plan = planner_plan.build_plan(
+        modules,
+        profile,
+        today_d,
+        previous=previous,
+        reason=f"adjust:{choice}",
+        blocks=blocks,
+    )
+    store.put("plan", str(plan.version), plan)
+    store.kv_set("plan_version", plan.version)
+
+    mod_by_id = {m.id: m for m in modules}
+    sprint1_ids = list(plan.sprints[0].module_ids) if plan.sprints else []
+    for idx, mid in enumerate(sprint1_ids, start=1):
+        mod = mod_by_id.get(mid)
+        if mod is not None and mod.status != "ready":
+            pct = 0.55 + 0.35 * ((idx - 1) / max(len(sprint1_ids), 1))
+            cb(f"Generating blocks for {mod.title}", pct)
+            generate_module(store, llm, mid)
+
+    plan = _populate_plan_block_ids(store, plan)
+    store.put("plan", str(plan.version), plan)
+
+    if submit_fn is not None:
+        sprint1_set = set(sprint1_ids)
+        for mid in plan.module_order:
+            if mid in sprint1_set:
+                continue
+            mod = store_get(store, "module", mid, Module)
+            if mod is not None and mod.status != "ready":
+                submit_fn("generate_module", {"module_id": mid})
+
+    cb("Plan updated", 1.0)
+    return {
+        "plan_version": plan.version,
+        "fits": plan.feasibility.fits,
+    }
+
+
+def grade_block(
+    store: Store,
+    llm: LLM,
+    block_id: str,
+    answer: str,
+    progress: ProgressCallback | None = None,
+) -> dict[str, Any]:
+    """Grade a block answer, update escape state, record/close weaknesses, and update skills."""
+    cb = progress or _noop_progress
+    proof_grade = _import("sidequest.proof.grade")
+    proof_weakness = _import("sidequest.proof.weakness")
+    proof_skills = _import("sidequest.proof.skills")
+    planner_escape = _import("sidequest.planner.escape")
+
+    block = store_get(store, "block", block_id, Block)
+    if block is None:
+        raise ValueError(f"Block {block_id} not found")
+    mod = store_get(store, "module", block.module_id, Module)
+    if mod is None:
+        raise ValueError(f"Module {block.module_id} not found")
+
+    cb("Grading your answer against the rubric", 0.25)
+    attempt: Attempt = proof_grade.grade(llm, block, answer)
+    store.put("attempt", attempt.id, attempt)
+
+    cb("Updating block progress", 0.55)
+    updated_block: Block = planner_escape.after_attempt(block, attempt.passed)
+    store.put("block", updated_block.id, updated_block)
+
+    cb("Updating weaknesses and skill proof", 0.8)
+    existing_weaknesses = store_all(store, "weakness", Weakness)
+    if attempt.passed:
+        close_params = inspect.signature(proof_weakness.close_passed).parameters
+        if "module" in close_params:
+            closed = proof_weakness.close_passed(existing_weaknesses, attempt, updated_block, module=mod)
+        else:
+            closed = proof_weakness.close_passed(existing_weaknesses, attempt, updated_block)
+        for w in closed:
+            store.put("weakness", w.id, w)
+    else:
+        for w in proof_weakness.record(attempt, updated_block, mod):
+            store.put("weakness", w.id, w)
+
+    states = store_all(store, "skill_state", SkillState)
+    modules = store_all(store, "module", Module)
+    apply_params = inspect.signature(proof_skills.apply_attempt).parameters
+    if "blocks" in apply_params:
+        all_blocks = store_all(store, "block", Block)
+        updated_states = proof_skills.apply_attempt(states, updated_block, attempt, modules, blocks=all_blocks)
+    else:
+        updated_states = proof_skills.apply_attempt(states, updated_block, attempt, modules)
+    for st in updated_states:
+        store.put("skill_state", st.skill_id, st)
+
+    cb("Grading complete", 1.0)
+    return {
+        "attempt": attempt.model_dump(mode="json"),
+        "block": updated_block.model_dump(mode="json"),
+    }
+
+
+def generate_hint(
+    store: Store,
+    llm: LLM,
+    block_id: str,
+    progress: ProgressCallback | None = None,
+) -> dict[str, Any]:
+    """Generate a concise hint for a block without revealing the complete answer."""
+    cb = progress or _noop_progress
+    block = store_get(store, "block", block_id, Block)
+    if block is None:
+        raise ValueError(f"Block {block_id} not found")
+
+    cb("Preparing hint", 0.3)
+    criteria_lines = "\n".join(f"- {c.text}" for c in block.rubric.criteria)
+    hint_text = llm.text(
+        "Give a brief, practical 2-sentence hint for the learner. Address them as 'you'. Do not give away the full answer.",
+        f"Block: {block.title}\nPrompt: {block.prompt}\nRubric criteria:\n{criteria_lines}",
+        task="hint",
+    )
+    cb("Hint ready", 1.0)
+    return {"block_id": block_id, "hint": hint_text.strip()}
+
+
+def build_today_card(
+    block: Block,
+    *,
+    module: Module | None,
+    resource: Resource | None,
+    gaps_by_skill: dict[str, Gap],
+    total_postings: int,
+) -> TodayCard:
+    """Assemble a TodayCard from a Block and its module, resource, and gap provenance."""
+    module_title = module.title if module is not None else block.module_id
+    resource_title = resource.title if resource is not None else ""
+
+    matching_gaps = [
+        gaps_by_skill[sid]
+        for sid in (module.skills if module is not None else [])
+        if sid in gaps_by_skill
+    ]
+    if matching_gaps:
+        best_gap = max(matching_gaps, key=lambda g: g.posting_count)
+        asked_count = best_gap.posting_count
+        total_count = best_gap.total_postings or total_postings
+    else:
+        asked_count = 0
+        total_count = total_postings
+
+    criteria_count = sum(1 for c in block.rubric.criteria if c.must) or len(block.rubric.criteria)
+    proof_label: ProofStatus = "defended" if block.grounded else "self_check"
+
+    return TodayCard(
+        block=block,
+        module_title=module_title,
+        resource_title=resource_title,
+        why=f"Asked by {asked_count} of your {total_count} saved postings",
+        done_when=f"Answer one scenario question that meets {criteria_count} criteria",
+        proof_label=proof_label,
+    )
+
+
+def assemble_today_cards(
+    store: Store,
+    *,
+    minutes: Literal[20, 45, 90] = 45,
+    low_energy: bool = False,
+    today_date: date | None = None,
+) -> list[TodayCard]:
+    """Select today's blocks via planner.today and assemble TodayCard views."""
+    planner_today = _import("sidequest.planner.today")
+
+    plan_ver = store_kv_get(store, "plan_version")
+    if plan_ver is None:
+        return []
+    plan = store_get(store, "plan", str(plan_ver), Plan)
+    if plan is None:
+        return []
+
+    modules = store_all(store, "module", Module)
+    blocks = store_all(store, "block", Block)
+    weaknesses = store_all(store, "weakness", Weakness)
+    resources = store_all(store, "resource", Resource)
+    gaps = store_all(store, "gap", Gap)
+    postings = store_all(store, "posting", Posting)
+
+    selected = planner_today.today(
+        plan,
+        modules,
+        blocks,
+        minutes=minutes,
+        low_energy=low_energy,
+        weaknesses=weaknesses,
+        today=today_date or date.today(),
+    )
+
+    mod_by_id = {m.id: m for m in modules}
+    res_by_id = {r.id: r for r in resources}
+    gaps_by_skill = {g.skill_id: g for g in gaps}
+    total_postings = gaps[0].total_postings if gaps else len(postings)
+
+    return [
+        build_today_card(
+            blk,
+            module=mod_by_id.get(blk.module_id),
+            resource=res_by_id.get(mod_by_id[blk.module_id].resource_id)
+            if blk.module_id in mod_by_id
+            else None,
+            gaps_by_skill=gaps_by_skill,
+            total_postings=total_postings,
+        )
+        for blk in selected
+    ]

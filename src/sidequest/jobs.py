@@ -1,0 +1,323 @@
+"""Persistent single-worker background job queue with pause/resume and SSE notifications."""
+
+from __future__ import annotations
+
+import asyncio
+import queue
+import threading
+import uuid
+from collections.abc import Callable
+from typing import Any
+
+from . import service
+from .db import Store, now
+from .models import Job
+from .providers.base import LLM, ProviderError, QuotaError
+
+LLMFactory = Callable[[Store], LLM]
+_STOP = "__SIDEQUEST_JOB_STOP__"
+
+
+def _default_llm_factory(store: Store) -> LLM:
+    from .providers.registry import get_llm
+
+    return get_llm(store)
+
+
+class JobQueue:
+    """Single background worker thread executing persisted jobs in FIFO order."""
+
+    def __init__(
+        self,
+        store: Store,
+        llm_factory: LLMFactory | None = None,
+        *,
+        run_inline: bool = False,
+    ) -> None:
+        self.store = store
+        self.llm_factory: LLMFactory = llm_factory or _default_llm_factory
+        self.run_inline = run_inline
+
+        self._q: queue.Queue[str] = queue.Queue()
+        self._lock = threading.Lock()
+        self._worker: threading.Thread | None = None
+        self._recovered = False
+        self._subscribers: dict[str, list[tuple[asyncio.AbstractEventLoop, asyncio.Event]]] = {}
+
+    def start(self) -> None:
+        """Recover unfinished jobs from SQLite and start the single worker thread."""
+        if self.run_inline:
+            return
+        with self._lock:
+            if self._worker is not None and self._worker.is_alive():
+                return
+            if not self._recovered:
+                self._recovered = True
+                self._recover_pending_locked()
+            self._worker = threading.Thread(target=self._run_loop, name="sidequest-jobs", daemon=True)
+            self._worker.start()
+
+    def stop(self, timeout: float = 2.0) -> None:
+        """Signal the worker thread to exit and wait briefly."""
+        with self._lock:
+            worker = self._worker
+            if worker is None:
+                return
+        self._q.put(_STOP)
+        worker.join(timeout=timeout)
+        with self._lock:
+            if not worker.is_alive():
+                self._worker = None
+
+    def _recover_pending_locked(self) -> None:
+        """Re-enqueue queued, interrupted running, and paused jobs persisted at startup."""
+        for job in service.store_all(self.store, "job", Job):
+            if job.status in ("queued", "running", "paused"):
+                updated = job.model_copy(
+                    update={
+                        "status": "queued",
+                        "step": "Queued for resume" if job.status != "queued" else job.step,
+                        "error": "",
+                        "updated_at": now(),
+                    }
+                )
+                self.store.put("job", updated.id, updated)
+                self._q.put(updated.id)
+
+    def recover_pending(self) -> list[Job]:
+        """Public helper to recover and enqueue (or run inline) queued/paused/running jobs."""
+        pending_ids: list[str] = []
+        with self._lock:
+            for job in service.store_all(self.store, "job", Job):
+                if job.status in ("queued", "running", "paused"):
+                    updated = job.model_copy(
+                        update={
+                            "status": "queued",
+                            "step": "Queued for resume" if job.status != "queued" else job.step,
+                            "error": "",
+                            "updated_at": now(),
+                        }
+                    )
+                    self.store.put("job", updated.id, updated)
+                    pending_ids.append(updated.id)
+                    if not self.run_inline:
+                        self._q.put(updated.id)
+        if self.run_inline:
+            for jid in pending_ids:
+                self._execute_job(jid)
+        return [j for jid in pending_ids if (j := service.store_get(self.store, "job", jid, Job)) is not None]
+
+    def subscribe(self, job_id: str, loop: asyncio.AbstractEventLoop, event: asyncio.Event) -> None:
+        with self._lock:
+            self._subscribers.setdefault(job_id, []).append((loop, event))
+
+    def unsubscribe(self, job_id: str, loop: asyncio.AbstractEventLoop, event: asyncio.Event) -> None:
+        with self._lock:
+            subs = self._subscribers.get(job_id)
+            if not subs:
+                return
+            self._subscribers[job_id] = [(lp, ev) for (lp, ev) in subs if not (lp is loop and ev is event)]
+            if not self._subscribers[job_id]:
+                del self._subscribers[job_id]
+
+    def _notify(self, job_id: str) -> None:
+        with self._lock:
+            subs = list(self._subscribers.get(job_id, []))
+        for loop, event in subs:
+            try:
+                if not loop.is_closed():
+                    loop.call_soon_threadsafe(event.set)
+            except RuntimeError:
+                pass
+
+    def _save_job(self, job: Job) -> Job:
+        self.store.put("job", job.id, job)
+        self._notify(job.id)
+        return job
+
+    def submit(self, kind: str, payload: dict[str, Any] | None = None) -> Job:
+        """Persist a new job and either run it inline (tests) or enqueue it for the worker."""
+        if not self.run_inline:
+            self.start()
+
+        ts = now()
+        job = Job(
+            id=f"job_{uuid.uuid4().hex[:12]}",
+            kind=kind,  # type: ignore[arg-type]
+            status="queued",
+            step="Queued",
+            progress=0.0,
+            payload=dict(payload or {}),
+            result={},
+            created_at=ts,
+            updated_at=ts,
+        )
+        self._save_job(job)
+
+        if self.run_inline:
+            self._execute_job(job.id)
+            return service.store_get(self.store, "job", job.id, Job) or job
+
+        self._q.put(job.id)
+        return job
+
+    def resume(self, job_id: str) -> Job:
+        """Re-queue a paused (or failed) job so it continues with the active provider."""
+        job = service.store_get(self.store, "job", job_id, Job)
+        if job is None:
+            raise KeyError(job_id)
+        if job.status in ("done", "running"):
+            return job
+
+        if not self.run_inline:
+            self.start()
+
+        resumed = job.model_copy(
+            update={
+                "status": "queued",
+                "step": "Resuming",
+                "error": "",
+                "updated_at": now(),
+            }
+        )
+        self._save_job(resumed)
+
+        if self.run_inline:
+            self._execute_job(resumed.id)
+            return service.store_get(self.store, "job", resumed.id, Job) or resumed
+
+        self._q.put(resumed.id)
+        return resumed
+
+    def _run_loop(self) -> None:
+        while True:
+            item = self._q.get()
+            try:
+                if item == _STOP:
+                    return
+                self._execute_job(item)
+            finally:
+                self._q.task_done()
+
+    def _execute_job(self, job_id: str) -> None:
+        job = service.store_get(self.store, "job", job_id, Job)
+        if job is None or job.status in ("done", "running"):
+            return
+
+        job = self._save_job(
+            job.model_copy(
+                update={
+                    "status": "running",
+                    "error": "",
+                    "step": job.step if job.step and job.step != "Queued" else "Starting",
+                    "updated_at": now(),
+                }
+            )
+        )
+
+        def _progress(step: str, pct: float) -> None:
+            current = service.store_get(self.store, "job", job_id, Job)
+            if current is None:
+                return
+            clamped = max(0.0, min(1.0, float(pct)))
+            self._save_job(
+                current.model_copy(
+                    update={
+                        "step": step,
+                        "progress": clamped,
+                        "updated_at": now(),
+                    }
+                )
+            )
+
+        try:
+            llm = self.llm_factory(self.store)
+            result = self._dispatch(job, llm, _progress)
+        except QuotaError as exc:
+            hint = f" (resets {exc.resets_hint})" if exc.resets_hint else ""
+            err_msg = f"{exc}{hint}".strip() or "Provider quota exceeded"
+            latest = service.store_get(self.store, "job", job_id, Job) or job
+            self._save_job(
+                latest.model_copy(
+                    update={
+                        "status": "paused",
+                        "step": "Paused (quota limit)",
+                        "error": err_msg,
+                        "updated_at": now(),
+                    }
+                )
+            )
+            return
+        except ProviderError as exc:
+            latest = service.store_get(self.store, "job", job_id, Job) or job
+            self._save_job(
+                latest.model_copy(
+                    update={
+                        "status": "failed",
+                        "step": "Failed",
+                        "error": str(exc) or "Provider error",
+                        "updated_at": now(),
+                    }
+                )
+            )
+            return
+        except Exception as exc:
+            latest = service.store_get(self.store, "job", job_id, Job) or job
+            self._save_job(
+                latest.model_copy(
+                    update={
+                        "status": "failed",
+                        "step": "Failed",
+                        "error": str(exc) or exc.__class__.__name__,
+                        "updated_at": now(),
+                    }
+                )
+            )
+            return
+
+        latest = service.store_get(self.store, "job", job_id, Job) or job
+        self._save_job(
+            latest.model_copy(
+                update={
+                    "status": "done",
+                    "progress": 1.0,
+                    "step": latest.step or "Done",
+                    "error": "",
+                    "result": dict(result or {}),
+                    "updated_at": now(),
+                }
+            )
+        )
+
+    def _dispatch(
+        self,
+        job: Job,
+        llm: LLM,
+        progress: Callable[[str, float], None],
+    ) -> dict[str, Any]:
+        payload = job.payload or {}
+        if job.kind == "onboard":
+            return service.onboard(self.store, llm, payload, progress)
+        if job.kind == "plan":
+            adjust = payload.get("adjust")
+            if isinstance(adjust, dict) and adjust.get("choice"):
+                return service.adjust_plan(
+                    self.store,
+                    llm,
+                    adjust["choice"],
+                    adjust.get("value"),
+                    progress,
+                    submit_fn=self.submit,
+                )
+            return service.build_plan(self.store, llm, progress, submit_fn=self.submit)
+        if job.kind == "generate_module":
+            module_id = str(payload.get("module_id") or "")
+            return service.generate_module(self.store, llm, module_id, progress)
+        if job.kind == "grade":
+            block_id = str(payload.get("block_id") or "")
+            answer = str(payload.get("answer") or "")
+            return service.grade_block(self.store, llm, block_id, answer, progress)
+        if job.kind == "hint":
+            block_id = str(payload.get("block_id") or "")
+            return service.generate_hint(self.store, llm, block_id, progress)
+        raise ValueError(f"Unsupported job kind: {job.kind}")
