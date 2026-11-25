@@ -111,22 +111,26 @@ def run_login(
     sess_file = home() / "telegram.session"
     session_base = str(sess_file.with_suffix(""))
 
-    asyncio.run(
-        _login_async(
-            client_factory=client_factory,
-            session_base=session_base,
-            api_id=api_id,
-            api_hash=api_hash,
-            input_fn=input_fn,
-            getpass_fn=getpass_fn,
-            print_fn=print_fn,
-        )
-    )
 
-    if not sess_file.exists():
-        # Ensure session file exists with restrictive permissions even if a mock client did not touch it
-        sess_file.touch(mode=0o600)
-    _chmod_session_files(sess_file)
+    old_umask = os.umask(0o077)  # session files are created owner-only from the first byte
+    try:
+        asyncio.run(
+            _login_async(
+                client_factory=client_factory,
+                session_base=session_base,
+                api_id=api_id,
+                api_hash=api_hash,
+                input_fn=input_fn,
+                getpass_fn=getpass_fn,
+                print_fn=print_fn,
+            )
+        )
+        if not sess_file.exists():
+            sess_file.touch(mode=0o600)
+    finally:
+        os.umask(old_umask)
+        if sess_file.exists():
+            _chmod_session_files(sess_file)
     print_fn(f"Saved Telegram session to {sess_file} (mode 0600).")
     return sess_file
 

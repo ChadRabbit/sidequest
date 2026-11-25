@@ -185,7 +185,14 @@ export interface Module {
 
 // ---------- plan ----------
 
+export interface FeasibilityAction {
+  choice: 'extend' | 'add_hours' | 'narrow';
+  value: string;
+  label: string;
+}
+
 export interface Feasibility {
+  actions?: FeasibilityAction[];
   needed_hours: number;
   available_hours: number;
   fits: boolean;
@@ -213,12 +220,14 @@ export interface Plan {
 // ---------- proof ----------
 
 export interface CriterionResult {
+  text?: string;
   criterion_id: string;
   met: boolean;
   note: string;
 }
 
 export interface Attempt {
+  block_title?: string;
   id: string;
   block_id: string;
   answer: string;
@@ -230,6 +239,8 @@ export interface Attempt {
 }
 
 export interface Weakness {
+  skill_name?: string;
+  block_title?: string;
   id: string;
   skill_id: string;
   text: string;
@@ -241,6 +252,7 @@ export interface Weakness {
 // ---------- background jobs and UI views ----------
 
 export type JobKind =
+  | 'add_posting'
   | 'onboard'
   | 'plan'
   | 'generate_module'
@@ -250,7 +262,7 @@ export type JobKind =
   | 'watch'
   | 'positioning';
 
-export type JobStatus = 'queued' | 'running' | 'paused' | 'done' | 'failed';
+export type JobStatus = 'queued' | 'running' | 'paused' | 'done' | 'failed' | 'cancelled';
 
 export interface Job {
   id: string;
@@ -273,7 +285,12 @@ export type ProviderName =
   | 'agy'
   | 'anthropic';
 
+export type ProbeStatus = 'ready' | 'needs_setup' | 'not_installed' | 'blocked';
+
 export interface ProbeResult {
+  status?: ProbeStatus;
+  label?: string;
+  hint?: string;
   name: ProviderName;
   installed: boolean;
   version: string;
@@ -416,6 +433,7 @@ export interface WatchItem {
 export type SignalTargetKind = 'module' | 'resource' | 'tool' | 'cert' | 'skill';
 
 export type SignalEvent =
+  | 'new_requirement'
   | 'retired'
   | 'deprecated'
   | 'major_release'
@@ -622,4 +640,54 @@ export interface AddResourceRequest {
   url?: string;
   text?: string;
   title?: string;
+}
+
+// ---------- UX v3 ----------
+export interface UpNext {
+  block_id: string;
+  title: string;
+  module_title: string;
+  minutes: number;
+}
+
+export interface WeekStrip {
+  sprint_index: number;
+  sprint_count: number;
+  start: string;
+  end: string;
+  blocks_done: number;
+  blocks_total: number;
+  minutes_done: number;
+  minutes_planned: number;
+  next_boundary: string;
+}
+
+export interface HomeSummary {
+  goal: string;
+  provider_label: string;
+  week: WeekStrip | null;
+  must_proven: number;
+  must_total: number;
+  open_updates: number;
+  queued_updates: number;
+  preparing: number;
+  up_next: UpNext[];
+  streak_days: number;
+}
+
+export interface TargetJob {
+  posting_id: string;
+  title: string;
+  company: string;
+  url: string;
+  status: 'decoding' | 'ready' | 'failed';
+  decoded: DecodedPosting | null;
+  application: Application | null;
+  has_kit: boolean;
+  added_at: string | null;
+}
+
+export interface OllamaModels {
+  models: string[];
+  reachable: boolean;
 }

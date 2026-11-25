@@ -3,6 +3,9 @@ import type {
   AddPostingRequest,
   AddResourceRequest,
   AddWatchSourceRequest,
+  HomeSummary,
+  OllamaModels,
+  TargetJob,
   Advisory,
   Application,
   AppState,
@@ -18,7 +21,6 @@ import type {
   PlanAdjustRequest,
   PlanResponse,
   PositioningKit,
-  Posting,
   ProbeResult,
   ProgressPoint,
   ProofResponse,
@@ -419,8 +421,9 @@ export function dismissAdvisory(advisoryId: string): Promise<Advisory> {
   });
 }
 
-export function addPosting(payload: AddPostingRequest): Promise<Posting> {
-  return requestJson<Posting>('/api/postings', {
+/** UX v3: returns an 'add_posting' Job (extract requirements, update gaps, propose new skills for next sprint). */
+export function addPosting(payload: AddPostingRequest): Promise<Job> {
+  return requestJson<Job>('/api/postings', {
     method: 'POST',
     body: JSON.stringify(payload),
   });
@@ -577,4 +580,39 @@ export function useJob(jobId: string | null): UseJobResult {
     isTerminal: isTerminalStatus(job?.status),
     resume,
   };
+}
+
+// ---------- UX v3 ----------
+
+export function getHome(): Promise<HomeSummary> {
+  return requestJson<HomeSummary>('/api/home');
+}
+
+export function getTargets(): Promise<TargetJob[]> {
+  return requestJson<TargetJob[]>('/api/targets');
+}
+
+export function cancelJob(jobId: string): Promise<Job> {
+  return requestJson<Job>(`/api/jobs/${encodeURIComponent(jobId)}/cancel`, { method: 'POST' });
+}
+
+/** Re-runs a failed or cancelled job with the same payload; returns the new Job. */
+export function retryJob(jobId: string): Promise<Job> {
+  return requestJson<Job>(`/api/jobs/${encodeURIComponent(jobId)}/retry`, { method: 'POST' });
+}
+
+export function deleteWatchSource(sourceId: string): Promise<{ ok: boolean }> {
+  return requestJson<{ ok: boolean }>(`/api/watch/sources/${encodeURIComponent(sourceId)}`, { method: 'DELETE' });
+}
+
+export function getOllamaModels(baseUrl: string): Promise<OllamaModels> {
+  return requestJson<OllamaModels>(`/api/providers/ollama-models?base_url=${encodeURIComponent(baseUrl)}`);
+}
+
+/** Stores the key in SIDEQUEST_HOME/.env (owner-only) on this machine; the key is never returned or logged. */
+export function saveProviderKey(provider: 'anthropic' | 'openai_compat', key: string): Promise<{ ok: boolean; env_name: string }> {
+  return requestJson<{ ok: boolean; env_name: string }>('/api/providers/key', {
+    method: 'POST',
+    body: JSON.stringify({ provider, key }),
+  });
 }

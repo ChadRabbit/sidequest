@@ -23,7 +23,11 @@ KINDS = (
 
 def home() -> Path:
     p = Path(os.environ.get("SIDEQUEST_HOME", Path.home() / ".sidequest"))
-    p.mkdir(parents=True, exist_ok=True)
+    p.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        p.chmod(0o700)  # holds the resume, API session files and the tag salt: owner-only
+    except OSError:
+        pass
     return p
 
 

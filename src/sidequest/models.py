@@ -150,11 +150,18 @@ class Module(BaseModel):
 
 
 # ---------- plan ----------
+class FeasibilityAction(BaseModel):
+    choice: Literal["extend", "add_hours", "narrow"]
+    value: str = Field("", description="ISO date for extend, hours/week for add_hours, empty for narrow")
+    label: str = Field(description="Plain button text, e.g. 'Move deadline to 1 Apr 2027'")
+
+
 class Feasibility(BaseModel):
     needed_hours: float = Field(description="Hours for must-have modules")
     available_hours: float = Field(description="hours_per_week x weeks to deadline")
     fits: bool
     options: list[str] = Field(default_factory=list, description="e.g. 'extend deadline to 2027-04-01', 'add 3 h/week', 'drop nice-to-haves'")
+    actions: list[FeasibilityAction] = Field(default_factory=list, description="Structured form of options; the UI uses only this")
 
 
 class Sprint(BaseModel):
@@ -180,6 +187,7 @@ class CriterionResult(BaseModel):
     criterion_id: str
     met: bool
     note: str = ""
+    text: str = Field("", description="Criterion text, filled when the attempt is stored so the UI never shows ids")
 
 
 class Attempt(BaseModel):
@@ -191,6 +199,7 @@ class Attempt(BaseModel):
     feedback: str
     model: str = ""
     created_at: datetime
+    block_title: str = ""
 
 
 class Weakness(BaseModel):
@@ -200,13 +209,15 @@ class Weakness(BaseModel):
     block_id: str
     open: bool = True
     created_at: datetime
+    skill_name: str = ""
+    block_title: str = ""
 
 
 # ---------- background jobs and UI views ----------
 class Job(BaseModel):
     id: str
-    kind: Literal["onboard", "plan", "generate_module", "grade", "hint", "testout", "watch", "positioning"]
-    status: Literal["queued", "running", "paused", "done", "failed"] = "queued"
+    kind: Literal["onboard", "plan", "generate_module", "grade", "hint", "testout", "watch", "positioning", "add_posting"]
+    status: Literal["queued", "running", "paused", "done", "failed", "cancelled"] = "queued"
     step: str = ""
     progress: float = 0.0
     error: str = ""
@@ -221,7 +232,10 @@ class ProbeResult(BaseModel):
     installed: bool
     version: str = ""
     isolation_ok: bool = False
-    detail: str = ""
+    detail: str = Field("", description="Technical detail; shown only under 'Technical details'")
+    status: Literal["ready", "needs_setup", "not_installed", "blocked"] = "not_installed"
+    label: str = Field("", description="Friendly name, e.g. 'Claude Code', 'Ollama (free, local)'")
+    hint: str = Field("", description="One plain next step, e.g. 'Not signed in. Run `gemini` once in a terminal, then Re-check.'")
 
 
 class ProviderConfig(BaseModel):
@@ -314,7 +328,7 @@ class Signal(BaseModel):
     item_ids: list[str]
     target_kind: Literal["module", "resource", "tool", "cert", "skill"]
     target_id: str
-    event: Literal["retired", "deprecated", "major_release", "minor_release", "superseded", "endorsement", "warning", "posting_closed", "dead_link"]
+    event: Literal["retired", "deprecated", "major_release", "minor_release", "superseded", "endorsement", "warning", "posting_closed", "dead_link", "new_requirement"]
     tier: Literal["official", "community"]
     independent_sources: int
     platforms: list[str] = Field(default_factory=list)
@@ -369,3 +383,48 @@ class PositioningKit(BaseModel):
     resume_bullets: list[str] = Field(description="Only from defended / artifact_backed proof")
     talking_points: list[str]
     words_to_use: list[str]
+
+
+# ---------- UX v3: home summary and unified target jobs ----------
+class UpNext(BaseModel):
+    block_id: str
+    title: str
+    module_title: str
+    minutes: float
+
+
+class WeekStrip(BaseModel):
+    sprint_index: int = Field(description="1-based, for display")
+    sprint_count: int
+    start: date
+    end: date
+    blocks_done: int
+    blocks_total: int
+    minutes_done: float
+    minutes_planned: float
+    next_boundary: date = Field(description="Day queued updates apply (end + 1 day)")
+
+
+class HomeSummary(BaseModel):
+    goal: str = ""
+    provider_label: str = Field("", description="e.g. 'Ollama · qwen2.5:14b', 'Claude Code'")
+    week: WeekStrip | None = None
+    must_proven: int = Field(0, description="Unique must-have skills across target postings at self_check or better")
+    must_total: int = 0
+    open_updates: int = Field(0, description="Open proposals the user has not decided")
+    queued_updates: int = Field(0, description="Accepted proposals waiting for next_boundary")
+    preparing: int = Field(0, description="Modules in the current sprint still generating")
+    up_next: list[UpNext] = Field(default_factory=list, description="Next 2 unpassed blocks after the Today pick")
+    streak_days: int = Field(0, description="Consecutive days with at least one graded attempt")
+
+
+class TargetJob(BaseModel):
+    posting_id: str
+    title: str
+    company: str = ""
+    url: str = ""
+    status: Literal["decoding", "ready", "failed"] = "ready"
+    decoded: DecodedPosting | None = None
+    application: Application | None = None
+    has_kit: bool = False
+    added_at: datetime | None = None
