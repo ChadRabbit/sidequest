@@ -19,7 +19,7 @@ export const GAP_LABEL: Record<GapType, string> = {
   met: 'You have this',
   studyable: 'In your plan',
   unproven_claim: 'Claimed, not proven yet',
-  gate: 'Must obtain (certificate/license)',
+  gate: 'Hard requirement (license or years of experience)',
 };
 
 export const IMPACT_LABEL: Record<ProposalImpact, string> = {

@@ -22,7 +22,7 @@ from ..models import (
 
 _PROVEN_STATUSES: frozenset[ProofStatus] = frozenset({"self_check", "defended", "artifact_backed"})
 _DEFENDED_STATUSES: frozenset[ProofStatus] = frozenset({"defended", "artifact_backed"})
-_GATE_CATEGORIES: frozenset[str] = frozenset({"experience", "license"})
+_GATE_CATEGORIES: frozenset[str] = frozenset({"license"})
 
 _YEARS_EXP_RE = re.compile(
     r"\b(?:"
@@ -57,6 +57,7 @@ def _is_quote_verified(quote: str, posting_text: str) -> bool:
 def _is_gate_requirement(req: Requirement) -> bool:
     if req.category in _GATE_CATEGORIES:
         return True
+    # Only an explicit number of years makes experience a hard requirement; "experience building X" is learnable.
     combined = f"{req.name} {req.quote}".strip()
     return bool(_YEARS_EXP_RE.search(combined))
 

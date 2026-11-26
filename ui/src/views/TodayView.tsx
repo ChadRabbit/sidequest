@@ -268,6 +268,24 @@ function FocusBlockCard({
     gradeJobState?.status !== 'cancelled' &&
     gradeJobState?.status !== 'done';
   const [latestAttempt, setLatestAttempt] = useState<Attempt | null>(null);
+
+  // After a refresh, bring back the last graded attempt for this block so the feedback never vanishes.
+  useEffect(() => {
+    if (block.attempts < 1 || block.status === 'passed') return;
+    let cancelled = false;
+    void getProof()
+      .then((proof) => {
+        if (cancelled) return;
+        const last = proof.attempts
+          .filter((a) => a.block_id === block.id)
+          .sort((x, y) => y.created_at.localeCompare(x.created_at))[0];
+        if (last) setLatestAttempt((prev) => prev ?? last);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [block.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [cardError, setCardError] = useState<string | null>(null);
 
   const [showHint, setShowHint] = useState(false);

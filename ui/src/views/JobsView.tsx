@@ -326,7 +326,7 @@ function TargetJobCard({ target, onRefresh, onSwitchProvider, defaultExpanded = 
 
                 {decoded.gates && decoded.gates.length > 0 && (
                   <div className="mt-2 rounded-md border border-[#f0dfb8] bg-[#fbf3e1] p-2.5 text-xs text-[#7a5410]">
-                    <span className="font-medium">Missing certificates/licenses: </span>
+                    <span className="font-medium">Hard requirements (license or years of experience): </span>
                     {decoded.gates.join(', ')}
                   </div>
                 )}
