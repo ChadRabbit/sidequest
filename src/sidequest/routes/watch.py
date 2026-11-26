@@ -194,7 +194,7 @@ def get_watch_setup() -> dict[str, bool]:
     reddit_mod = service._import("sidequest.watch.sources.reddit")
     tg_login_mod = service._import("sidequest.watch.sources.telegram_login")
     return {
-        "reddit_configured": bool(reddit_mod.is_configured()),
+        "reddit_configured": bool(reddit_mod.is_configured() or reddit_mod.reach_available()),
         "telegram_login_available": bool(tg_login_mod.is_telethon_installed()),
         "telegram_session_present": bool(tg_login_mod.session_exists()),
     }

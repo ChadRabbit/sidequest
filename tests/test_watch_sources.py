@@ -383,6 +383,7 @@ def test_hn_algolia_points_floor(env_store):
 def test_reddit_skips_silently_when_credentials_missing(env_store, monkeypatch):
     for var in ("REDDIT_CLIENT_ID", "REDDIT_CLIENT_SECRET", "REDDIT_USERNAME", "REDDIT_PASSWORD", "REDDIT_USER_AGENT"):
         monkeypatch.delenv(var, raising=False)
+    monkeypatch.setattr(reddit, "reach_available", lambda: False)
 
     called = {"count": 0}
 
@@ -862,3 +863,25 @@ def test_suggest_sources_official_deterministic_plus_one_llm_community_batch(env
     suggested_again = watch_suggest.suggest_sources(env_store, llm)
     reddit_again = [s for s in suggested_again if s.kind == "reddit"][0]
     assert reddit_again.enabled is True
+
+
+def test_reddit_falls_back_to_agent_reach_without_credentials(env_store, monkeypatch):
+    import json as _json
+    import subprocess as _sp
+
+    for var in ("REDDIT_CLIENT_ID", "REDDIT_CLIENT_SECRET"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setattr(reddit.shutil, "which", lambda name: "/bin/agent-reach")
+    out = {"ok": True, "items": [
+        {"title": "SQL tips : r/learnSQL", "url": "https://www.reddit.com/r/learnSQL/comments/1/x/",
+         "author": "u/a", "published_at": "2026-09-11T10:25:28.000Z", "text": "Posted by u/a in r/learnSQL · 43 points · 3 comments"},
+        {"title": "low : r/learnSQL", "url": "https://www.reddit.com/r/learnSQL/comments/2/y/",
+         "author": "u/b", "published_at": "2026-09-11T10:25:28.000Z", "text": "2 points"},
+        {"title": "other sub : r/other", "url": "https://www.reddit.com/r/other/comments/3/z/",
+         "author": "u/c", "published_at": "2026-09-11T10:25:28.000Z", "text": "90 points"},
+    ]}
+    monkeypatch.setattr(reddit.subprocess, "run", lambda *a, **k: _sp.CompletedProcess(a, 0, _json.dumps(out), ""))
+    src = _src("reddit", "learnSQL:SQL", tier="community", sid="s_red2")
+    items = reddit.collect(src, env_store)
+    assert [i.title for i in items] == ["SQL tips"]
+    assert items[0].score == 43 and src.state["status"] == "ok"

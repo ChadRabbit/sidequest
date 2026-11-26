@@ -11,6 +11,8 @@ import base64
 import json
 import os
 import re
+import shutil
+import subprocess
 import time
 from urllib.parse import parse_qs, quote_plus, urlparse
 
@@ -35,6 +37,65 @@ def clear_token_cache() -> None:
 def is_configured() -> bool:
     """Return True if Reddit OAuth client credentials are present in the environment."""
     return bool(os.environ.get("REDDIT_CLIENT_ID", "").strip() and os.environ.get("REDDIT_CLIENT_SECRET", "").strip())
+
+
+def reach_available() -> bool:
+    """True if the optional `agent-reach` CLI is installed (login-free public Reddit search)."""
+    return shutil.which("agent-reach") is not None
+
+
+def _collect_via_reach(source: WatchSource, sub: str, query: str, limit: int) -> list[WatchItem]:
+    """Fallback without credentials: public Reddit search through the optional agent-reach CLI."""
+    exe = shutil.which("agent-reach")
+    if not exe:
+        return []
+    q = f"{query} r/{sub}".strip()
+    try:
+        proc = subprocess.run(
+            [exe, "reddit", "search", q],
+            capture_output=True, text=True, timeout=90, stdin=subprocess.DEVNULL, check=False,
+        )
+        payload = json.loads(proc.stdout or "{}")
+    except Exception as exc:
+        source.state["status"] = "error"
+        source.state["detail"] = f"agent-reach failed: {exc}"
+        return []
+    if not payload.get("ok"):
+        source.state["status"] = "error"
+        source.state["detail"] = "Reddit search is temporarily unavailable through agent-reach."
+        return []
+    fetched = now()
+    items: list[WatchItem] = []
+    for it in payload.get("items") or []:
+        url = str(it.get("url") or "").strip()
+        if not url or f"/r/{sub.lower()}/" not in url.lower():
+            continue
+        title = re.sub(r"\s*:\s*r/\w+\s*$", "", str(it.get("title") or "")).strip()
+        text = str(it.get("text") or "")
+        m = re.search(r"([\d,]+)\s+points", text)
+        score = int(m.group(1).replace(",", "")) if m else 0
+        if score < MIN_SCORE:
+            continue
+        items.append(
+            WatchItem(
+                id=sha256_id(f"{source.id}:reddit:{url}"),
+                source_id=source.id,
+                platform="reddit",
+                author=str(it.get("author") or "").replace("u/", ""),
+                url=url,
+                canonical_url=url,
+                title=title,
+                text=text,
+                score=score,
+                published_at=parse_datetime(it.get("published_at")),
+                fetched_at=fetched,
+            )
+        )
+        if len(items) >= limit:
+            break
+    source.state["status"] = "ok"
+    source.state.pop("detail", None)
+    return items
 
 
 def _parse_subreddit_and_query(source: WatchSource) -> tuple[str, str]:
@@ -219,6 +280,9 @@ def collect(source: WatchSource, store: Store, *, limit: int = 20) -> list[Watch
     user_agent = os.environ.get("REDDIT_USER_AGENT", "").strip()
 
     if not client_id or not client_secret:
+        sub0, query0 = _parse_subreddit_and_query(source)
+        if sub0 and reach_available():
+            return _collect_via_reach(source, sub0, query0, limit)
         source.state["status"] = "skipped_missing_credentials"
         source.state["detail"] = (
             "Set REDDIT_CLIENT_ID, REDDIT_CLIENT_SECRET, and REDDIT_USER_AGENT "
