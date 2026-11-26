@@ -160,3 +160,8 @@ in `.orchestrator/v2/ux-v3.md`. Weeks are Monday-anchored everywhere; the curren
 - **Per-skill failures** (e.g. discovery) fall back to a guided module instead of failing the plan; ungrounded questions are regenerated, then replaced by an explain-it question.
 - **Bad sources** are filtered before they become blocks: news/press pages, site top menus read as lessons, download/FAQ/share sections, duplicate links; modules are fitted to their hour budget.
 - **Optional integrations degrade quietly:** Reddit uses the official API when keys exist, otherwise public search through `agent-reach` if installed, otherwise it is skipped.
+
+## Choosing the AI per job, and the Explore start
+- **Per-job AI:** Settings → AI provider → "Use a different AI for some jobs". Two roles: research (finding/reading resources, requirements, field watch, directions) and assignments and grading. Unset means the main AI. `providers/routing.py`; cache keys include provider and model.
+- **Explore start (no target job):** onboarding offers "Not sure yet: show me directions". One research call returns 3-5 adjacent roles with a typical posting each; choosing one feeds that posting into the normal onboarding, so skills, plan, Today and grading are unchanged. Postings are labelled as typical requirements, not live jobs.
+- **Learning streak** on Today (calm wording; a missed day is never shamed).
