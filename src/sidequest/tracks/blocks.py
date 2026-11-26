@@ -46,6 +46,59 @@ class _RepairedBlocks(BaseModel):
     repairs: list[_RepairedPrompt] = Field(default_factory=list)
 
 
+_STOP = frozenset(
+    "the a an and or of to in on for with from that this these those you your are is be as at by it its into "
+    "how what when which would will should could can not use using used about each their them they have has "
+    "had was were than then also such more most other some any all one two three include includes including "
+    "write explain describe scenario decide decision team company role work working need needs given make".split()
+)
+_TOKEN_RE = re.compile(r"[a-z][a-z0-9_]{2,}")
+
+
+def _tokens(text: str) -> set[str]:
+    return {t for t in _TOKEN_RE.findall((text or "").lower()) if t not in _STOP}
+
+
+def grounding_ratio(draft: "_BlockDraft", section_text: str) -> float:
+    """Share of the draft's distinctive words (prompt + concepts + criteria) that appear in the source section."""
+    mine = _tokens(" ".join([draft.prompt, *draft.concepts, *draft.criteria]))
+    if not mine:
+        return 0.0
+    return len(mine & _tokens(section_text)) / len(mine)
+
+
+MIN_GROUNDING = 0.3
+MIN_SECTION_WORDS_FOR_CHECK = 60
+
+
+def _regenerate_ungrounded(
+    llm: LLM, failing: list[tuple[int, Section]], role_context: str
+) -> dict[int, "_BlockDraft"]:
+    """One focused retry for sections whose draft talks about something other than the section text."""
+    parts = [
+        f"Section {seq}: {sec.title}\n{data_block(f'section_{seq}', _truncate_words(sec.text, MAX_SECTION_WORDS))}"
+        for seq, sec in failing
+    ]
+    system = (
+        "Your earlier questions did not match the source text. Rewrite each block so the concepts, the applied "
+        "question and the rubric use ONLY ideas and terms that appear in that section's text. If the section is about "
+        "SELECT queries, the question must need a SELECT query, not something the section never teaches. "
+        "Keep the same fields: concepts, prompt (applied scenario, 'you' voice, never starting with List/Define/Name/"
+        "What is/What are), criteria (2-4 observable), worked_example, drill_prompt. Use the given seq numbers."
+    )
+    prompt = (
+        "Learner and module context:\n"
+        f"{data_block('role_context', role_context)}\n\n"
+        "Rewrite these blocks:\n\n" + "\n\n".join(parts)
+    )
+    try:
+        resp = llm.structured(system, prompt, _ModuleBlocksDraft, task="blocks_generate")
+    except Exception:
+        return {}
+    wanted = {seq for seq, _ in failing}
+    return {d.seq: d for d in resp.blocks if d.seq in wanted}
+
+
 def starts_with_recall_verb(prompt: str) -> bool:
     """Return True when `prompt` begins with a disallowed recall verb ('List', 'Define', 'Name', 'What is')."""
     return bool(_RECALL_VERB_RE.match(prompt or ""))
@@ -139,7 +192,7 @@ def _normalize_criteria(raw: list[str], section: Section, concepts: list[str]) -
 def _normalize_concepts(raw: list[str], section: Section, module: Module) -> list[str]:
     cleaned = [c.strip() for c in raw if c and c.strip()][:MAX_CONCEPTS]
     if not cleaned:
-        cleaned = list(module.skills[:3]) or [section.title]
+        cleaned = [s.replace("-", " ").replace("_", " ") for s in module.skills[:3]] or [section.title]
     return cleaned
 
 
@@ -255,6 +308,22 @@ def generate(
                     f"In your work on {sec.title}, decide how you would handle this scenario and justify your choice: "
                     f"{draft.prompt}"
                 )
+
+    if grounded:
+        weak = [
+            (seq, sec)
+            for seq, sec in enumerate(sections, start=1)
+            if aligned.get(seq) is not None
+            and len(sec.text.split()) >= MIN_SECTION_WORDS_FOR_CHECK
+            and grounding_ratio(aligned[seq], sec.text) < MIN_GROUNDING
+        ]
+        if weak:
+            fixes = _regenerate_ungrounded(llm, weak, role_context)
+            by_seq = dict(weak)
+            for seq, new in fixes.items():
+                old = aligned.get(seq)
+                if new.prompt.strip() and grounding_ratio(new, by_seq[seq].text) >= grounding_ratio(old, by_seq[seq].text):
+                    aligned[seq] = new
 
     blocks: list[Block] = []
     block_kind = "build" if resource.kind == "practice" else "learn"

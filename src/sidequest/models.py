@@ -251,7 +251,7 @@ class TodayCard(BaseModel):
     block: Block
     module_title: str
     resource_title: str
-    why: str = Field(description="e.g. 'Asked by 3 of your 4 saved postings'")
+    why: str = Field(description="e.g. 'Asked by 3 of your 4 target jobs'")
     done_when: str = Field(description="e.g. 'Answer one scenario question that meets 3 criteria'")
     proof_label: ProofStatus
 
@@ -277,7 +277,7 @@ class DecodedPosting(BaseModel):
     posting_id: str
     title: str
     company: str
-    match_line: str = Field(description="e.g. 'Must-haves: 3 defended / 4 in your plan / 9 total; missing license: CPC'")
+    match_line: str = Field(description="e.g. 'Must-haves: 3 defended / 4 in your plan / 9 total; still needed: CPC'")
     must_total: int
     must_defended: int
     must_in_plan: int

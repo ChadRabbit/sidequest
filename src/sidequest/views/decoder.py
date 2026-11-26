@@ -178,7 +178,7 @@ def decode(
 
         match_line = f"Must-haves: {must_defended} defended / {must_in_plan} in your plan / {must_total} total"
         if open_gates:
-            match_line += f"; missing license: {', '.join(open_gates)}"
+            match_line += f"; still needed: {', '.join(open_gates)}"
 
         decoded_postings.append(
             DecodedPosting(

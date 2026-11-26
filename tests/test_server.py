@@ -538,7 +538,7 @@ def test_onboarding_plan_today_grade_escape_and_sse_end_to_end(
     cards = today_resp.json()
     assert len(cards) == 1
     card = cards[0]
-    assert card["why"] == "Asked by 2 of your 2 saved postings"
+    assert card["why"] == "Asked by 2 of your 2 target jobs"
     assert card["done_when"] == "Answer one scenario question that meets 2 criteria"
     assert card["proof_label"] == "defended"
 

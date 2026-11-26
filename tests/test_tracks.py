@@ -506,6 +506,7 @@ def test_blocks_batching_single_call_truncation_and_data_blocks(tmp_path, monkey
             ]
         }
 
+    monkeypatch.setattr(blocks, "MIN_GROUNDING", 0.0)
     llm = FakeLLM(structured_handler=handler)
     out = blocks.generate(llm, module, resource, profile=_sample_profile())
 
@@ -790,3 +791,26 @@ def test_add_user_resource_url_and_text(tmp_path, monkeypatch):
         user_resource.add_user_resource(store, "sql")
     with pytest.raises(ValueError):
         user_resource.add_user_resource(store, "", text="some text")
+
+
+def test_blocks_regenerates_draft_that_ignores_the_section(monkeypatch):
+    from sidequest.models import Section
+    from sidequest.tracks import blocks as B
+
+    text = ("SELECT column FROM table retrieves rows. WHERE filters rows and ORDER BY sorts the result. " * 8)
+    bad = B._BlockDraft(seq=1, prompt="You create a users table with a password hash column.",
+                        concepts=["sql"], criteria=["creates the users table", "adds NOT NULL constraints"])
+    good = B._BlockDraft(seq=1, prompt="You must list Pune customers with SELECT and WHERE, sorted by ORDER BY.",
+                         concepts=["SELECT", "WHERE", "ORDER BY"], criteria=["uses SELECT FROM", "filters with WHERE"])
+    assert B.grounding_ratio(bad, text) < B.MIN_GROUNDING <= B.grounding_ratio(good, text)
+
+    calls = []
+
+    def handler(system, prompt, schema, task):
+        calls.append(task)
+        return {"blocks": [good.model_dump()]}
+
+    llm = FakeLLM(structured_handler=handler)
+    sec = Section(title="SELECT queries", anchor_url="https://x.test/a", words=len(text.split()), minutes=20, text=text)
+    fixes = B._regenerate_ungrounded(llm, [(1, sec)], "Role: analyst")
+    assert fixes[1].prompt.startswith("You must list")

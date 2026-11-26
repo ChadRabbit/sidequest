@@ -841,7 +841,11 @@ def build_today_card(
         block=block,
         module_title=module_title,
         resource_title=resource_title,
-        why=f"Asked by {asked_count} of your {total_count} saved postings",
+        why=(
+            "Asked by your target job"
+            if total_count <= 1
+            else f"Asked by {asked_count} of your {total_count} target jobs"
+        ),
         done_when=f"Answer one scenario question that meets {criteria_count} criteria",
         proof_label=proof_label,
     )
