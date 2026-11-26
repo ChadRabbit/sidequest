@@ -7,7 +7,7 @@
 Anyone upskilling or job hunting, for **any role**: students, career switchers, professionals aiming up, people returning to work. Tech audience first (they can clone a repo), but nothing in the logic may assume the user codes, targets tech, or lives in one country. No hand-made content is required for a role to work.
 
 ## Decisions fixed by the owner
-- Users clone the public GitHub repo and run it locally on their **own AI subscription** (Claude Code, Gemini CLI, Codex CLI, or Antigravity), or an API key, or local Ollama. Nobody pays for anyone else's calls.
+- Users clone the public GitHub repo and run it locally on their **own AI subscription** (Claude Code, Antigravity, or Codex CLI; Gemini CLI is deprecated and only kept for old saved configs), or an API key, or local Ollama. Nobody pays for anyone else's calls.
 - Public GitHub; Cloudflare Pages hosts the landing page, docs and the public market snapshots.
 - v1 stays in the repo under `v1/`, frozen. v2 is a new layout beside it.
 
@@ -25,7 +25,7 @@ Anyone upskilling or job hunting, for **any role**: students, career switchers, 
 v1/                frozen v1 (backend + web), not imported by v2
 src/sidequest/     Python package (FastAPI, SQLite in ~/.sidequest, single local process)
   models.py        Pydantic models = the single contract; OpenAPI -> TS types for the UI
-  providers/       claude_cli, gemini_cli, codex_cli, agy, anthropic, openai, gemini_api, ollama; all tool-less for untrusted text
+  providers/       claude_cli, agy (Antigravity, no search), codex_cli, anthropic, openai_compat (Ollama/OpenAI/OpenRouter); gemini_cli legacy only; all tool-less for untrusted text
   fetch/           polite fetcher (robots, spacing, cache, SSRF guard, challenge stop) + readable-text and structure extraction
   profile/         resume parsing, skill chips
   targets/         pasted postings + optional local market fetch -> requirements
@@ -148,3 +148,7 @@ The owner's problem statement: busy people lose track of where they stand; their
 - Round 4: both reviewers said start once these are in: just-in-time generation, search-based discovery instead of LLM URLs, prebuilt UI and fewer Slice 0 providers, CLI isolation flags with a canary test, per-launch localhost token, per-plan skill canonicaliser, chunking fallbacks, `depends_on` edges, and the non-tech eval checks. All applied above.
 - Round 5 (field watch addition): weekly not daily, budgeted, lowest priority; official sources may change the plan, community only informs (strong thresholds for unstarted modules); 0-3 item brief off Today; decoder with gap types and honest match line in Slice 0; no upfront quiz (Test out + 'Where do I stand?' instead). Reddit and Telegram kept as opt-in by owner decision, with code-only Reddit processing and an explicit risk notice for Telegram login.
 - Full transcripts: `.orchestrator/debate/`.
+
+## UX v3 (current)
+Hash routes `#/today` (home), `#/plan`, `#/jobs`, `#/settings`, `#/start`; header has an Updates drawer and Settings. The full contract is
+in `.orchestrator/v2/ux-v3.md`. Weeks are Monday-anchored everywhere; the current week is fixed and Field watch changes apply only at the next boundary.
