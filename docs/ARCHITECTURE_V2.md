@@ -152,3 +152,11 @@ The owner's problem statement: busy people lose track of where they stand; their
 ## UX v3 (current)
 Hash routes `#/today` (home), `#/plan`, `#/jobs`, `#/settings`, `#/start`; header has an Updates drawer and Settings. The full contract is
 in `.orchestrator/v2/ux-v3.md`. Weeks are Monday-anchored everywhere; the current week is fixed and Field watch changes apply only at the next boundary.
+
+## Self-healing (model errors fix themselves where they safely can)
+- **Transient provider errors** (timeouts, empty replies) are retried twice with a short pause (`providers/llm.py`). Quota and isolation failures are never retried; they pause the job and ask the user.
+- **Bad JSON** gets a repair turn, then one fresh re-ask that quotes the validation error, before the step fails.
+- **A failed job step** re-runs once automatically; finished model calls are cached, so only the failed call is asked again.
+- **Per-skill failures** (e.g. discovery) fall back to a guided module instead of failing the plan; ungrounded questions are regenerated, then replaced by an explain-it question.
+- **Bad sources** are filtered before they become blocks: news/press pages, site top menus read as lessons, download/FAQ/share sections, duplicate links; modules are fitted to their hour budget.
+- **Optional integrations degrade quietly:** Reddit uses the official API when keys exist, otherwise public search through `agent-reach` if installed, otherwise it is skipped.
