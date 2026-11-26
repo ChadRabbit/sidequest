@@ -46,7 +46,7 @@ const PROVIDER_META: Record<ProviderName, ProviderFallbackMeta> = {
   claude_cli: {
     label: 'Claude Code',
     hint: 'Uses your local Claude Code subscription.',
-    modelPlaceholder: 'Optional, e.g. claude-sonnet-4-5',
+    modelPlaceholder: 'Optional, e.g. haiku or sonnet',
   },
   gemini_cli: {
     label: 'Gemini CLI',
