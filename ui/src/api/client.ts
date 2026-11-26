@@ -27,6 +27,7 @@ import type {
   Proposal,
   ProposalAction,
   ProviderConfig,
+  ProviderRoles,
   Resource,
   ResumeUploadResponse,
   RetrievalCard,
@@ -189,6 +190,18 @@ export function selectProvider(config: ProviderConfig): Promise<ProviderConfig> 
   return requestJson<ProviderConfig>('/api/providers/select', {
     method: 'POST',
     body: JSON.stringify(config),
+  });
+}
+
+/** Per-job AI choice; null for a job means "same as the main AI". */
+export function getProviderRoles(): Promise<ProviderRoles> {
+  return requestJson<ProviderRoles>('/api/providers/roles');
+}
+
+export function saveProviderRoles(roles: ProviderRoles): Promise<ProviderRoles> {
+  return requestJson<ProviderRoles>('/api/providers/roles', {
+    method: 'PUT',
+    body: JSON.stringify(roles),
   });
 }
 

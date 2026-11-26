@@ -101,6 +101,26 @@ def _include_extra_routers(app: FastAPI) -> None:
             app.include_router(router)
 
 
+class ProviderRoles(BaseModel):
+    """Per-role provider overrides. A null role uses the main provider."""
+
+    research: ProviderConfig | None = None
+    assess: ProviderConfig | None = None
+
+
+def _load_provider_roles(store: Store) -> ProviderRoles:
+    raw = store.kv_get("provider_roles") or {}
+    if not isinstance(raw, dict):
+        raw = {}
+    parsed: dict[str, ProviderConfig | None] = {}
+    for role in ("research", "assess"):
+        try:
+            parsed[role] = ProviderConfig.model_validate(raw[role]) if raw.get(role) else None
+        except Exception:
+            parsed[role] = None
+    return ProviderRoles(**parsed)
+
+
 def create_app(
     store: Store | None = None,
     llm_factory: LLMFactory | None = None,
@@ -174,6 +194,31 @@ def create_app(
     def select_provider(config: ProviderConfig) -> ProviderConfig:
         db_store.kv_set("provider", config.model_dump())
         return config
+
+    @api.get("/providers/roles", response_model=ProviderRoles)
+    def get_provider_roles() -> ProviderRoles:
+        return _load_provider_roles(db_store)
+
+    @api.put("/providers/roles", response_model=ProviderRoles)
+    def put_provider_roles(body: ProviderRoles) -> ProviderRoles:
+        from .providers import registry
+
+        # Check every role before storing any, so a rejected PUT changes nothing.
+        for role in ("research", "assess"):
+            cfg: ProviderConfig | None = getattr(body, role)
+            if cfg is None:
+                continue
+            probed = registry.probe_all_cached(cfg)
+            match = next((r for r in probed if r.name == cfg.name), None)
+            if match is None:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"{role}: provider '{cfg.name}' cannot be checked here. Pick another provider.",
+                )
+            if match.status != "ready":
+                raise HTTPException(status_code=400, detail=f"{role}: {match.hint or match.status}")
+        db_store.kv_set("provider_roles", body.model_dump())
+        return body
 
     @api.post("/resume")
     async def upload_resume(file: UploadFile = File(...)) -> dict[str, str]:

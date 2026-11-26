@@ -18,6 +18,7 @@ from .codex_cli import CodexCLIProvider
 from .gemini_cli import GeminiCLIProvider
 from .llm import CachedLLM
 from .openai_compat import OpenAICompatProvider
+from .routing import ROLES, RoutedLLM
 
 _PROVIDER_LABELS: dict[str, str] = {
     "claude_cli": "Claude Code",
@@ -238,7 +239,9 @@ def probe_all_cached(saved: "ProviderConfig | None" = None, *, refresh: bool = F
 
 
 def get_llm(store: Store, *, verify_canary: bool = False) -> LLM:
-    """Read `ProviderConfig` from `store.kv_get('provider')` and return `CachedLLM`."""
+    """Read `ProviderConfig` from `store.kv_get('provider')` and return `CachedLLM`.
+
+    When `provider_roles` sets a research or assess provider, returns a `RoutedLLM` that sends those tasks to it."""
     raw = store.kv_get("provider")
     if raw is None:
         raise ProviderError("No provider configured in store ('provider' key is missing)")
@@ -251,4 +254,24 @@ def get_llm(store: Store, *, verify_canary: bool = False) -> LLM:
         if not ok:
             raise IsolationError(detail)
 
-    return CachedLLM(provider, store)
+    main = CachedLLM(provider, store)
+
+    roles_raw = store.kv_get("provider_roles") or {}
+    if not isinstance(roles_raw, dict):
+        roles_raw = {}
+    role_llms: dict[str, LLM] = {}
+    for role in ROLES:
+        role_raw = roles_raw.get(role)
+        if role_raw is None:
+            continue
+        role_config = ProviderConfig.model_validate(role_raw)
+        role_provider = build_provider(role_config)
+        if verify_canary:
+            ok, detail = run_canary(role_provider)
+            if not ok:
+                raise IsolationError(f"{role} provider: {detail}")
+        role_llms[role] = CachedLLM(role_provider, store)
+
+    if not role_llms:
+        return main
+    return RoutedLLM(main, role_llms)

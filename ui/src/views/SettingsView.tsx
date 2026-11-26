@@ -1,5 +1,6 @@
 import { navigate } from '../lib/router';
 import type { ProviderConfig } from '../api/types';
+import { ProviderRolesPanel } from '../components/ProviderRolesPanel';
 import { SetupView } from './SetupView';
 import { SourcesView } from './SourcesView';
 
@@ -79,12 +80,15 @@ export function SettingsView({
           onSwitchProvider={() => navigate('settings', 'provider')}
         />
       ) : (
-        <SetupView
-          currentProvider={currentProvider}
-          canLeave={canLeave}
-          onSaved={onProviderSaved}
-          onCancel={canLeave ? () => navigate('today') : undefined}
-        />
+        <>
+          <SetupView
+            currentProvider={currentProvider}
+            canLeave={canLeave}
+            onSaved={onProviderSaved}
+            onCancel={canLeave ? () => navigate('today') : undefined}
+          />
+          <ProviderRolesPanel currentProvider={currentProvider} />
+        </>
       )}
     </section>
   );

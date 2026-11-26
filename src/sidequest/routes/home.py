@@ -213,6 +213,8 @@ def _compute_streak_days(attempts: list[Attempt], today_d: date) -> int:
     attempt_dates = {att.created_at.date() for att in attempts}
     streak = 0
     cursor = today_d
+    if cursor not in attempt_dates:
+        cursor -= timedelta(days=1)  # a streak is still alive until the day is over
     while cursor in attempt_dates:
         streak += 1
         cursor -= timedelta(days=1)

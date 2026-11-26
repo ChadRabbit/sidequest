@@ -72,7 +72,7 @@ class CachedLLM(LLM):
 
     def _cache_key(self, kind: str, system: str, prompt: str, schema_json: str = "") -> str:
         payload = json.dumps(
-            [self.prompt_version, kind, system, prompt, schema_json],
+            [self.prompt_version, getattr(self.provider, "name", ""), getattr(self.provider, "model", ""), kind, system, prompt, schema_json],
             separators=(",", ":"),
         )
         digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()

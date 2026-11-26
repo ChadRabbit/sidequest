@@ -305,6 +305,12 @@ export interface ProviderConfig {
   api_key_env: string;
 }
 
+/** Per-job AI overrides. null means "use the main AI". */
+export interface ProviderRoles {
+  research: ProviderConfig | null;
+  assess: ProviderConfig | null;
+}
+
 export interface TodayCard {
   block: Block;
   module_title: string;

@@ -154,6 +154,14 @@ function findNextWeekFirstBlock(planMeta: PlanResponse | null, currentSprintInde
   return null;
 }
 
+/** Quiet streak line for the week strip. Never negative or alarming: a gap just invites a restart. */
+function streakLine(streakDays: number, hasPassed: boolean): string | null {
+  if (streakDays >= 2) return `${streakDays}-day learning streak`;
+  if (streakDays === 1) return '1 day in a row. Do one more tomorrow to build a streak.';
+  if (hasPassed) return 'Pick it back up today: even one 20-minute block counts.';
+  return null;
+}
+
 function formatOpenLabel(resourceTitle: string, url: string | null): string {
   const host = url ? hostOf(url) : '';
   const title = resourceTitle.trim() || 'resource';
@@ -1104,6 +1112,7 @@ export function TodayView({
   }
 
   const week = home?.week ?? null;
+  const streakText = home ? streakLine(home.streak_days ?? 0, hasPassedBlock) : null;
   const blocksPct =
     week && week.blocks_total > 0
       ? Math.max(0, Math.min(100, Math.round((week.blocks_done / week.blocks_total) * 100)))
@@ -1198,9 +1207,12 @@ export function TodayView({
                 />
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
-                <span>
-                  {week.blocks_done} of {week.blocks_total}{' '}
-                  {week.blocks_total === 1 ? 'block' : 'blocks'} done
+                <span className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                  <span>
+                    {week.blocks_done} of {week.blocks_total}{' '}
+                    {week.blocks_total === 1 ? 'block' : 'blocks'} done
+                  </span>
+                  {streakText && <span>{streakText}</span>}
                 </span>
                 {home && home.must_total > 0 && (
                   <span>
