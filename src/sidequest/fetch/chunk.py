@@ -152,7 +152,7 @@ def _merge_title(titles: list[str]) -> str:
         return clean[0]
 
     numbered_re = re.compile(
-        r"^(Lesson|Chapter|Module|Unit|Section|Part)\s+(\d+)\s*[:.\-–]?\s*(.*)$",
+        r"^((?:[A-Za-z]+\s+){0,2}?(?:Lesson|Chapter|Module|Unit|Section|Part))\s+(\d+)\s*[:.\-–]?\s*(.*)$",
         re.IGNORECASE,
     )
     parsed: list[tuple[str, str, str]] = []
@@ -161,7 +161,7 @@ def _merge_title(titles: list[str]) -> str:
         if not m:
             parsed = []
             break
-        parsed.append((m.group(1).capitalize(), m.group(2), m.group(3).strip()))
+        parsed.append((m.group(1).strip(), m.group(2), m.group(3).strip()))
 
     if parsed and len({p[0] for p in parsed}) == 1:
         label = parsed[0][0]

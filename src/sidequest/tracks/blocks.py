@@ -368,4 +368,14 @@ def generate(
             )
         )
 
+    # Interactive tutorials have few words but take real time: when the reading-time estimate is far below the
+    # module's own hour estimate, stretch the blocks (45 min max each) so a week is not 65 minutes of "SQL basics".
+    if blocks and grounded:
+        total = sum(b.minutes for b in blocks)
+        target = min(float(module.hours) * 60.0, len(blocks) * 45.0)
+        if total > 0 and total < 0.5 * target:
+            factor = target / total
+            for b in blocks:
+                b.minutes = round(min(45.0, max(20.0, b.minutes * factor)), 1)
+                b.minutes_measured = False
     return blocks
