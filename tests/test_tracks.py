@@ -814,3 +814,25 @@ def test_blocks_regenerates_draft_that_ignores_the_section(monkeypatch):
     sec = Section(title="SELECT queries", anchor_url="https://x.test/a", words=len(text.split()), minutes=20, text=text)
     fixes = B._regenerate_ungrounded(llm, [(1, sec)], "Role: analyst")
     assert fixes[1].prompt.startswith("You must list")
+
+
+def test_junk_sections_dropped_and_module_budget_respected():
+    from sidequest.tracks import blocks as blk
+    from sidequest.tracks.mills import is_content_mill
+
+    secs = [
+        Section(title="Download", anchor_url="https://x.org/download/", words=199, minutes=1, text="d"),
+        Section(title="Who are the scholarship partners?", anchor_url="https://x.org/a#faq", words=90, minutes=1, text="f"),
+        Section(title="Joins", anchor_url="https://x.org/docs/joins", words=900, minutes=30, text="j"),
+        Section(title="Joins again", anchor_url="https://x.org/docs/joins/", words=900, minutes=30, text="j"),
+        Section(title="Windows", anchor_url="https://x.org/docs/windows", words=900, minutes=30, text="w"),
+        Section(title="CTEs", anchor_url="https://x.org/docs/ctes", words=900, minutes=30, text="c"),
+    ]
+    kept = blk._drop_junk_sections(secs)
+    assert [s.title for s in kept] == ["Joins", "Windows", "CTEs"]
+
+    mod = Module(id="m", title="SQL", resource_id="r", skills=["sql"], reaches=Level.CONFIDENT, hours=1.0)
+    assert len(blk._fit_to_module(kept, mod)) == 2  # 60 min budget, 30 min each
+
+    assert is_content_mill("https://www.nist.gov/news-events/news/2002/06/handbook")
+    assert not is_content_mill("https://pandas.pydata.org/docs/user_guide/10min.html")

@@ -7,6 +7,7 @@ so an authoritative resource always wins when one exists.
 
 from __future__ import annotations
 
+import re
 from urllib.parse import urlparse
 
 # Domains known for thin SEO listicles, scraped tutorials, Q&A mills, or coupon/course aggregation.
@@ -97,11 +98,17 @@ def _host_matches(host: str, domain: str) -> bool:
     return host == d or host.endswith("." + d)
 
 
+# News, press releases and announcements are not teaching material, on any domain.
+_NON_TEACHING_PATH_RE = re.compile(r"/(news|news-events|newsroom|press|press-releases?|announcements?)(/|$)")
+
+
 def is_content_mill(url: str) -> bool:
-    """Return True if `url` belongs to a known content-mill domain or aggregator path."""
+    """Return True if `url` belongs to a known content-mill domain, aggregator path or news/press page."""
     host, path = _normalized_host(url)
     if not host:
         return False
+    if _NON_TEACHING_PATH_RE.search(path):
+        return True
 
     for domain in CONTENT_MILL_DOMAINS:
         if _host_matches(host, domain):

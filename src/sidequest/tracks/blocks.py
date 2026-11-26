@@ -215,6 +215,48 @@ def _normalize_concepts(raw: list[str], section: Section, module: Module) -> lis
     return cleaned
 
 
+_JUNK_SECTION_RE = re.compile(
+    r"\b(download|install(?:er|ation)? (?:guide|options)?|scholarship|affiliat\w*|cookie|privacy policy|"
+    r"terms of (?:use|service)|newsletter|subscribe|sign ?up|log ?in|share this|contact us|about us|"
+    r"release notes|changelog|sitemap)\b",
+    re.IGNORECASE,
+)
+
+
+def _drop_junk_sections(sections: list[Section]) -> list[Section]:
+    """Remove site chrome (downloads, FAQs about scholarships, share buttons) and duplicate pages."""
+    kept: list[Section] = []
+    seen: set[str] = set()
+    for sec in sections:
+        key = (sec.anchor_url or "").rstrip("/").lower()
+        if key and key in seen:
+            continue
+        if _JUNK_SECTION_RE.search(sec.title or "") and sec.words < 400:
+            continue
+        if key:
+            seen.add(key)
+        kept.append(sec)
+    return kept or sections
+
+
+def _fit_to_module(sections: list[Section], module: Module) -> list[Section]:
+    """Keep the module to its hour budget: a manual with 60 chapters is not a 20-hour obligation.
+
+    Must-have modules keep everything the resource offers up to 1.5x their budget; nice-to-haves 1.0x.
+    """
+    if not sections or module.hours <= 0:
+        return sections
+    budget = module.hours * 60.0 * (1.5 if module.must else 1.0)
+    out: list[Section] = []
+    used = 0.0
+    for sec in sections:
+        if out and used >= budget:
+            break
+        out.append(sec)
+        used += max(sec.minutes, 20.0)
+    return out
+
+
 def generate(
     llm: LLM,
     module: Module,
@@ -225,7 +267,7 @@ def generate(
     """Generate all Blocks for `module` in ONE batched structured LLM call (+1 repair turn if needed)."""
     grounded = bool(resource.readable)
     if grounded:
-        sections = chunk.split(resource)
+        sections = _fit_to_module(_drop_junk_sections(chunk.split(resource)), module)
         if not sections:
             sections = [
                 Section(
