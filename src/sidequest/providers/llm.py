@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 import threading
+import time
 from datetime import UTC, datetime
 from typing import TypeVar
 
@@ -13,9 +14,13 @@ from pydantic import BaseModel, ValidationError
 
 from ..db import Store
 from ..models import SearchHit
-from .base import LLM, Provider, ProviderError
+from .base import LLM, IsolationError, Provider, ProviderError, QuotaError
 
 T = TypeVar("T", bound=BaseModel)
+
+# Self-healing: transient provider hiccups (timeouts, empty replies) are retried with a short pause.
+# Quota and isolation failures are never retried here (they need the user).
+_RETRY_PAUSES_S: tuple[float, ...] = (1.0, 3.0)
 
 _SENTINEL_RE = re.compile(r"<<<JSON\s*(.*?)\s*JSON>>>", re.DOTALL)
 _QUERY_DISALLOWED_RE = re.compile(r"[^A-Za-z0-9 +#./&-]")
@@ -85,6 +90,24 @@ class CachedLLM(LLM):
             (key, value, now_iso),
         )
 
+    def _complete(self, system: str, prompt: str) -> str:
+        """Call the provider, retrying transient failures and empty replies."""
+        last: ProviderError | None = None
+        for attempt in range(len(_RETRY_PAUSES_S) + 1):
+            try:
+                out = self.provider.complete(system, prompt)
+                if (out or "").strip():
+                    return out
+                last = ProviderError("The model returned an empty reply.")
+            except (QuotaError, IsolationError):
+                raise
+            except ProviderError as exc:
+                last = exc
+            if attempt < len(_RETRY_PAUSES_S):
+                time.sleep(_RETRY_PAUSES_S[attempt])
+        assert last is not None
+        raise last
+
     def structured(self, system: str, prompt: str, schema: type[T], *, task: str) -> T:
         """Return a validated Pydantic model instance, cached in `llm_cache`."""
         schema_dict = schema.model_json_schema()
@@ -113,7 +136,7 @@ class CachedLLM(LLM):
             if cached is not None:
                 return schema.model_validate_json(cached)
 
-            raw = self.provider.complete(full_system, full_prompt)
+            raw = self._complete(full_system, full_prompt)
             try:
                 parsed = self._parse_and_validate(raw, schema)
             except (ValueError, ValidationError) as first_err:
@@ -126,13 +149,22 @@ class CachedLLM(LLM):
                     f"Bad output:\n{raw[:2000]}\n\n"
                     f"Required JSON Schema:\n{json.dumps(schema_dict)}"
                 )
-                repaired_raw = self.provider.complete(repair_system, repair_prompt)
+                repaired_raw = self._complete(repair_system, repair_prompt)
                 try:
                     parsed = self._parse_and_validate(repaired_raw, schema)
                 except (ValueError, ValidationError) as second_err:
-                    raise ProviderError(
-                        f"Task '{task}' failed {schema.__name__} validation after repair: {second_err}"
-                    ) from second_err
+                    # Last resort: ask again from scratch, telling the model what went wrong.
+                    retry_prompt = (
+                        f"{full_prompt}\n\nYour previous attempt was rejected: {str(second_err)[:600]}\n"
+                        "Answer again with valid JSON that follows the schema exactly."
+                    )
+                    third_raw = self._complete(full_system, retry_prompt)
+                    try:
+                        parsed = self._parse_and_validate(third_raw, schema)
+                    except (ValueError, ValidationError) as third_err:
+                        raise ProviderError(
+                            f"Task '{task}' failed {schema.__name__} validation after repair: {third_err}"
+                        ) from third_err
 
             self._cache_set(key, parsed.model_dump_json())
             return parsed
@@ -158,7 +190,7 @@ class CachedLLM(LLM):
             cached = self._cache_get(key)
             if cached is not None:
                 return cached
-            out = self.provider.complete(full_system, prompt)
+            out = self._complete(full_system, prompt)
             self._cache_set(key, out)
             return out
 

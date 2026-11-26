@@ -364,12 +364,47 @@ def test_cached_llm_structured_repair_and_cache_hit(tmp_path):
 
 def test_cached_llm_structured_fails_after_second_bad_turn(tmp_path):
     store = Store(tmp_path / "test.db")
-    fake = _FakeProvider(["no sentinels here", "still broken <<<JSON {bad} JSON>>>"])
+    fake = _FakeProvider(["no sentinels here", "still broken <<<JSON {bad} JSON>>>", "<<<JSON {nope} JSON>>>"])
     llm = CachedLLM(fake, store)
 
     with pytest.raises(ProviderError, match="after repair"):
         llm.structured("Sys", "Prompt", SampleOut, task="bad_task")
-    assert len(fake.calls) == 2
+    assert len(fake.calls) == 3
+
+
+def test_cached_llm_heals_third_attempt_and_transient_errors(tmp_path):
+    store = Store(tmp_path / "test.db")
+    good = '<<<JSON {"topic": "sql", "count": 3} JSON>>>'
+
+    class Flaky(_FakeProvider):
+        def complete(self, system, prompt):
+            if not self.calls:
+                self.calls.append((system, prompt))
+                raise ProviderError("timeout")
+            return super().complete(system, prompt)
+
+    # transient error, then bad, bad, then a good fresh answer
+    fake = Flaky(["", "no sentinels", "still bad", good])
+    llm = CachedLLM(fake, store)
+    out = llm.structured("Sys", "Prompt", SampleOut, task="heal")
+    assert out == SampleOut(topic="sql", count=3)
+    assert "previous attempt was rejected" in fake.calls[-1][1]
+
+
+def test_cached_llm_does_not_retry_quota(tmp_path):
+    from sidequest.providers.base import QuotaError
+
+    store = Store(tmp_path / "test.db")
+
+    class Quota(_FakeProvider):
+        def complete(self, system, prompt):
+            self.calls.append((system, prompt))
+            raise QuotaError("limit")
+
+    fake = Quota([])
+    with pytest.raises(QuotaError):
+        CachedLLM(fake, store).text("S", "P", task="t")
+    assert len(fake.calls) == 1
 
 
 def test_cached_llm_text_cache(tmp_path):
