@@ -17,6 +17,13 @@ MAX_ESTIMATED_HOURS = 200.0
 DEFAULT_CERT_HOURS = 20.0
 GUIDED_ERROR_HINT = "Add your own resource for this skill"
 
+# A whole book or course is not needed to move one level: cap a module by the biggest level step it covers.
+_HOURS_CEIL_BY_STEP: dict[tuple[Level, Level], float] = {
+    (Level.NEW, Level.FAMILIAR): 8.0,
+    (Level.FAMILIAR, Level.CONFIDENT): 12.0,
+    (Level.NEW, Level.CONFIDENT): 20.0,
+}
+
 _HOURS_FLOOR_BY_STEP: dict[tuple[Level, Level], float] = {
     (Level.NEW, Level.FAMILIAR): 6.0,
     (Level.FAMILIAR, Level.CONFIDENT): 8.0,
@@ -570,6 +577,12 @@ def outline(
             else:
                 final_hours = raw_hours
                 final_measured = measured
+
+        if not is_cert and not is_guided:
+            ceil = max((_HOURS_CEIL_BY_STEP.get((g.current, g.target), 12.0) for g in covered_gaps), default=12.0)
+            if final_hours > ceil:
+                final_hours = ceil
+                final_measured = False
 
         if not is_cert and not is_guided and res.sections:
             # Never promise more hours than the blocks can schedule: one block is at most 45 minutes.
