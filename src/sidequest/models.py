@@ -218,7 +218,7 @@ class Weakness(BaseModel):
 # ---------- background jobs and UI views ----------
 class Job(BaseModel):
     id: str
-    kind: Literal["onboard", "plan", "generate_module", "grade", "hint", "testout", "watch", "positioning", "add_posting"]
+    kind: Literal["onboard", "plan", "generate_module", "grade", "hint", "testout", "watch", "positioning", "add_posting", "explore"]
     status: Literal["queued", "running", "paused", "done", "failed", "cancelled"] = "queued"
     step: str = ""
     progress: float = 0.0
@@ -430,3 +430,19 @@ class TargetJob(BaseModel):
     application: Application | None = None
     has_kit: bool = False
     added_at: datetime | None = None
+
+
+# ---------- explore: directions for users with no target job yet ----------
+class Direction(BaseModel):
+    role: str
+    seniority: Literal["entry", "mid", "senior"] = "mid"
+    why_it_fits: str = Field(description="1-2 sentences tied to the user's background")
+    day_to_day: str = Field(description="One sentence")
+    typical_skills: list[str] = Field(description="5-8 short skill names", min_length=5, max_length=8)
+    sample_posting: str = Field(description="Realistic 'Required: ... Preferred: ...' posting, 80-160 words, no company names")
+
+
+class ExploreRequest(BaseModel):
+    background_text: str
+    region: str = ""
+    interests: str = ""

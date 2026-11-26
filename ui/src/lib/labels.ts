@@ -1,4 +1,4 @@
-import type { GapType, ProofStatus, ProposalImpact } from '../api/types';
+import type { GapType, ProofStatus, ProposalImpact, Seniority } from '../api/types';
 
 /** One place for user-facing wording. Views must use these instead of raw enum values. */
 export const PROOF_LABEL: Record<ProofStatus, string> = {
@@ -41,3 +41,9 @@ export function hostOf(url: string): string {
     return '';
   }
 }
+
+export const SENIORITY_LABEL: Record<Seniority, string> = {
+  entry: 'Entry level',
+  mid: 'Mid level',
+  senior: 'Senior',
+};

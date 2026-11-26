@@ -3,7 +3,9 @@ import {
   buildPlan,
   getDecodedPostings,
   getErrorMessage,
+  getExplore,
   getSkills,
+  startExplore,
   submitOnboarding,
   updateSkillLevel,
   uploadResume,
@@ -12,6 +14,7 @@ import {
 import {
   LEVEL_LABELS,
   type DecodedPosting,
+  type Direction,
   type Job,
   type Level,
   type OnboardingPostingInput,
@@ -19,6 +22,7 @@ import {
   type SkillState,
 } from '../api/types';
 import { Banner } from '../components/Banner';
+import { DirectionCard } from '../components/DirectionCard';
 import { JobProgress } from '../components/JobProgress';
 import { Tag } from '../components/Tag';
 import { GAP_LABEL } from '../lib/labels';
@@ -37,7 +41,10 @@ interface PostingDraft {
   text: string;
 }
 
+type OnboardingMode = 'job' | 'explore';
+
 interface OnboardingFormDraft {
+  mode: OnboardingMode;
   backgroundText: string;
   role: string;
   seniority: Seniority;
@@ -45,6 +52,8 @@ interface OnboardingFormDraft {
   hoursPerWeek: string;
   deadline: string;
   postings: PostingDraft[];
+  interests: string;
+  exploreHours: string;
 }
 
 const DRAFT_KEY = 'onboarding-form';
@@ -63,7 +72,19 @@ const PLAN_CHECKLIST = [
   "Writing this week's blocks",
 ] as const;
 
+const EXPLORE_CHECKLIST = [
+  'Reading your background',
+  'Finding roles that match it',
+  'Describing what each one involves',
+] as const;
+
+const MODE_OPTIONS: { value: OnboardingMode; label: string }[] = [
+  { value: 'job', label: 'I have a job in mind' },
+  { value: 'explore', label: 'Not sure yet: show me directions' },
+];
+
 const DEFAULT_DRAFT: OnboardingFormDraft = {
+  mode: 'job',
   backgroundText: '',
   role: '',
   seniority: 'mid',
@@ -71,6 +92,8 @@ const DEFAULT_DRAFT: OnboardingFormDraft = {
   hoursPerWeek: '6',
   deadline: '',
   postings: [{ id: 1, url: '', text: '' }],
+  interests: '',
+  exploreHours: '3',
 };
 
 function isJobActive(job: Job | null | undefined): job is Job {
@@ -102,6 +125,14 @@ function onboardStageIndex(job: Job | null): number {
   ) {
     return 1;
   }
+  return 0;
+}
+
+function exploreStageIndex(job: Job | null): number {
+  if (!job) return 0;
+  if (job.status === 'done' || job.progress >= 1) return EXPLORE_CHECKLIST.length;
+  if (job.progress >= 0.5) return 2;
+  if (job.progress >= 0.1) return 1;
   return 0;
 }
 
@@ -233,6 +264,9 @@ export function OnboardingView({
           }))
         : DEFAULT_DRAFT.postings;
     return {
+      mode: loaded.mode === 'explore' ? 'explore' : 'job',
+      interests: typeof loaded.interests === 'string' ? loaded.interests : '',
+      exploreHours: typeof loaded.exploreHours === 'string' ? loaded.exploreHours : '3',
       backgroundText: typeof loaded.backgroundText === 'string' ? loaded.backgroundText : '',
       role: typeof loaded.role === 'string' ? loaded.role : '',
       seniority:
@@ -249,10 +283,23 @@ export function OnboardingView({
   const [step, setStep] = useState<1 | 2>(() => {
     if (isJobActive(activeJob)) {
       if (activeJob.kind === 'plan') return 2;
-      if (activeJob.kind === 'onboard') return 1;
+      if (activeJob.kind === 'onboard' || activeJob.kind === 'explore') return 1;
     }
     return initialStep;
   });
+
+  const [mode, setMode] = useState<OnboardingMode>(() =>
+    isJobActive(activeJob) && activeJob.kind === 'explore' ? 'explore' : initialDraft.mode,
+  );
+  const [interests, setInterests] = useState(initialDraft.interests);
+  const [exploreHours, setExploreHours] = useState(initialDraft.exploreHours);
+  const [exploreJobId, setExploreJobId] = useState<string | null>(() =>
+    isJobActive(activeJob) && activeJob.kind === 'explore' ? activeJob.id : null,
+  );
+  const [directions, setDirections] = useState<Direction[] | null>(null);
+  const [loadingDirections, setLoadingDirections] = useState(true);
+  const [directionsError, setDirectionsError] = useState<string | null>(null);
+  const [onboardFromExplore, setOnboardFromExplore] = useState(false);
 
   // Step 1 form state (persisted via loadDraft / saveDraft)
   const [backgroundText, setBackgroundText] = useState(initialDraft.backgroundText);
@@ -294,6 +341,7 @@ export function OnboardingView({
   // Persist full Step 1 form state
   useEffect(() => {
     const draft: OnboardingFormDraft = {
+      mode,
       backgroundText,
       role,
       seniority,
@@ -301,24 +349,60 @@ export function OnboardingView({
       hoursPerWeek,
       deadline,
       postings,
+      interests,
+      exploreHours,
     };
     saveDraft(DRAFT_KEY, draft);
-  }, [backgroundText, role, seniority, region, hoursPerWeek, deadline, postings]);
+  }, [
+    mode,
+    backgroundText,
+    role,
+    seniority,
+    region,
+    hoursPerWeek,
+    deadline,
+    postings,
+    interests,
+    exploreHours,
+  ]);
 
-  // Reattach to active onboard/plan job when activeJob arrives after mount/refresh
+  // Reattach to active onboard/explore/plan job when activeJob arrives after mount/refresh
   useEffect(() => {
     if (!isJobActive(activeJob)) return;
     if (seenActiveJobIdsRef.current.has(activeJob.id)) return;
-    if (activeJob.kind === 'onboard' && !onboardJobId && !planJobId) {
+    if (activeJob.kind === 'onboard' && !onboardJobId && !planJobId && !exploreJobId) {
       seenActiveJobIdsRef.current.add(activeJob.id);
       setStep(1);
       setOnboardJobId(activeJob.id);
+    } else if (activeJob.kind === 'explore' && !exploreJobId && !onboardJobId && !planJobId) {
+      seenActiveJobIdsRef.current.add(activeJob.id);
+      setStep(1);
+      setMode('explore');
+      setExploreJobId(activeJob.id);
     } else if (activeJob.kind === 'plan' && !planJobId && !onboardJobId) {
       seenActiveJobIdsRef.current.add(activeJob.id);
       setStep(2);
       setPlanJobId(activeJob.id);
     }
-  }, [activeJob, onboardJobId, planJobId]);
+  }, [activeJob, onboardJobId, planJobId, exploreJobId]);
+
+  // Directions already produced (survives refresh) come from GET /api/explore
+  const loadDirections = useCallback(async () => {
+    setLoadingDirections(true);
+    setDirectionsError(null);
+    try {
+      const res = await getExplore();
+      setDirections(res.directions);
+    } catch (err) {
+      setDirectionsError(getErrorMessage(err));
+    } finally {
+      setLoadingDirections(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadDirections();
+  }, [loadDirections]);
 
   const loadStep2Data = useCallback(async () => {
     setLoadingStep2(true);
@@ -383,6 +467,93 @@ export function OnboardingView({
 
   const updatePosting = (id: number, field: 'url' | 'text', value: string) => {
     setPostings((prev) => prev.map((p) => (p.id === id ? { ...p, [field]: value } : p)));
+  };
+
+  const handleShowDirections = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setStep1Error(null);
+
+    const trimmedBackground = backgroundText.trim();
+    const hours = Number(exploreHours);
+
+    if (!trimmedBackground) {
+      setStep1Error('Paste your background or upload a PDF resume first.');
+      return;
+    }
+    if (!Number.isFinite(hours) || hours <= 0) {
+      setStep1Error('Enter a valid number of hours per week.');
+      return;
+    }
+
+    setSubmittingStep1(true);
+    try {
+      const job = await startExplore({
+        background_text: trimmedBackground,
+        region: region.trim(),
+        interests: interests.trim(),
+      });
+      seenActiveJobIdsRef.current.add(job.id);
+      setExploreJobId(job.id);
+    } catch (err) {
+      setStep1Error(getErrorMessage(err));
+    } finally {
+      setSubmittingStep1(false);
+    }
+  };
+
+  const handleExploreDone = useCallback(
+    (job: Job) => {
+      setExploreJobId(null);
+      const fromJob = job.result.directions;
+      if (Array.isArray(fromJob)) {
+        setDirections(fromJob as Direction[]);
+        setDirectionsError(null);
+      } else {
+        void loadDirections();
+      }
+    },
+    [loadDirections],
+  );
+
+  const handleChooseDirection = async (direction: Direction) => {
+    setStep1Error(null);
+
+    const trimmedBackground = backgroundText.trim();
+    const hours = Number(exploreHours);
+
+    if (!trimmedBackground) {
+      setStep1Error('Paste your background or upload a PDF resume first.');
+      return;
+    }
+    if (!Number.isFinite(hours) || hours <= 0) {
+      setStep1Error('Enter a valid number of hours per week.');
+      return;
+    }
+
+    setSubmittingStep1(true);
+    try {
+      const job = await submitOnboarding({
+        background_text: trimmedBackground,
+        role: direction.role,
+        seniority: direction.seniority,
+        region: region.trim(),
+        hours_per_week: hours,
+        deadline: null,
+        postings: [
+          {
+            title: `${direction.role} (typical requirements)`,
+            text: direction.sample_posting,
+          },
+        ],
+      });
+      seenActiveJobIdsRef.current.add(job.id);
+      setOnboardFromExplore(true);
+      setOnboardJobId(job.id);
+    } catch (err) {
+      setStep1Error(getErrorMessage(err));
+    } finally {
+      setSubmittingStep1(false);
+    }
   };
 
   const handleStep1Submit = async (e: React.FormEvent) => {
@@ -580,6 +751,55 @@ export function OnboardingView({
     );
   };
 
+  const directionList = directions ?? [];
+  const hasDirections = directionList.length > 0;
+  const loadingFirstDirections = directions === null && loadingDirections;
+  const isExplore = mode === 'explore';
+
+  // Background field is shared by both modes
+  const backgroundField = (
+    <div className="space-y-3 rounded-lg border border-line bg-surface p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label htmlFor="background-text" className="text-sm font-medium text-ink">
+          Your background
+        </label>
+        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-line-strong bg-canvas px-3 py-1.5 text-xs font-medium text-ink hover:bg-subtle">
+          <span>{uploadingPdf ? 'Extracting PDF...' : 'Upload PDF resume'}</span>
+          <input
+            type="file"
+            accept="application/pdf,.pdf"
+            onChange={(e) => void handleResumeUpload(e)}
+            disabled={uploadingPdf}
+            aria-label="Upload PDF resume"
+            className="sr-only"
+          />
+        </label>
+      </div>
+
+      {pdfNotice && <Banner tone="success">{pdfNotice}</Banner>}
+
+      <textarea
+        id="background-text"
+        rows={6}
+        required
+        value={backgroundText}
+        onChange={(e) => setBackgroundText(e.target.value)}
+        placeholder="Paste your resume or a short summary of your experience, projects, degrees, and tools you already use."
+        className="w-full min-w-0 rounded-md border border-line-strong bg-canvas px-3 py-2 text-sm leading-relaxed text-ink placeholder:text-ink-faint"
+      />
+    </div>
+  );
+
+  const retryDirectionsButton = (
+    <button
+      type="button"
+      onClick={() => void loadDirections()}
+      className="rounded-md border border-[#991b1b] bg-surface px-3 py-1 text-xs font-medium text-[#991b1b] hover:bg-canvas"
+    >
+      Retry
+    </button>
+  );
+
   return (
     <section aria-labelledby="onboarding-heading" className="space-y-6">
       <header className="space-y-2">
@@ -590,12 +810,16 @@ export function OnboardingView({
         </div>
         <h1 id="onboarding-heading" className="text-2xl font-medium text-ink">
           {step === 1
-            ? 'Tell Sidequest where you are and where you want to go'
+            ? isExplore
+              ? 'Tell Sidequest where you are and what kind of work might suit you'
+              : 'Tell Sidequest where you are and where you want to go'
             : 'Review your target jobs and current skills'}
         </h1>
         <p className="text-sm leading-relaxed text-ink-muted">
           {step === 1
-            ? 'Paste your background and 1 to 5 real postings you want. Sidequest extracts what those postings ask for and builds a plan that fits your hours.'
+            ? isExplore
+              ? 'Paste your background. Sidequest suggests a few directions that fit it and describes what each one asks for day to day.'
+              : 'Paste your background and 1 to 5 real postings you want. Sidequest extracts what those postings ask for and builds a plan that fits your hours.'
             : "Mark what you already know. Your plan skips what you're confident in; you can prove it later with Test out."}
         </p>
       </header>
@@ -614,43 +838,187 @@ export function OnboardingView({
           }}
           onSwitchProvider={onSwitchProvider}
           onBack={() => setOnboardJobId(null)}
+          backLabel={onboardFromExplore ? 'Back to directions' : 'Back to form'}
+        />
+      )}
+
+      {/* Step 1: Explore waiting card (directions are being written) */}
+      {step === 1 && !onboardJobId && exploreJobId && (
+        <WaitingChecklistCard
+          jobId={exploreJobId}
+          title="Finding directions that fit your background"
+          steps={EXPLORE_CHECKLIST}
+          resolveStage={exploreStageIndex}
+          onDone={handleExploreDone}
+          onRetried={(newJob) => {
+            seenActiveJobIdsRef.current.add(newJob.id);
+            setExploreJobId(newJob.id);
+          }}
+          onSwitchProvider={onSwitchProvider}
+          onBack={() => setExploreJobId(null)}
           backLabel="Back to form"
         />
       )}
 
-      {/* Step 1: Form */}
-      {step === 1 && !onboardJobId && (
-        <form onSubmit={(e) => void handleStep1Submit(e)} className="space-y-5">
-          <div className="space-y-3 rounded-lg border border-line bg-surface p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label htmlFor="background-text" className="text-sm font-medium text-ink">
-                Your background
+      {/* Step 1: Mode choice (job in mind vs not sure yet) */}
+      {step === 1 && !onboardJobId && !exploreJobId && (
+        <div
+          role="radiogroup"
+          aria-label="How would you like to start?"
+          className="inline-flex w-fit max-w-full flex-wrap rounded-md border border-line-strong bg-canvas p-0.5"
+        >
+          {MODE_OPTIONS.map((option) => {
+            const selected = mode === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => {
+                  setMode(option.value);
+                  setStep1Error(null);
+                }}
+                className={`rounded px-3 py-1.5 text-sm font-medium transition-colors ${
+                  selected
+                    ? 'bg-ink text-canvas'
+                    : 'text-ink-muted hover:bg-subtle hover:text-ink'
+                }`}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Step 1: Explore, loading previous directions */}
+      {step === 1 && !onboardJobId && !exploreJobId && isExplore && loadingFirstDirections && (
+        <div className="rounded-lg border border-line bg-surface p-6 text-sm text-ink-muted">
+          Checking for directions you already have…
+        </div>
+      )}
+
+      {/* Step 1: Explore, directions shown */}
+      {step === 1 && !onboardJobId && !exploreJobId && isExplore && hasDirections && (
+        <section aria-labelledby="directions-heading" className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <h2 id="directions-heading" className="text-base font-medium text-ink">
+                Directions that could fit you
+              </h2>
+              <p className="text-xs text-ink-muted">
+                Pick the one closest to what you want. Sidequest builds your plan around it.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDirections([])}
+              className="shrink-0 text-xs font-medium text-ink-muted underline hover:text-ink"
+            >
+              Change my answers
+            </button>
+          </div>
+
+          {step1Error && <Banner tone="error">{step1Error}</Banner>}
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {directionList.map((direction, idx) => (
+              <DirectionCard
+                key={`${idx}-${direction.role}`}
+                direction={direction}
+                disabled={submittingStep1}
+                onChoose={(d) => void handleChooseDirection(d)}
+              />
+            ))}
+          </div>
+
+          <p className="text-xs text-ink-faint">
+            Based on typical postings for this role, not a live job.
+          </p>
+        </section>
+      )}
+
+      {/* Step 1: Explore form */}
+      {step === 1 && !onboardJobId && !exploreJobId && isExplore && !hasDirections && !loadingFirstDirections && (
+        <form onSubmit={(e) => void handleShowDirections(e)} className="space-y-5">
+          {directionsError && (
+            <Banner tone="error" action={retryDirectionsButton}>
+              {directionsError}
+            </Banner>
+          )}
+
+          {backgroundField}
+
+          <div className="grid grid-cols-1 gap-4 rounded-lg border border-line bg-surface p-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="explore-region" className="block text-sm font-medium text-ink">
+                Region or remote
               </label>
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-line-strong bg-canvas px-3 py-1.5 text-xs font-medium text-ink hover:bg-subtle">
-                <span>{uploadingPdf ? 'Extracting PDF...' : 'Upload PDF resume'}</span>
-                <input
-                  type="file"
-                  accept="application/pdf,.pdf"
-                  onChange={(e) => void handleResumeUpload(e)}
-                  disabled={uploadingPdf}
-                  aria-label="Upload PDF resume"
-                  className="sr-only"
-                />
-              </label>
+              <input
+                id="explore-region"
+                type="text"
+                value={region}
+                onChange={(e) => setRegion(e.target.value)}
+                placeholder="e.g. India, UK, US remote"
+                className="mt-1.5 w-full min-w-0 rounded-md border border-line-strong bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-faint"
+              />
             </div>
 
-            {pdfNotice && <Banner tone="success">{pdfNotice}</Banner>}
+            <div>
+              <label htmlFor="explore-hours" className="block text-sm font-medium text-ink">
+                Hours per week
+              </label>
+              <input
+                id="explore-hours"
+                type="number"
+                min={1}
+                max={60}
+                step={0.5}
+                required
+                value={exploreHours}
+                onChange={(e) => setExploreHours(e.target.value)}
+                className="mt-1.5 w-full min-w-0 rounded-md border border-line-strong bg-canvas px-3 py-2 text-sm text-ink"
+              />
+              <p className="mt-1 text-xs text-ink-faint">
+                2-3 hours a week is enough to build a learning habit.
+              </p>
+            </div>
 
-            <textarea
-              id="background-text"
-              rows={6}
-              required
-              value={backgroundText}
-              onChange={(e) => setBackgroundText(e.target.value)}
-              placeholder="Paste your resume or a short summary of your experience, projects, degrees, and tools you already use."
-              className="w-full min-w-0 rounded-md border border-line-strong bg-canvas px-3 py-2 text-sm leading-relaxed text-ink placeholder:text-ink-faint"
-            />
+            <div className="sm:col-span-2">
+              <label htmlFor="explore-interests" className="block text-sm font-medium text-ink">
+                {"Anything you're curious about?"}{' '}
+                <span className="font-normal text-ink-faint">(optional)</span>
+              </label>
+              <input
+                id="explore-interests"
+                type="text"
+                value={interests}
+                onChange={(e) => setInterests(e.target.value)}
+                placeholder="e.g. spreadsheets, people, health, building things with code"
+                className="mt-1.5 w-full min-w-0 rounded-md border border-line-strong bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-faint"
+              />
+            </div>
           </div>
+
+          {step1Error && <Banner tone="error">{step1Error}</Banner>}
+
+          <div className="flex items-center justify-end">
+            <button
+              type="submit"
+              disabled={submittingStep1}
+              className="rounded-md border border-ink bg-ink px-4 py-2 text-sm font-medium text-canvas hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              {submittingStep1 ? 'Starting...' : 'Show me directions'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Step 1: Form */}
+      {step === 1 && !onboardJobId && !exploreJobId && !isExplore && (
+        <form onSubmit={(e) => void handleStep1Submit(e)} className="space-y-5">
+          {backgroundField}
 
           <div className="grid grid-cols-1 gap-4 rounded-lg border border-line bg-surface p-4 sm:grid-cols-2">
             <div className="sm:col-span-2">

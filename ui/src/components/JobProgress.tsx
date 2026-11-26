@@ -18,6 +18,7 @@ export interface JobProgressProps {
 const KIND_LABELS: Record<Job['kind'], string> = {
   add_posting: 'Reading target job',
   onboard: 'Reading your background and postings',
+  explore: 'Finding directions that fit you',
   plan: 'Building your plan',
   generate_module: 'Preparing module blocks',
   grade: 'Grading your answer',

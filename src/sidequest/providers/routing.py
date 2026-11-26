@@ -26,6 +26,7 @@ ROLE_TASKS: dict[str, frozenset[str]] = {
             "claimed_skills",
             "watch_suggest",
             "watch_classify",
+            "explore_directions",
         }
     ),
     "assess": frozenset(

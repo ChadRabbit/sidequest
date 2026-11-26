@@ -254,6 +254,7 @@ export interface Weakness {
 export type JobKind =
   | 'add_posting'
   | 'onboard'
+  | 'explore'
   | 'plan'
   | 'generate_module'
   | 'grade'
@@ -600,8 +601,30 @@ export interface ResumeUploadResponse {
 }
 
 export interface OnboardingPostingInput {
+  title?: string;
   text?: string;
   url?: string;
+}
+
+// ---------- explore (not sure yet) ----------
+
+export interface Direction {
+  role: string;
+  seniority: Seniority;
+  why_it_fits: string;
+  day_to_day: string;
+  typical_skills: string[];
+  sample_posting: string;
+}
+
+export interface ExploreRequest {
+  background_text: string;
+  region: string;
+  interests: string;
+}
+
+export interface ExploreResponse {
+  directions: Direction[];
 }
 
 export interface OnboardingRequest {

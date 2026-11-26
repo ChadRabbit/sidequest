@@ -14,6 +14,8 @@ import type {
   BlockHelpResponse,
   CreateApplicationRequest,
   DecodedPosting,
+  ExploreRequest,
+  ExploreResponse,
   Job,
   Level,
   OnboardingRequest,
@@ -221,6 +223,17 @@ export function submitOnboarding(payload: OnboardingRequest): Promise<Job> {
     method: 'POST',
     body: JSON.stringify(payload),
   });
+}
+
+export function startExplore(payload: ExploreRequest): Promise<Job> {
+  return requestJson<Job>('/api/explore', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getExplore(): Promise<ExploreResponse> {
+  return requestJson<ExploreResponse>('/api/explore');
 }
 
 export function getSkills(): Promise<SkillState[]> {

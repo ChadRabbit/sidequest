@@ -436,6 +436,8 @@ class JobQueue:
         if job.kind == "hint":
             block_id = str(payload.get("block_id") or "")
             return service.generate_hint(self.store, llm, block_id, progress)
+        if job.kind == "explore":
+            return service.explore(self.store, llm, payload, progress)
         handler = EXTRA_HANDLERS.get(job.kind)
         if handler is not None:
             return handler(self.store, llm, payload, progress, self.submit)

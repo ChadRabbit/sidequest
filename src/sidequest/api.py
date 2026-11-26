@@ -20,6 +20,7 @@ from .jobs import JobConflictError, JobQueue, LLMFactory
 from .models import (
     Attempt,
     Block,
+    ExploreRequest,
     Gap,
     Job,
     Level,
@@ -238,6 +239,16 @@ def create_app(
                 detail="Provide at least one posting with text or a URL.",
             )
         return job_queue.submit("onboard", body.model_dump(mode="json"))
+
+    @api.post("/explore", response_model=Job)
+    def start_explore(body: ExploreRequest) -> Job:
+        if not body.background_text.strip():
+            raise HTTPException(status_code=400, detail="Add a short background to explore directions.")
+        return job_queue.submit("explore", body.model_dump(mode="json"))
+
+    @api.get("/explore")
+    def get_explore() -> dict[str, Any]:
+        return {"directions": db_store.kv_get("explore_directions") or []}
 
     @api.get("/skills", response_model=list[SkillState])
     def list_skills() -> list[SkillState]:
