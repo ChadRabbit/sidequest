@@ -456,7 +456,7 @@ def test_onboarding_plan_today_grade_escape_and_sse_end_to_end(
     # Provider setup
     monkeypatch.setattr(
         "sidequest.providers.registry.probe_all",
-        lambda: [ProbeResult(name="claude_cli", installed=True, version="1.0", isolation_ok=True)],
+        lambda saved=None: [ProbeResult(name="claude_cli", installed=True, version="1.0", isolation_ok=True)],
     )
     assert len(client.get("/api/providers").json()) == 1
     assert client.post(

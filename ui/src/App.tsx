@@ -342,7 +342,11 @@ export default function App() {
             }
           >
             <p className="font-medium">Could not load Sidequest</p>
-            <p className="mt-1">{error}</p>
+            <p className="mt-1">
+              {/authentication required/i.test(error)
+                ? 'This tab is not signed in. Open Sidequest with the link printed in your terminal (or run `uv run sidequest` again).'
+                : error}
+            </p>
           </Banner>
         ) : (
           <>

@@ -193,14 +193,21 @@ def build_provider(config: ProviderConfig) -> Provider:
     raise ProviderError(f"Unknown provider: {config.name}")
 
 
-def probe_all() -> list[ProbeResult]:
-    """Probe all supported providers without raising, keeping the canonical order."""
+def probe_all(saved: "ProviderConfig | None" = None) -> list[ProbeResult]:
+    """Probe all supported providers without raising, keeping the canonical order.
+
+    A saved OpenAI-compatible config (model, base URL, key env) is probed as configured, so a working
+    Ollama setup shows Ready instead of asking the user to pick a model again."""
     # Gemini CLI is deprecated in favour of Antigravity (agy): its adapter stays so an old saved
     # config still runs, but it is no longer offered in setup.
     providers: list[Provider] = [
         ClaudeCLIProvider(),
         AgyProvider(),
-        OpenAICompatProvider(),
+        (
+            OpenAICompatProvider(model=saved.model, base_url=saved.base_url, api_key_env=saved.api_key_env)
+            if saved is not None and saved.name == "openai_compat" and saved.model.strip()
+            else OpenAICompatProvider()
+        ),
         CodexCLIProvider(),
         AnthropicAPIProvider(),
     ]
