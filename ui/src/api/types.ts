@@ -646,6 +646,7 @@ export interface PlanResponse {
   gaps: Gap[];
   blocks?: Block[];
   profile?: Profile | null;
+  covered?: { skill_id: string; name: string; level: string; status: string }[];
 }
 
 export type PlanAdjustChoice = 'extend' | 'add_hours' | 'narrow';

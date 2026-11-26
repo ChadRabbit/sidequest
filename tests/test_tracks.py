@@ -837,3 +837,17 @@ def test_junk_sections_dropped_and_module_budget_respected():
 
     assert is_content_mill("https://www.nist.gov/news-events/news/2002/06/handbook")
     assert not is_content_mill("https://pandas.pydata.org/docs/user_guide/10min.html")
+
+
+def test_covered_lists_skills_already_met():
+    from sidequest.models import Posting, Requirement, SkillState
+    from sidequest.targets.gaps import covered
+
+    req = lambda sid, n: Requirement(skill_id=sid, name=n, kind="must", category="skill", quote="q")  # noqa: E731
+    p = Posting(id="p1", title="t", text="x", requirements=[req("excel", "Excel"), req("sql", "SQL")])
+    states = [
+        SkillState(skill_id="excel", name="Excel", level=Level.CONFIDENT),
+        SkillState(skill_id="sql", name="SQL", level=Level.NEW),
+    ]
+    out = covered([p], states)
+    assert [c["skill_id"] for c in out] == ["excel"]

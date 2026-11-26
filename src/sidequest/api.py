@@ -13,6 +13,7 @@ from fastapi import APIRouter, FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
+from .targets.gaps import covered as covered_skills
 from . import service
 from .auth import AuthManager, LocalAuthMiddleware, create_auth_router
 from .db import Store
@@ -27,6 +28,7 @@ from .models import (
     Module,
     Plan,
     ProbeResult,
+    Posting,
     Profile,
     ProviderConfig,
     Resource,
@@ -357,6 +359,10 @@ def create_app(
             "gaps": [g.model_dump(mode="json") for g in service.store_all(db_store, "gap", Gap)],
             "blocks": [b.model_dump(mode="json") for b in service.store_all(db_store, "block", Block)],
             "profile": profile.model_dump(mode="json") if profile else None,
+            "covered": covered_skills(
+                service.store_all(db_store, "posting", Posting),
+                service.store_all(db_store, "skill_state", SkillState),
+            ),
         }
 
     @api.post("/plan/adjust", response_model=Job)

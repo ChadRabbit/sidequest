@@ -73,3 +73,23 @@ def gaps(postings: list[Posting], states: list[SkillState]) -> list[Gap]:
 
     out.sort(key=lambda g: (-int(g.must), -g.posting_count, g.skill_id))
     return out
+
+
+def covered(postings: list[Posting], states: list[SkillState]) -> list[dict[str, str]]:
+    """Skills the target postings ask for that the person already meets (so a plan can say 'already covered')."""
+    gap_ids = {g.skill_id for g in gaps(postings, states)}
+    state_by_id = {st.skill_id: st for st in states}
+    seen: set[str] = set()
+    out: list[dict[str, str]] = []
+    for posting in postings:
+        for req in posting.requirements:
+            sid = req.skill_id
+            if not sid or sid in gap_ids or sid in seen:
+                continue
+            seen.add(sid)
+            st = state_by_id.get(sid)
+            if st is None or st.level == Level.NEW:
+                continue
+            out.append({"skill_id": sid, "name": st.name, "level": st.level.name, "status": st.status})
+    out.sort(key=lambda d: d["name"].lower())
+    return out

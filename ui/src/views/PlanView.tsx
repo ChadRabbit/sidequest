@@ -481,6 +481,27 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
         )}
       </div>
 
+      {(data.covered?.length ?? 0) > 0 && (
+        <details className="rounded-lg border border-line bg-surface px-4 py-3 text-sm">
+          <summary className="cursor-pointer font-medium text-ink">
+            Already covered ({data.covered?.length}): skipped in your plan
+          </summary>
+          <p className="mt-2 text-xs text-ink-muted">
+            Your target jobs ask for these and your background already meets the bar, so they are not in the schedule.
+            Use Test out if you want to prove any of them.
+          </p>
+          <ul className="mt-2 flex flex-wrap gap-1.5">
+            {data.covered?.map((c) => (
+              <li key={c.skill_id}>
+                <Tag tone="stone">
+                  {c.name} · {c.level.toLowerCase()}
+                </Tag>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
       {/* Schedule Sprints: This week / Coming up (collapsed) / Earlier (collapsed) */}
       <section aria-labelledby="schedule-heading" className="space-y-4">
         <h2 id="schedule-heading" className="font-serif text-xl font-medium text-ink">
