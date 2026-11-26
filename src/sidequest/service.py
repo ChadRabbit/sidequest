@@ -347,10 +347,17 @@ def discover_and_outline_gaps(
         pct = pct_start + pct_span * ((idx - 1) / max(total_gaps, 1))
         cb(f"Finding resources for {gap.name} ({idx}/{total_gaps})", pct)
         gap_attempts: list[dict[str, Any]] = []
-        if supports_log:
-            found = list(tracks_discover.candidates(llm, gap, profile, log=gap_attempts))
-        else:
-            found = list(tracks_discover.candidates(llm, gap, profile))
+        try:
+            if supports_log:
+                found = list(tracks_discover.candidates(llm, gap, profile, log=gap_attempts))
+            else:
+                found = list(tracks_discover.candidates(llm, gap, profile))
+        except (QuotaError, JobCancelled):
+            raise
+        except Exception as exc:  # a malformed model reply for one skill must not fail the whole plan
+            found = []
+            gap_attempts.append({"url": "", "status": "error", "reason": f"discovery failed: {str(exc)[:160]}"})
+        if not supports_log and found:
             gap_attempts = [
                 {
                     "url": r.url,
