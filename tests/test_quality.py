@@ -403,13 +403,13 @@ def test_data_analyst_end_to_end_local_llm_quality(tmp_path, monkeypatch):
     assert cert_res.url == "https://grow.google/certificates/data-analytics/"
     assert cert_mod.hours == pytest.approx(32.0)
 
-    # 5. Hours floors applied for thin readable resources
-    py_mod = mod_by_skill["python"]  # FAMILIAR -> CONFIDENT floor 8h (900 words < 8h)
-    assert py_mod.hours == pytest.approx(8.0)
+    # 5. Hours floors are capped by what the blocks can schedule (45 min per section, at least 1.5 h)
+    py_mod = mod_by_skill["python"]  # FAMILIAR -> CONFIDENT floor 8h, but the resource has one section
+    assert py_mod.hours == pytest.approx(1.5)
     assert py_mod.hours_measured is False
 
     stats_mod = mod_by_skill["statistics"]  # NEW -> FAMILIAR floor 6h (800 words < 6h)
-    assert stats_mod.hours == pytest.approx(6.0)
+    assert stats_mod.hours == pytest.approx(1.5)
     assert stats_mod.hours_measured is False
 
     # 6. Discovery log saved under kv 'last_discovery' with candidate trials & rejections

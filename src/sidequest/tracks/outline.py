@@ -515,6 +515,13 @@ def outline(
                 final_hours = raw_hours
                 final_measured = measured
 
+        if not is_cert and not is_guided and res.sections:
+            # Never promise more hours than the blocks can schedule: one block is at most 45 minutes.
+            cap = max(1.5, round(len(res.sections) * 0.75, 2))
+            if final_hours > cap:
+                final_hours = cap
+                final_measured = False
+
         skills = list(dict.fromkeys(g.skill_id for g in covered_gaps))
         reaches = max((g.target for g in covered_gaps), default=Level.FAMILIAR)
         must = any(g.must for g in covered_gaps)
