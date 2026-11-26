@@ -295,6 +295,9 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
               </Tag>
               <Tag tone={moduleStatusTone(mod.status)}>{mod.status}</Tag>
               {allPassed && <Tag tone="sage">Passed</Tag>}
+              {(mod.category === 'certification' || mod.category === 'license') && (
+                <Tag tone="stone">Exam prep · you sit it outside Sidequest</Tag>
+              )}
             </div>
 
             {resource && (

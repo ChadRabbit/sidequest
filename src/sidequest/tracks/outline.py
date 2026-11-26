@@ -248,25 +248,80 @@ def _is_usable_resource(gap: Gap, res: Resource) -> bool:
     return False
 
 
-def _pick_best_resource_for_gap(gap: Gap, resources: list[Resource]) -> Resource | None:
-    """Choose the best usable resource covering `gap.skill_id`, preserving candidate ranking on ties."""
+class _FitItem(BaseModel):
+    skill_id: str
+    resource_id: str
+    fit: int = Field(description="0 wrong or unusable, 1 weak, 2 good, 3 ideal")
+
+
+class _FitList(BaseModel):
+    items: list[_FitItem] = Field(default_factory=list)
+
+
+MIN_FIT = 1
+
+
+def _rate_fit(llm: LLM, gaps: list[Gap], resources: list[Resource], profile: Profile) -> dict[tuple[str, str], int]:
+    """One batched call: how well does each candidate teach its gap at the learner's level? Fails open (empty)."""
+    lines: list[str] = []
+    for gap in gaps:
+        if gap.category in ("certification", "license"):
+            continue
+        cands = [r for r in resources if gap.skill_id in r.skills and _is_usable_resource(gap, r)]
+        if not cands:
+            continue
+        lines.append(f"GAP skill_id={gap.skill_id} name='{gap.name}' from {gap.current.name} to {gap.target.name}")
+        for r in cands:
+            heads = "; ".join(sec.title for sec in r.sections[:5])
+            lines.append(f"  - resource_id={r.id} title='{r.title}' by '{r.publisher}' kind={r.kind} words={r.words} sections=[{heads}]")
+    if not lines:
+        return {}
+    system = (
+        "You judge whether a learning resource actually teaches a skill to a busy working professional. "
+        "Rate each resource for its gap: 3 ideal (teaches exactly this skill at this level), 2 good, "
+        "1 weak (partly relevant, or a bit too advanced or basic), 0 unusable (wrong skill, a bare reference manual "
+        "or API listing for a beginner, news or marketing, or far above the learner's level). Be strict."
+    )
+    prompt = (
+        f"Learner target role: {profile.role} ({profile.seniority})\n"
+        f"{data_block('gaps_and_resources', chr(10).join(lines))}"
+    )
+    try:
+        resp = llm.structured(system, prompt, _FitList, task="resource_fit")
+    except Exception:
+        return {}
+    return {(i.skill_id, i.resource_id): max(0, min(3, i.fit)) for i in resp.items}
+
+
+def _pick_best_resource_for_gap(
+    gap: Gap, resources: list[Resource], fit: dict[tuple[str, str], int] | None = None
+) -> Resource | None:
+    """Choose the best usable resource covering `gap.skill_id`, preserving candidate ranking on ties.
+
+    When `fit` has ratings, resources rated below MIN_FIT are excluded and a better fit outranks other signals
+    (except a user-added resource, which always wins).
+    """
+    fit = fit or {}
     candidates: list[tuple[int, Resource]] = [
         (idx, res)
         for idx, res in enumerate(resources)
-        if gap.skill_id in res.skills and _is_usable_resource(gap, res)
+        if gap.skill_id in res.skills
+        and _is_usable_resource(gap, res)
+        and (res.origin == "user" or fit.get((gap.skill_id, res.id), MIN_FIT) >= MIN_FIT)
     ]
     if not candidates:
         return None
 
     is_cert = gap.category in ("certification", "license")
 
-    def _rank(pair: tuple[int, Resource]) -> tuple[int, int, int, int, int]:
+    def _rank(pair: tuple[int, Resource]) -> tuple[int, int, int, int, int, int]:
         idx, res = pair
+        fit_prio = fit.get((gap.skill_id, res.id), 2)
         user_prio = 1 if res.origin == "user" else 0
         cert_prio = 1 if (is_cert and (res.origin == "posting_cert" or res.kind == "exam_guide")) else 0
         readable_prio = 1 if res.readable else 0
         live_prio = 1 if res.live else 0
-        return (user_prio, cert_prio, readable_prio, live_prio, -idx)
+        return (user_prio, cert_prio, fit_prio, readable_prio, live_prio, -idx)
 
     return max(candidates, key=_rank)[1]
 
@@ -450,9 +505,10 @@ def outline(
     if not gaps:
         return []
 
+    fit = _rate_fit(llm, gaps, resources, profile)
     grouped: dict[str, tuple[Resource, list[Gap], bool]] = {}
     for gap in gaps:
-        chosen = _pick_best_resource_for_gap(gap, resources)
+        chosen = _pick_best_resource_for_gap(gap, resources, fit)
         is_guided = False
         if chosen is None:
             chosen = guided_resource(gap)

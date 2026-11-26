@@ -427,7 +427,7 @@ def test_outline_hours_precedence_merge_and_depends_filtering(tmp_path, monkeypa
 
     # Cert default 20h avoids an outline_hours call when no non-cert module is unmeasured
     tasks = [c["task"] for c in llm.structured_calls]
-    assert tasks == ["outline_depends"]
+    assert tasks == ["resource_fit", "outline_depends"]
 
 
 # ---------- blocks.py tests ----------

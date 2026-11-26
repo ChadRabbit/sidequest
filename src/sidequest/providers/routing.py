@@ -19,6 +19,7 @@ ROLE_TASKS: dict[str, frozenset[str]] = {
     "research": frozenset(
         {
             "discover_propose",
+            "resource_fit",
             "outline_hours",
             "outline_depends",
             "extract_requirements",

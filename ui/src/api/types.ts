@@ -179,6 +179,8 @@ export interface Module {
   hours_measured: boolean;
   depends_on: string[];
   must: boolean;
+  category?: string;
+  posting_count?: number;
   status: ModuleStatus;
   error: string;
 }
