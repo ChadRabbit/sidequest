@@ -24,8 +24,11 @@ export function SettingsView({
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-2">
           <h1 id="settings-heading" className="font-serif text-2xl font-medium text-ink">
-            Settings
+            {canLeave ? 'Settings' : 'Welcome to Sidequest'}
           </h1>
+          {!canLeave && (
+            <p className="text-sm text-ink-muted">First, pick the AI that will do the work. It runs on your machine and your own account.</p>
+          )}
           <div
             role="tablist"
             aria-label="Settings sections"

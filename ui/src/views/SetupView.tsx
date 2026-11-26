@@ -437,6 +437,7 @@ export function SetupView({
           )}
         </fieldset>
 
+        {probes.length > 0 && (
         <div className="space-y-4 rounded-lg border border-line bg-surface p-4">
           <h3 className="text-base font-medium text-ink">
             {selectedProbe?.label?.trim() || PROVIDER_META[selected].label} settings
@@ -571,6 +572,7 @@ export function SetupView({
             </details>
           )}
         </div>
+        )}
 
         {saveError && <Banner tone="error">{saveError}</Banner>}
 
