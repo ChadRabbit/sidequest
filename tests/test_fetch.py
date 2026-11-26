@@ -976,3 +976,20 @@ def test_status_401_403_and_exhausted_429_block_host(store, monkeypatch):
         assert row["last_challenge"] == expected_reason
         assert row["blocked_until"] > time.time()
 
+
+
+def test_course_links_ignore_site_top_menu_and_find_body_toc():
+    from lxml import html as lxml_html
+
+    from sidequest.fetch.extract import _extract_course_links
+
+    page = """<html><body>
+    <nav><ul><li><a href="/download/">Download</a></li><li><a href="/community/">Community</a></li>
+    <li><a href="/developer/">Developers</a></li><li><a href="/about/">About us</a></li></ul></nav>
+    <div id="docContent"><div class="toc">
+    <a href="/docs/current/sql-syntax.html">SQL Syntax</a>
+    <a href="/docs/current/ddl.html">Data Definition</a>
+    <a href="/docs/current/dml.html">Data Manipulation</a>
+    <a href="/docs/current/queries.html">Queries</a></div></div></body></html>"""
+    links = _extract_course_links(lxml_html.fromstring(page), "https://example.org/docs/current/sql.html")
+    assert [t for _u, t in links] == ["SQL Syntax", "Data Definition", "Data Manipulation", "Queries"]

@@ -110,6 +110,7 @@ _ASSET_EXTENSIONS: tuple[str, ...] = (
 )
 _GENERIC_LINK_TEXTS = frozenset(
     {
+        "up",
         "next",
         "previous",
         "prev",
@@ -633,16 +634,18 @@ def _is_utility_path(path: str) -> bool:
     return False
 
 
-def _extract_course_links(doc: lxml_html.HtmlElement, base_url: str) -> list[tuple[str, str]]:
+def _extract_course_links(doc: lxml_html.HtmlElement, base_url: str, *, relaxed: bool = False) -> list[tuple[str, str]]:
     """Extract ordered same-host TOC/lesson links from main content or nav."""
     parsed_base = urlparse(base_url)
     base_host = (parsed_base.hostname or "").lower()
     if not base_host:
         return []
     landing_path = parsed_base.path or "/"
+    if re.search(r"/(news|news-events|blog|press|events?)/", landing_path.lower()):
+        return []  # a news/blog article is not a course; its side links are unrelated pages
     landing_norm = _strip_fragment(base_url).rstrip("/")
 
-    has_structural_containers = bool(
+    has_structural_containers = not relaxed and bool(
         doc.xpath("//main | //article | //*[@role='main'] | //*[@id='content'] | //*[@id='mw-content-text'] | //nav")
     )
 
@@ -696,7 +699,7 @@ def _extract_course_links(doc: lxml_html.HtmlElement, base_url: str) -> list[tup
         collected.append((clean_url, link_title, path, in_main, in_nav, in_list))
 
     if not collected:
-        return []
+        return [] if relaxed else _extract_course_links(doc, base_url, relaxed=True)
 
     # 1. Links sharing the landing page's non-root path prefix
     if landing_path != "/":
@@ -754,9 +757,16 @@ def _extract_course_links(doc: lxml_html.HtmlElement, base_url: str) -> list[tup
         if (im or in_nav) and in_list and not _is_utility_path(p)
     ]
     if len(list_links) >= 3:
-        return list_links
+        # A site's top menu (Download / Community / Developers...) is not a course: real lessons
+        # live together under one section of the site.
+        first_segs = [
+            (urlparse(u).path.strip("/").split("/") or [""])[0].lower() for u, _t in list_links
+        ]
+        top = max((first_segs.count(x) for x in set(first_segs)), default=0)
+        if top >= max(3, int(0.6 * len(list_links))):
+            return list_links
 
-    return []
+    return [] if relaxed else _extract_course_links(doc, base_url, relaxed=True)
 
 
 def _extract_html(html_text: str, final_url: str, fallback_title: str, publisher: str) -> dict:
