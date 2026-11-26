@@ -12,6 +12,7 @@ import os
 import re
 import signal
 import subprocess
+import time
 import tempfile
 from collections.abc import Iterable
 
@@ -117,18 +118,27 @@ def run_isolated(
 
     with tempfile.TemporaryDirectory(prefix="sidequest-iso-") as empty_cwd:
         try:
-            proc = subprocess.Popen(
-                argv,
-                cwd=empty_cwd,
-                env=env,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                start_new_session=True,
-            )
+            proc = None
+            for attempt in range(3):
+                try:
+                    proc = subprocess.Popen(
+                        argv,
+                        cwd=empty_cwd,
+                        env=env,
+                        stdin=subprocess.PIPE,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                        start_new_session=True,
+                    )
+                    break
+                except FileNotFoundError:
+                    # A CLI that is updating itself can vanish for a moment; wait and look again.
+                    if attempt == 2:
+                        raise
+                    time.sleep(3)
         except FileNotFoundError as exc:
             raise ProviderError(f"CLI executable not found: {argv[0]}") from exc
         except OSError as exc:
