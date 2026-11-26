@@ -832,7 +832,8 @@ def test_junk_sections_dropped_and_module_budget_respected():
     assert [s.title for s in kept] == ["Joins", "Windows", "CTEs"]
 
     mod = Module(id="m", title="SQL", resource_id="r", skills=["sql"], reaches=Level.CONFIDENT, hours=1.0)
-    assert len(blk._fit_to_module(kept, mod)) == 2  # 60 min budget, 30 min each
+    assert len(blk._fit_to_module(kept, mod)) == 3  # must-have: 90 min budget (1.5x)
+    assert len(blk._fit_to_module(kept, mod.model_copy(update={"must": False}))) == 2  # nice-to-have: 60 min
 
     assert is_content_mill("https://www.nist.gov/news-events/news/2002/06/handbook")
     assert not is_content_mill("https://pandas.pydata.org/docs/user_guide/10min.html")
