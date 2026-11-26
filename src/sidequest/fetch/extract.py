@@ -7,6 +7,7 @@ import io
 import json
 import posixpath
 import re
+from collections import Counter
 from pathlib import PurePosixPath
 from typing import Literal
 from urllib.parse import urljoin, urlparse
@@ -651,6 +652,7 @@ def _extract_course_links(doc: lxml_html.HtmlElement, base_url: str, *, relaxed:
 
     body_nodes = doc.xpath("//body//a[@href]")
     anchors = body_nodes if body_nodes else doc.xpath("//a[@href]")
+    anchors = anchors[:2000]  # bound work on hostile or enormous pages
 
     # (clean_url, title, path, in_main, in_nav, in_list)
     collected: list[tuple[str, str, str, bool, bool, bool]] = []
@@ -762,7 +764,7 @@ def _extract_course_links(doc: lxml_html.HtmlElement, base_url: str, *, relaxed:
         first_segs = [
             (urlparse(u).path.strip("/").split("/") or [""])[0].lower() for u, _t in list_links
         ]
-        top = max((first_segs.count(x) for x in set(first_segs)), default=0)
+        top = max(Counter(first_segs).values(), default=0)
         if top >= max(3, int(0.6 * len(list_links))):
             return list_links
 
