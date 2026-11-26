@@ -67,8 +67,27 @@ def grounding_ratio(draft: "_BlockDraft", section_text: str) -> float:
     return len(mine & _tokens(section_text)) / len(mine)
 
 
+_GENERIC_TITLE = frozenset(
+    "lesson lessons chapter module unit section part tutorial interactive review simple introduction intro basics "
+    "table tables query queries sql learn guide overview getting started note short".split()
+)
+
+
+def _stem(t: str) -> str:
+    return t[:-1] if len(t) > 4 and t.endswith("s") else t
+
+
+def mentions_title(draft: "_BlockDraft", title: str) -> bool:
+    """True when the draft uses at least one distinctive word of the section title (e.g. 'join', 'insert')."""
+    wanted = {_stem(t) for t in _tokens(title) if t not in _GENERIC_TITLE and len(t) >= 4}
+    if not wanted:
+        return True
+    mine = {_stem(t) for t in _tokens(" ".join([draft.prompt, *draft.concepts, *draft.criteria]))}
+    return any(w in m or m in w for w in wanted for m in mine if len(m) >= 4)
+
+
 MIN_GROUNDING = 0.3
-MIN_SECTION_WORDS_FOR_CHECK = 60
+MIN_SECTION_WORDS_FOR_CHECK = 25
 
 
 def _regenerate_ungrounded(
@@ -313,17 +332,43 @@ def generate(
         weak = [
             (seq, sec)
             for seq, sec in enumerate(sections, start=1)
-            if aligned.get(seq) is not None
-            and len(sec.text.split()) >= MIN_SECTION_WORDS_FOR_CHECK
-            and grounding_ratio(aligned[seq], sec.text) < MIN_GROUNDING
+            if len(sec.text.split()) >= MIN_SECTION_WORDS_FOR_CHECK
+            and (
+                aligned.get(seq) is None
+                or grounding_ratio(aligned[seq], sec.text) < MIN_GROUNDING
+                or not mentions_title(aligned[seq], sec.title)
+            )
         ]
         if weak:
             fixes = _regenerate_ungrounded(llm, weak, role_context)
             by_seq = dict(weak)
             for seq, new in fixes.items():
                 old = aligned.get(seq)
-                if new.prompt.strip() and grounding_ratio(new, by_seq[seq].text) >= grounding_ratio(old, by_seq[seq].text):
+                if new.prompt.strip() and (
+                    old is None
+                    or mentions_title(new, by_seq[seq].title)
+                    or grounding_ratio(new, by_seq[seq].text) >= grounding_ratio(old, by_seq[seq].text)
+                ):
                     aligned[seq] = new
+
+    if grounded:
+        # Last resort for small models: a plain explain-it question built from the section title is always on topic.
+        for seq, sec in enumerate(sections, start=1):
+            d = aligned.get(seq)
+            if len(sec.text.split()) >= MIN_SECTION_WORDS_FOR_CHECK and (d is None or not mentions_title(d, sec.title)):
+                topic = re.sub(r"(?i)\b(?:[a-z]+\s+)?(?:lessons?|chapter|unit|part)\s+[\dx]+(?:-\d+)?\s*[:.\-–]?\s*", "", sec.title).strip() or sec.title
+                aligned[seq] = _BlockDraft(
+                    seq=seq,
+                    concepts=[topic],
+                    prompt=f"In your own words, explain {topic} and give one concrete example from your work where you would use it.",
+                    criteria=[
+                        f"Explains what {topic} does or means, accurately",
+                        "Gives a concrete example that fits the explanation",
+                        "Says when to use it or what to watch out for",
+                    ],
+                    worked_example="",
+                    drill_prompt=f"Give a second, different example of {topic} and say how it differs from the first.",
+                )
 
     blocks: list[Block] = []
     block_kind = "build" if resource.kind == "practice" else "learn"
