@@ -299,6 +299,12 @@ function TargetJobCard({ target, onRefresh, onSwitchProvider, defaultExpanded = 
                         </Tag>
                       </div>
 
+                      {!item.requirement.quote && (
+                        <p className="text-[11px] text-ink-faint">
+                          Inferred from the role; not quoted in the posting.
+                        </p>
+                      )}
+
                       {item.requirement.quote && (
                         <p className="text-xs leading-relaxed text-ink-muted">
                           “{item.requirement.quote}”{' '}

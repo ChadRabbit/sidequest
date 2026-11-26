@@ -165,4 +165,7 @@ def list_ollama_models(
         elif isinstance(item, str) and item.strip():
             names.append(item.strip())
 
-    return {"models": names, "reachable": True}
+    # Embedding/vision-only models cannot write or grade questions; keep them out of the picker.
+    skip = ("embed", "bge-", "mxbai", "nomic", "rerank", "moondream", "llava", "minicpm-v")
+    chat = [n for n in names if not any(tok in n.lower() for tok in skip)]
+    return {"models": chat or names, "reachable": True}

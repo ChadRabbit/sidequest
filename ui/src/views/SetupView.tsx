@@ -326,6 +326,7 @@ export function SetupView({
             >
               <span className="font-medium text-ink">{label}</span>
               <Tag tone={badge.tone}>{badge.label}</Tag>
+              {currentProvider?.name === probe.name && <Tag tone="stone">Active</Tag>}
             </label>
 
             <p className="text-sm text-ink-muted">{hint}</p>
