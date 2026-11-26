@@ -344,9 +344,8 @@ def discover_and_outline_gaps(
     supports_log = "log" in inspect.signature(tracks_discover.candidates).parameters
 
     total_gaps = len(gaps)
-    for idx, gap in enumerate(gaps, start=1):
-        pct = pct_start + pct_span * ((idx - 1) / max(total_gaps, 1))
-        cb(f"Finding resources for {gap.name} ({idx}/{total_gaps})", pct)
+
+    def _discover_one(gap: Gap) -> tuple[list[Resource], list[dict[str, Any]]]:
         gap_attempts: list[dict[str, Any]] = []
         try:
             if supports_log:
@@ -358,6 +357,30 @@ def discover_and_outline_gaps(
         except Exception as exc:  # a malformed model reply for one skill must not fail the whole plan
             found = []
             gap_attempts.append({"url": "", "status": "error", "reason": f"discovery failed: {str(exc)[:160]}"})
+        return found, gap_attempts
+
+    # Cloud AIs take a few calls at once; local models stay one at a time (see providers.llm).
+    from concurrent.futures import ThreadPoolExecutor
+
+    from .providers.llm import llm_concurrency
+
+    workers = max(1, min(llm_concurrency(llm), total_gaps or 1))
+    cb(f"Finding resources for {total_gaps} skills", pct_start)
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = [pool.submit(_discover_one, gap) for gap in gaps]
+        results: list[tuple[list[Resource], list[dict[str, Any]]]] = []
+        try:
+            for idx, (gap, fut) in enumerate(zip(gaps, futures), start=1):
+                found_gap = fut.result()
+                results.append(found_gap)
+                pct = pct_start + pct_span * (idx / max(total_gaps, 1))
+                cb(f"Finding resources for {gap.name} ({idx}/{total_gaps})", pct)
+        except BaseException:
+            for f in futures:
+                f.cancel()
+            raise
+
+    for gap, (found, gap_attempts) in zip(gaps, results):
         if not supports_log and found:
             gap_attempts = [
                 {

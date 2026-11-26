@@ -26,15 +26,30 @@ _SENTINEL_RE = re.compile(r"<<<JSON\s*(.*?)\s*JSON>>>", re.DOTALL)
 _QUERY_DISALLOWED_RE = re.compile(r"[^A-Za-z0-9 +#./&-]")
 
 _LOCK_GUARD = threading.Lock()
-_PROVIDER_LOCKS: dict[str, threading.Lock] = {}
+_PROVIDER_LOCKS: dict[str, threading.BoundedSemaphore] = {}
+
+# Local models answer one request at a time; cloud AIs can take a few in parallel.
+_LOCAL_PROVIDERS = frozenset({"openai_compat"})
+CLOUD_CONCURRENCY = 3
 
 
-def _provider_lock(provider_name: str) -> threading.Lock:
-    """Return the global concurrency-1 lock for `provider_name`."""
+def provider_concurrency(provider_name: str) -> int:
+    return 1 if provider_name in _LOCAL_PROVIDERS else CLOUD_CONCURRENCY
+
+
+def llm_concurrency(llm: object) -> int:
+    """How many calls may run at once for the AI that does research work."""
+    target = getattr(llm, "roles", {}).get("research") or getattr(llm, "default", None) or llm
+    provider = getattr(target, "provider", None)
+    return provider_concurrency(getattr(provider, "name", "") or "")
+
+
+def _provider_lock(provider_name: str) -> threading.BoundedSemaphore:
+    """Return the global concurrency limiter for `provider_name` (1 for local models)."""
     with _LOCK_GUARD:
         lock = _PROVIDER_LOCKS.get(provider_name)
         if lock is None:
-            lock = threading.Lock()
+            lock = threading.BoundedSemaphore(provider_concurrency(provider_name))
             _PROVIDER_LOCKS[provider_name] = lock
         return lock
 

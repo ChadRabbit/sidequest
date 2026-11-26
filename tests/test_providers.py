@@ -424,7 +424,7 @@ def test_cached_llm_concurrency_one_lock(tmp_path):
     guard = threading.Lock()
 
     class _SlowProvider(_FakeProvider):
-        name = "slow_lock_test"
+        name = "openai_compat"
 
         def complete(self, system: str, prompt: str, *, timeout_s: int = 300) -> str:
             nonlocal active, max_active
@@ -588,3 +588,10 @@ print(json.dumps({"is_error": False, "result": secret}))
     )
     with pytest.raises(IsolationError):
         get_llm(store, verify_canary=True)
+
+
+def test_cloud_provider_allows_limited_parallelism(tmp_path):
+    from sidequest.providers.llm import CLOUD_CONCURRENCY, provider_concurrency
+
+    assert provider_concurrency("openai_compat") == 1
+    assert provider_concurrency("claude_cli") == CLOUD_CONCURRENCY > 1
