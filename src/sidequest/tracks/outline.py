@@ -110,7 +110,9 @@ _BOILERPLATE_INLINE_RE = re.compile(
     r"(?:give|send|page|submit)\s+feedback|"
     r"cookie\s+(?:policy|settings|preferences)|"
     r"accept\s+all\s+cookies|"
-    r"skip\s+to\s+main\s+content)",
+    r"skip\s+to\s+main\s+content|"
+    r"online\s+courses?,?\s+certificates?,?\s*(?:&|and)?\s*degrees?|"
+    r"online\s+courses?\s+(?:&|and)\s+certificates?)",
     re.IGNORECASE,
 )
 
