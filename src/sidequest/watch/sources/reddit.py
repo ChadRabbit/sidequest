@@ -68,7 +68,13 @@ def _collect_via_reach(source: WatchSource, sub: str, query: str, limit: int) ->
     items: list[WatchItem] = []
     for it in payload.get("items") or []:
         url = str(it.get("url") or "").strip()
-        if not url or f"/r/{sub.lower()}/" not in url.lower():
+        u = urlparse(url)
+        host = (u.hostname or "").lower()
+        if (
+            u.scheme != "https"
+            or not (host == "reddit.com" or host.endswith(".reddit.com"))
+            or not (u.path or "").lower().startswith(f"/r/{sub.lower()}/")
+        ):
             continue
         title = re.sub(r"\s*:\s*r/\w+\s*$", "", str(it.get("title") or "")).strip()
         text = str(it.get("text") or "")

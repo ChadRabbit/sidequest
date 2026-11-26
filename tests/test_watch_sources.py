@@ -877,6 +877,8 @@ def test_reddit_falls_back_to_agent_reach_without_credentials(env_store, monkeyp
          "author": "u/a", "published_at": "2026-09-11T10:25:28.000Z", "text": "Posted by u/a in r/learnSQL · 43 points · 3 comments"},
         {"title": "low : r/learnSQL", "url": "https://www.reddit.com/r/learnSQL/comments/2/y/",
          "author": "u/b", "published_at": "2026-09-11T10:25:28.000Z", "text": "2 points"},
+        {"title": "spoof : r/learnSQL", "url": "https://evil.example/?x=/r/learnSQL/comments/9/",
+         "author": "u/d", "published_at": "2026-09-11T10:25:28.000Z", "text": "99 points"},
         {"title": "other sub : r/other", "url": "https://www.reddit.com/r/other/comments/3/z/",
          "author": "u/c", "published_at": "2026-09-11T10:25:28.000Z", "text": "90 points"},
     ]}
