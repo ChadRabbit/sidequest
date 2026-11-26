@@ -308,6 +308,18 @@ function TargetJobCard({ target, onRefresh, onSwitchProvider, defaultExpanded = 
                         </p>
                       )}
 
+                      {item.gap_type === 'unproven_claim' && (!item.module_ids || item.module_ids.length === 0) && (
+                        <div className="text-xs text-ink-faint">
+                          <button
+                            type="button"
+                            onClick={() => navigate('plan')}
+                            className="font-medium text-ink underline decoration-line-strong underline-offset-2 hover:text-ink-muted"
+                          >
+                            Prove it with a quick Test out →
+                          </button>
+                        </div>
+                      )}
+
                       {item.module_ids && item.module_ids.length > 0 && (
                         <div className="flex flex-wrap items-center gap-1 text-xs text-ink-faint">
                           <span>In your plan:</span>

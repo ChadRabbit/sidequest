@@ -291,7 +291,7 @@ def test_decoder_quote_verification_gap_types_mirror_phrases_and_match_line(isol
     assert dp.must_in_plan == 2
     assert dp.gates == ["CPC", "5+ years hospital billing"]
     assert dp.match_line == (
-        "Must-haves: 5 total · 2 in your plan · 1 proven; "
+        "Must-haves: 5 total · 1 claimed on your resume, not proven yet · 2 in your plan · 1 proven; "
         "hard requirements: CPC, 5+ years hospital billing"
     )
 
@@ -861,7 +861,7 @@ def test_insight_routes_end_to_end(isolated_env: Path) -> None:
     assert dec_list[0]["must_defended"] == 0
     assert dec_list[0]["must_in_plan"] == 4
     assert dec_list[0]["gates"] == ["SnowPro"]
-    assert dec_list[0]["match_line"] == "Must-haves: 5 total · 4 in your plan · 0 proven; hard requirements: SnowPro"
+    assert dec_list[0]["match_line"] == "Must-haves: 5 total · 2 claimed on your resume, not proven yet · 4 in your plan · 0 proven; hard requirements: SnowPro"
 
     # 2. POST /api/standing -> returns top 3 must-have modules by user's skill rating (dbt, sql, airflow)
     standing_resp = client.post("/api/standing")

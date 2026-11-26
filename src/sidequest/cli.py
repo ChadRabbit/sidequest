@@ -36,6 +36,18 @@ def _cmd_serve(port: int, *, open_browser: bool = True) -> int:
         timer.daemon = True
         timer.start()
 
+    def _warm() -> None:
+        try:
+            from .db import Store
+            from .providers import registry
+
+            raw = Store().kv_get("provider")
+            saved = registry.ProviderConfig.model_validate(raw) if raw else None
+            registry.probe_all_cached(saved)
+        except Exception:
+            pass
+
+    threading.Thread(target=_warm, daemon=True).start()
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="info")
     return 0
 

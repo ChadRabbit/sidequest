@@ -164,11 +164,11 @@ export function SetupView({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  const loadProbes = useCallback(async (pickDefaultIfMissing = false) => {
+  const loadProbes = useCallback(async (pickDefaultIfMissing = false, refresh = false) => {
     setLoading(true);
     setLoadError(null);
     try {
-      const results = await getProviders();
+      const results = await getProviders(refresh);
       const merged = mergeAllProbes(results);
       setProbes(merged);
       if (pickDefaultIfMissing && !currentProvider) {
@@ -243,7 +243,7 @@ export function SetupView({
         setApiKeyEnv(res.env_name);
       }
       setKeyNotice('API key saved locally on this machine. Re-checking provider...');
-      await loadProbes(false);
+      await loadProbes(false, true);
     } catch (err) {
       setSaveError(getErrorMessage(err));
     } finally {
@@ -363,7 +363,7 @@ export function SetupView({
           </h2>
           <button
             type="button"
-            onClick={() => void loadProbes(false)}
+            onClick={() => void loadProbes(false, true)}
             disabled={loading}
             className="rounded-md border border-line-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-subtle disabled:opacity-50"
           >
@@ -393,7 +393,7 @@ export function SetupView({
           action={
             <button
               type="button"
-              onClick={() => void loadProbes(false)}
+              onClick={() => void loadProbes(false, true)}
               className="rounded border border-[#991b1b] bg-surface px-2.5 py-1 text-xs font-medium text-[#991b1b] hover:bg-canvas"
             >
               Retry

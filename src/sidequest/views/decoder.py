@@ -181,6 +181,9 @@ def decode(
         match_line = f"Must-haves: {must_total} total"
         if must_strong:
             match_line += f" · {must_strong} already covered by your background"
+        must_claimed = sum(1 for it in must_items if it.gap_type == "unproven_claim")
+        if must_claimed:
+            match_line += f" · {must_claimed} claimed on your resume, not proven yet"
         match_line += f" · {must_in_plan} in your plan · {must_defended} proven"
         if open_gates:
             match_line += f"; hard requirements: {', '.join(open_gates)}"

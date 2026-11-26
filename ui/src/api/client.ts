@@ -181,8 +181,8 @@ export function getState(): Promise<AppState> {
   return requestJson<AppState>('/api/state');
 }
 
-export function getProviders(): Promise<ProbeResult[]> {
-  return requestJson<ProbeResult[]>('/api/providers');
+export function getProviders(refresh = false): Promise<ProbeResult[]> {
+  return requestJson<ProbeResult[]>(refresh ? '/api/providers?refresh=true' : '/api/providers');
 }
 
 export function selectProvider(config: ProviderConfig): Promise<ProviderConfig> {

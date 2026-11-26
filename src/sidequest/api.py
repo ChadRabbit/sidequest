@@ -160,7 +160,7 @@ def create_app(
         }
 
     @api.get("/providers", response_model=list[ProbeResult])
-    def list_providers() -> list[ProbeResult]:
+    def list_providers(refresh: bool = False) -> list[ProbeResult]:
         from .providers import registry
 
         raw = db_store.kv_get("provider")
@@ -168,7 +168,7 @@ def create_app(
             saved = ProviderConfig.model_validate(raw) if raw else None
         except Exception:
             saved = None
-        return registry.probe_all(saved)
+        return registry.probe_all_cached(saved, refresh=refresh)
 
     @api.post("/providers/select", response_model=ProviderConfig)
     def select_provider(config: ProviderConfig) -> ProviderConfig:

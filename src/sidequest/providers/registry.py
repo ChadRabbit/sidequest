@@ -220,6 +220,23 @@ def probe_all(saved: "ProviderConfig | None" = None) -> list[ProbeResult]:
         return list(pool.map(_one, providers))
 
 
+_PROBE_CACHE: dict[str, tuple[float, list[ProbeResult]]] = {}
+_PROBE_TTL_S = 600.0
+
+
+def probe_all_cached(saved: "ProviderConfig | None" = None, *, refresh: bool = False) -> list[ProbeResult]:
+    """probe_all with a 10-minute cache: real probes call each CLI and can take 30 s in total."""
+    import time
+
+    key = saved.model_dump_json() if saved is not None else ""
+    hit = _PROBE_CACHE.get(key)
+    if hit is not None and not refresh and time.monotonic() - hit[0] < _PROBE_TTL_S:
+        return hit[1]
+    results = probe_all(saved)
+    _PROBE_CACHE[key] = (time.monotonic(), results)
+    return results
+
+
 def get_llm(store: Store, *, verify_canary: bool = False) -> LLM:
     """Read `ProviderConfig` from `store.kv_get('provider')` and return `CachedLLM`."""
     raw = store.kv_get("provider")
