@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 import threading
 import time
@@ -25,6 +26,7 @@ _RETRY_PAUSES_S: tuple[float, ...] = (1.0, 3.0)
 _SENTINEL_RE = re.compile(r"<<<JSON\s*(.*?)\s*JSON>>>", re.DOTALL)
 _QUERY_DISALLOWED_RE = re.compile(r"[^A-Za-z0-9 +#./&-]")
 
+_LOG = logging.getLogger("sidequest.llm")
 _LOCK_GUARD = threading.Lock()
 _PROVIDER_LOCKS: dict[str, threading.BoundedSemaphore] = {}
 
@@ -110,7 +112,9 @@ class CachedLLM(LLM):
         last: ProviderError | None = None
         for attempt in range(len(_RETRY_PAUSES_S) + 1):
             try:
+                _t0 = time.monotonic()
                 out = self.provider.complete(system, prompt)
+                _LOG.info("llm complete %.1fs", time.monotonic() - _t0)
                 if (out or "").strip():
                     return out
                 last = ProviderError("The model returned an empty reply.")
@@ -231,7 +235,9 @@ class CachedLLM(LLM):
                 raw_list = json.loads(cached)
                 return [SearchHit.model_validate(item) for item in raw_list]
 
+            _t0 = time.monotonic()
             hits = self.provider.search(clean_query, max_results=max_results)
+            _LOG.info("llm search %.1fs", time.monotonic() - _t0)
             serialized = json.dumps([h.model_dump() for h in hits])
             self._cache_set(key, serialized)
             return hits

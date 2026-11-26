@@ -629,12 +629,11 @@ def _resolve_candidates(
         by_url[norm] = len(resolved)
         resolved.append(item)
 
-    for cand, is_cert_guide in proposed:
-        query = _build_search_query(cand.title, cand.publisher, profile.region)
+    def _resolve_one(cand: ProposedCandidate, is_cert_guide: bool, query: str, sfut: Any) -> None:
         tagged_hits: list[tuple[SearchHit, ResourceOrigin]] = []
 
-        if query:
-            for h in llm.search(query):
+        if sfut is not None:
+            for h in sfut.result():
                 tagged_hits.append((h, "posting_cert" if is_cert_guide else "search"))
 
         for h in index.lookup(cand.title, cand.publisher):
@@ -686,6 +685,20 @@ def _resolve_candidates(
 
         if not added_any and unresolved_out is not None:
             unresolved_out.append(cand.title.strip())
+
+
+    # Web searches are independent: ask for them side by side (the LLM layer caps real concurrency per provider).
+    from concurrent.futures import ThreadPoolExecutor
+
+    queries = [_build_search_query(c.title, c.publisher, profile.region) for c, _ in proposed]
+    search_pool = ThreadPoolExecutor(max_workers=3)
+    search_futs = [search_pool.submit(llm.search, q) if q else None for q in queries]
+
+    try:
+        for (cand, is_cert_guide), query, sfut in zip(proposed, queries, search_futs):
+            _resolve_one(cand, is_cert_guide, query, sfut)
+    finally:
+        search_pool.shutdown(wait=False, cancel_futures=True)
 
     for item in catalog_matches:
         _add(item)
@@ -744,13 +757,24 @@ def candidates(
     seen_urls: set[str] = set()
     attempted_records: list[dict[str, Any]] = []
 
+    # Fetching pages is network-bound, not model-bound: read this gap's candidates side by side.
+    from concurrent.futures import ThreadPoolExecutor
+
+    prefetch_pool = ThreadPoolExecutor(max_workers=6)
+    prefetched: dict[str, Any] = {}
+    for _item in resolved:
+        _u = _item.url.strip()
+        if _u and _u not in prefetched:
+            prefetched[_u] = prefetch_pool.submit(_read_candidate, _item)
+
     def _evaluate_item(item: _ResolvedItem) -> bool:
         norm = item.url.strip()
         if not norm or norm in seen_urls:
             return False
         seen_urls.add(norm)
 
-        res = _read_candidate(item)
+        fut = prefetched.get(norm)
+        res = fut.result() if fut is not None else _read_candidate(item)
         if not res.live:
             attempted_records.append(
                 {
@@ -861,6 +885,7 @@ def candidates(
             for item in retry_resolved:
                 _evaluate_item(item)
 
+    prefetch_pool.shutdown(wait=False, cancel_futures=True)
     scored.sort(key=lambda tup: (tup[0], int(tup[1]), tup[2]), reverse=True)
 
     selected = scored[:TOP_K_CANDIDATES]
