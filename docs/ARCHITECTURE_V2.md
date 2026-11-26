@@ -165,3 +165,10 @@ in `.orchestrator/v2/ux-v3.md`. Weeks are Monday-anchored everywhere; the curren
 - **Per-job AI:** Settings → AI provider → "Use a different AI for some jobs". Two roles: research (finding/reading resources, requirements, field watch, directions) and assignments and grading. Unset means the main AI. `providers/routing.py`; cache keys include provider and model.
 - **Explore start (no target job):** onboarding offers "Not sure yet: show me directions". One research call returns 3-5 adjacent roles with a typical posting each; choosing one feeds that posting into the normal onboarding, so skills, plan, Today and grading are unchanged. Postings are labelled as typical requirements, not live jobs.
 - **Learning streak** on Today (calm wording; a missed day is never shamed).
+
+## Plan quality and speed (late v2)
+- **Resource-fit gate** (`tracks/outline.py`, task `resource_fit`, research role): one batched call rates each candidate resource 0-3 for its gap at the learner's level; rated 0 is dropped and the module falls back to a guided one. Fails open on error. Certificates are not rated.
+- **Already covered**: `GET /api/plan` returns `covered` (skills the postings ask for that the person already meets); the Plan shows them collapsed.
+- **Hours**: a module is capped by block time (0.75 h per section) and by the biggest level step it covers (8/12/20 h).
+- **Speed**: cloud AIs take 3 calls at once (`providers/llm.py` `CLOUD_CONCURRENCY`), local models stay at 1. Per skill, web searches and candidate page fetches run side by side. Measured on Claude Haiku: one skill went from about 170 s to about 100 s; a 19-module HR plan including all discovery ran in about 18 min (about 40 min before).
+- **Known**: certificates still use the exam guide as the study source; every skill any posting lists as required counts as a must-have, so scope can look large (HR persona: 19 modules, 184 h against a 40-80 h human band). Narrow it from the Plan.
