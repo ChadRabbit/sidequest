@@ -120,6 +120,13 @@ function buildCardFromPlan(blockId: string, planMeta: PlanResponse | null): Toda
   };
 }
 
+function sameName(a: string, b: string): boolean {
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const x = norm(a);
+  const y = norm(b);
+  return x === y || x.includes(y) || y.includes(x);
+}
+
 function findNextWeekFirstBlock(planMeta: PlanResponse | null, currentSprintIndex: number | null): Block | null {
   if (!planMeta?.plan || !planMeta.blocks) return null;
   const sprints = planMeta.plan.sprints;
@@ -492,7 +499,9 @@ function FocusBlockCard({
         {card.module_title && (
           <p className="text-xs text-ink-muted">
             <span className="font-medium text-ink">{card.module_title}</span>
-            {card.resource_title ? ` · ${card.resource_title}` : ''}
+            {card.resource_title && !sameName(card.module_title, card.resource_title)
+              ? ` · ${card.resource_title}`
+              : ''}
           </p>
         )}
       </div>

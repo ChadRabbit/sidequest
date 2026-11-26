@@ -211,7 +211,13 @@ def probe_all(saved: "ProviderConfig | None" = None) -> list[ProbeResult]:
         CodexCLIProvider(),
         AnthropicAPIProvider(),
     ]
-    return [enrich_probe(p.probe()) for p in providers]
+    from concurrent.futures import ThreadPoolExecutor
+
+    def _one(p: Provider) -> ProbeResult:
+        return enrich_probe(p.probe())
+
+    with ThreadPoolExecutor(max_workers=len(providers)) as pool:
+        return list(pool.map(_one, providers))
 
 
 def get_llm(store: Store, *, verify_canary: bool = False) -> LLM:

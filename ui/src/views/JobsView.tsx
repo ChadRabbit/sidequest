@@ -55,13 +55,14 @@ const ADVISORY_ACTION_LABELS: Record<Advisory['action'], string> = {
 };
 
 interface TargetJobCardProps {
+  defaultExpanded?: boolean;
   target: TargetJob;
   onRefresh: () => Promise<void>;
   onSwitchProvider: () => void;
 }
 
-function TargetJobCard({ target, onRefresh, onSwitchProvider }: TargetJobCardProps) {
-  const [expanded, setExpanded] = useState(false);
+function TargetJobCard({ target, onRefresh, onSwitchProvider, defaultExpanded = false }: TargetJobCardProps) {
+  const [expanded, setExpanded] = useState(defaultExpanded);
   const [showApplicationForm, setShowApplicationForm] = useState(Boolean(target.application));
 
   // Application form state
@@ -228,7 +229,7 @@ function TargetJobCard({ target, onRefresh, onSwitchProvider }: TargetJobCardPro
                 {APPLICATION_STATUS_LABELS[target.application.status]}
               </Tag>
             ) : (
-              <Tag tone="stone">Not tracked</Tag>
+              <Tag tone="stone">Application not started</Tag>
             )}
           </div>
 
@@ -935,6 +936,7 @@ export function JobsView({ planVersion, onOpenUpdates, onSwitchProvider }: JobsV
             <TargetJobCard
               key={target.posting_id}
               target={target}
+              defaultExpanded={targets.length === 1}
               onRefresh={loadJobs}
               onSwitchProvider={onSwitchProvider}
             />

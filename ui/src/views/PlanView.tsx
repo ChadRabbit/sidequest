@@ -328,7 +328,7 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
                 {formatHours(mod.hours, mod.hours_measured)}
               </span>
               <p className="text-[11px] text-ink-faint">
-                {mod.hours_measured ? 'measured' : 'estimate'} · to {LEVEL_LABELS[mod.reaches]}
+                whole module · to {LEVEL_LABELS[mod.reaches]}
               </p>
             </div>
 
@@ -489,7 +489,7 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
           <details className="rounded-lg border border-line bg-surface p-4">
             <summary className="cursor-pointer font-medium text-ink-muted hover:text-ink">
               Earlier ({earlierSprints.length}{' '}
-              {earlierSprints.length === 1 ? 'sprint' : 'sprints'})
+              {earlierSprints.length === 1 ? 'week' : 'weeks'})
             </summary>
             <div className="mt-4 space-y-4">
               {earlierSprints.map((sprint) => {
@@ -503,7 +503,7 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
                     className="space-y-3 rounded-lg border border-line bg-canvas p-3"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
-                      <span className="font-medium text-ink">Sprint {sprint.index}</span>
+                      <span className="font-medium text-ink">Week {sprint.index}</span>
                       <span className="text-xs text-ink-muted">
                         {formatDay(sprint.start)} – {formatDay(sprint.end)}
                       </span>
@@ -537,7 +537,7 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="font-serif text-lg font-medium text-ink">
-                    This week · Sprint {sprint.index}
+                    This week · Week {sprint.index}
                   </h3>
                   <Tag tone="stone">Fixed this week</Tag>
                 </div>
@@ -562,7 +562,7 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
           <details className="rounded-lg border border-line bg-surface p-4">
             <summary className="cursor-pointer font-medium text-ink-muted hover:text-ink">
               Coming up ({comingUpSprints.length}{' '}
-              {comingUpSprints.length === 1 ? 'sprint' : 'sprints'})
+              {comingUpSprints.length === 1 ? 'week' : 'weeks'})
             </summary>
             <div className="mt-4 space-y-4">
               {comingUpSprints.map((sprint) => {
@@ -576,7 +576,7 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
                     className="space-y-3 rounded-lg border border-line bg-canvas p-3"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
-                      <span className="font-medium text-ink">Sprint {sprint.index}</span>
+                      <span className="font-medium text-ink">Week {sprint.index}</span>
                       <span className="text-xs text-ink-muted">
                         {formatDay(sprint.start)} – {formatDay(sprint.end)}
                       </span>

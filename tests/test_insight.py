@@ -291,8 +291,8 @@ def test_decoder_quote_verification_gap_types_mirror_phrases_and_match_line(isol
     assert dp.must_in_plan == 2
     assert dp.gates == ["CPC", "5+ years hospital billing"]
     assert dp.match_line == (
-        "Must-haves: 1 defended / 2 in your plan / 5 total; "
-        "still needed: CPC, 5+ years hospital billing"
+        "Must-haves: 5 total · 2 in your plan · 1 proven; "
+        "hard requirements: CPC, 5+ years hospital billing"
     )
 
     by_skill = {item.requirement.skill_id: item for item in dp.items}
@@ -354,7 +354,7 @@ def test_decoder_closed_license_gate_omits_missing_license_suffix(isolated_env: 
     assert dp.gates == []
     assert dp.must_defended == 1
     assert dp.must_total == 1
-    assert dp.match_line == "Must-haves: 1 defended / 0 in your plan / 1 total"
+    assert dp.match_line == "Must-haves: 1 total · 0 in your plan · 1 proven"
     assert dp.items[0].gap_type == "met"
     assert dp.items[0].mirror_phrase == "active CPA license"
 
@@ -467,7 +467,7 @@ def test_progress_tracks_weekly_blocks_hours_proof_tiers_and_posting_fit(isolate
     assert len(points) == 3
 
     # Week 1 (starts 2026-04-01): 2 blocks passed (1.0h), sql defended (1), python still self_assessed (1)
-    assert points[0].week_start == date(2026, 4, 1)
+    assert points[0].week_start == date(2026, 3, 30)
     assert points[0].blocks_passed == 2
     assert points[0].hours == 1.0
     assert points[0].skills_by_proof["defended"] == 1
@@ -475,14 +475,14 @@ def test_progress_tracks_weekly_blocks_hours_proof_tiers_and_posting_fit(isolate
     assert points[0].posting_fit["target_a"] == 1
 
     # Week 2 (starts 2026-04-08): 0 blocks passed (0.0h), cumulative proof unchanged
-    assert points[1].week_start == date(2026, 4, 8)
+    assert points[1].week_start == date(2026, 4, 6)
     assert points[1].blocks_passed == 0
     assert points[1].hours == 0.0
     assert points[1].skills_by_proof["defended"] == 1
     assert points[1].posting_fit["target_a"] == 1
 
     # Week 3 (starts 2026-04-15): 1 block passed (0.75h), python now self_check (met!)
-    assert points[2].week_start == date(2026, 4, 15)
+    assert points[2].week_start == date(2026, 4, 13)
     assert points[2].blocks_passed == 1
     assert points[2].hours == 0.75
     assert points[2].skills_by_proof["defended"] == 1
@@ -861,7 +861,7 @@ def test_insight_routes_end_to_end(isolated_env: Path) -> None:
     assert dec_list[0]["must_defended"] == 0
     assert dec_list[0]["must_in_plan"] == 4
     assert dec_list[0]["gates"] == ["SnowPro"]
-    assert dec_list[0]["match_line"] == "Must-haves: 0 defended / 4 in your plan / 5 total; still needed: SnowPro"
+    assert dec_list[0]["match_line"] == "Must-haves: 5 total · 4 in your plan · 0 proven; hard requirements: SnowPro"
 
     # 2. POST /api/standing -> returns top 3 must-have modules by user's skill rating (dbt, sql, airflow)
     standing_resp = client.post("/api/standing")

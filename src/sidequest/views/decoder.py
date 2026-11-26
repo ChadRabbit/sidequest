@@ -176,9 +176,13 @@ def decode(
             )
         )
 
-        match_line = f"Must-haves: {must_defended} defended / {must_in_plan} in your plan / {must_total} total"
+        must_strong = sum(1 for it in must_items if it.gap_type == "met" and it.proof not in _DEFENDED_STATUSES)
+        match_line = f"Must-haves: {must_total} total"
+        if must_strong:
+            match_line += f" · {must_strong} already covered by your background"
+        match_line += f" · {must_in_plan} in your plan · {must_defended} proven"
         if open_gates:
-            match_line += f"; still needed: {', '.join(open_gates)}"
+            match_line += f"; hard requirements: {', '.join(open_gates)}"
 
         decoded_postings.append(
             DecodedPosting(

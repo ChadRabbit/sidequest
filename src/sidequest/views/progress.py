@@ -82,6 +82,9 @@ def progress(store: Store, today: date | None = None) -> list[ProgressPoint]:
         while start_date > earliest_attempt:
             start_date -= timedelta(days=7)
 
+    # Weeks are Monday-based everywhere in the app.
+    start_date -= timedelta(days=start_date.weekday())
+
     # Map each passed block to the date it was passed.
     first_pass_by_block: dict[str, date] = {}
     for att in sorted(passing_attempts, key=lambda a: a.created_at):

@@ -123,10 +123,8 @@ export function SkillsPanel({ onSwitchProvider }: SkillsPanelProps) {
       )}
 
       {/* Proof legend */}
-      <section aria-labelledby="proof-legend-heading" className="space-y-3">
-        <h3 id="proof-legend-heading" className="font-serif text-lg font-medium text-ink">
-          Proof tiers
-        </h3>
+      <details className="space-y-3 rounded-lg border border-line bg-surface p-3">
+        <summary className="cursor-pointer text-sm font-medium text-ink">What the proof labels mean</summary>
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           {PROOF_TIERS.map((tier) => (
             <div
@@ -142,7 +140,7 @@ export function SkillsPanel({ onSwitchProvider }: SkillsPanelProps) {
             </div>
           ))}
         </div>
-      </section>
+      </details>
 
       {/* Summary stats */}
       <div className="grid grid-cols-3 gap-2.5">
@@ -218,7 +216,7 @@ export function SkillsPanel({ onSwitchProvider }: SkillsPanelProps) {
                           ))}
                         </ul>
                       ) : (
-                        <span className="text-ink-faint">Self-assessed</span>
+                        <span className="text-ink-faint">No evidence yet</span>
                       )}
                     </td>
                   </tr>
@@ -384,7 +382,7 @@ export function SkillsPanel({ onSwitchProvider }: SkillsPanelProps) {
                   <div key={postingId} className="space-y-1">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-medium text-ink">{title}</span>
-                      <span className="tabular-nums text-ink-muted">{pct}% fit</span>
+                      <span className="tabular-nums text-ink-muted">{pct}% of must-haves proven</span>
                     </div>
                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-subtle">
                       <div
