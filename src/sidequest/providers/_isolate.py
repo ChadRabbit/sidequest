@@ -134,9 +134,9 @@ def run_isolated(
                         start_new_session=True,
                     )
                     break
-                except FileNotFoundError:
-                    # A CLI that is updating itself can vanish for a moment; wait and look again.
-                    if attempt == 2:
+                except (FileNotFoundError, OSError) as exc_try:
+                    # A CLI that is updating itself can vanish or be half-written for a moment; wait and look again.
+                    if attempt == 2 or (not isinstance(exc_try, FileNotFoundError) and exc_try.errno not in (8, 26)):
                         raise
                     time.sleep(3)
         except FileNotFoundError as exc:

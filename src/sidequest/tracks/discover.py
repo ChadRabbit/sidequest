@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from ..fetch import extract, index
 from ..models import Gap, Profile, Resource, SearchHit
-from ..providers.base import LLM, data_block
+from ..providers.base import LLM, IsolationError, ProviderError, QuotaError, data_block
 from .mills import is_content_mill
 
 ResourceOrigin = Literal["pack", "catalog", "search", "index", "user", "posting_cert"]
@@ -636,7 +636,13 @@ def _resolve_candidates(
         tagged_hits: list[tuple[SearchHit, ResourceOrigin]] = []
 
         if sfut is not None:
-            for h in sfut.result():
+            try:
+                hits = sfut.result()
+            except (QuotaError, IsolationError):
+                raise
+            except ProviderError:  # one failed search must not lose the other candidates
+                hits = []
+            for h in hits:
                 tagged_hits.append((h, "posting_cert" if is_cert_guide else "search"))
 
         for h in index.lookup(cand.title, cand.publisher):
