@@ -330,6 +330,7 @@ def discover_and_outline_gaps(
     save_discovery_log: bool = False,
     must_only_fallback: bool = True,
     avoid_existing_module_ids: set[str] | None = None,
+    reuse_stored: bool = False,
 ) -> tuple[list[Module], dict[str, Resource]]:
     """Discover resources and outline modules for `gaps`, filling gap metadata and guided fallbacks."""
     cb = progress or _noop_progress
@@ -345,8 +346,18 @@ def discover_and_outline_gaps(
 
     total_gaps = len(gaps)
 
+    # After an interruption, skills whose resources were already found are not searched again.
+    stored_live: dict[str, list[Resource]] = {}
+    if reuse_stored:
+        for r in store_all(store, "resource", Resource):
+            if r.live and r.origin != "user":
+                for sid in r.skills:
+                    stored_live.setdefault(sid, []).append(r)
+
     def _discover_one(gap: Gap) -> tuple[list[Resource], list[dict[str, Any]]]:
         gap_attempts: list[dict[str, Any]] = []
+        if gap.skill_id in stored_live:
+            return stored_live[gap.skill_id][:3], [{"url": "", "status": "reused", "reason": "found before an interruption"}]
         try:
             if supports_log:
                 found = list(tracks_discover.candidates(llm, gap, profile, log=gap_attempts))
@@ -357,6 +368,8 @@ def discover_and_outline_gaps(
         except Exception as exc:  # a malformed model reply for one skill must not fail the whole plan
             found = []
             gap_attempts.append({"url": "", "status": "error", "reason": f"discovery failed: {str(exc)[:160]}"})
+        for res in found:  # checkpoint as we go, so an interrupted run does not start over
+            store.put("resource", res.id, res)
         return found, gap_attempts
 
     # Cloud AIs take a few calls at once; local models stay one at a time (see providers.llm).
@@ -677,6 +690,7 @@ def complete_plan(
             outline_pct=0.85,
             must_only_fallback=True,
             avoid_existing_module_ids={m.id for m in modules},
+            reuse_stored=True,
         )
 
     all_modules = modules + new_modules
