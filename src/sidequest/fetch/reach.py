@@ -1,7 +1,7 @@
 """Optional fallback reader for public pages our own fetcher cannot read (script-built or blocked pages).
 
 Uses the `agent-reach` CLI when it is installed (`agent-reach read <url>` returns the page as clean text).
-Only URLs that pass the same public-address check as our own fetcher are sent (no private IPs, no LinkedIn, Naukri or Indeed). The rendered-browser fallback is opt-in (SIDEQUEST_REACH_BROWSER=1). Disable everything with SIDEQUEST_NO_REACH=1. Never used for postings or personal text.
+Only URLs that pass the same public-address check as our own fetcher are sent (no private IPs, no LinkedIn, Naukri or Indeed). The rendered-browser fallback is on when agent-browser is installed (SIDEQUEST_REACH_BROWSER=0 turns it off). It never signs in, solves CAPTCHAs or works around paywalls: a login or bot wall means the page is skipped. Disable everything with SIDEQUEST_NO_REACH=1. Never used for postings or personal text.
 """
 
 from __future__ import annotations
@@ -77,10 +77,10 @@ def read(url: str, *, timeout_s: int = 60) -> tuple[str, str] | None:
 
 
 def _browser_available() -> bool:
-    """Rendering runs page scripts whose own requests we cannot vet, so it is opt-in: SIDEQUEST_REACH_BROWSER=1."""
+    """Rendering runs page scripts whose own requests we cannot vet, so it only ever opens public addresses. On by default when agent-browser is installed; SIDEQUEST_REACH_BROWSER=0 turns it off."""
     return (
         not os.environ.get("SIDEQUEST_NO_REACH")
-        and os.environ.get("SIDEQUEST_REACH_BROWSER") == "1"
+        and os.environ.get("SIDEQUEST_REACH_BROWSER") != "0"
         and shutil.which("agent-browser") is not None
     )
 
