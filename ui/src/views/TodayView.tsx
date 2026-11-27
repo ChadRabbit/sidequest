@@ -502,6 +502,7 @@ function FocusBlockCard({
             >
               <span title={PROOF_MEANING[card.proof_label]}>
                 Pass to earn: {PROOF_LABEL[card.proof_label]}
+                <span className="font-normal opacity-80"> ({PROOF_MEANING[card.proof_label]})</span>
               </span>
             </Tag>
             <Tag tone="stone">{formatMinutes(block.minutes, block.minutes_measured)}</Tag>

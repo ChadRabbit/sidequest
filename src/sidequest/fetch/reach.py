@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import threading
 import uuid
+from pathlib import Path
 from urllib.parse import urlparse
 
 MIN_WORDS = 250
@@ -99,7 +100,8 @@ _profile_lock = threading.Lock()  # one real-Chrome profile cannot be opened twi
 def _consent_path():
     from ..db import home
 
-    return home() / "browser_consent.json"
+    override = os.environ.get("SIDEQUEST_CONSENT_FILE")  # lets evals reuse a consent recorded in the real home
+    return Path(override) if override else home() / "browser_consent.json"
 
 
 def chrome_path() -> str | None:
