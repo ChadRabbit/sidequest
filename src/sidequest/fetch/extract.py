@@ -988,6 +988,32 @@ def read(
         except Exception:
             _record_course_links(url, final_url, 0)
 
+    if not info["readable"] and kind not in ("pdf", "video"):
+        # Our own reader got nothing usable (often a script-built page): try the optional agent-reach reader.
+        from . import reach
+
+        got = reach.read_any(final_url)
+        if got is not None:
+            r_title, r_text = got
+            alt = read_text(info["title"] or r_title or final_url, r_text)
+            if alt.readable:
+                sections = [sec.model_copy(update={"anchor_url": final_url}) for sec in alt.sections]
+                return Resource(
+                    id=_resource_id(final_url),
+                    title=info["title"] or r_title or final_url,
+                    publisher=info["publisher"],
+                    url=final_url,
+                    kind=kind,
+                    origin=origin,
+                    live=True,
+                    readable=True,
+                    words=alt.words,
+                    duration_minutes=alt.duration_minutes,
+                    duration_measured=alt.duration_measured,
+                    sections=sections,
+                    checked_at=now(),
+                )
+
     return Resource(
         id=_resource_id(final_url),
         title=info["title"],

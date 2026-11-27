@@ -993,3 +993,15 @@ def test_course_links_ignore_site_top_menu_and_find_body_toc():
     <a href="/docs/current/queries.html">Queries</a></div></div></body></html>"""
     links = _extract_course_links(lxml_html.fromstring(page), "https://example.org/docs/current/sql.html")
     assert [t for _u, t in links] == ["SQL Syntax", "Data Definition", "Data Manipulation", "Queries"]
+
+
+def test_reach_clean_markdown_and_guards(monkeypatch):
+    from sidequest.fetch import reach
+
+    md = "[Home](https://x.org)\n# Joins\nA join combines rows from two tables using a related column between them.\n![img](a.png)\nMenu"
+    out = reach.clean_markdown(md)
+    assert "https://" not in out and "Menu" not in out and "# Joins" in out
+    assert reach._public_http("https://example.org/a") is True
+    assert reach._public_http("http://127.0.0.1:4321/x") is False
+    monkeypatch.setenv("SIDEQUEST_NO_REACH", "1")
+    assert reach.available() is False
