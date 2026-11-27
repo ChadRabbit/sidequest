@@ -169,3 +169,26 @@ def list_ollama_models(
     skip = ("embed", "bge-", "mxbai", "nomic", "rerank", "moondream", "llava", "minicpm-v")
     chat = [n for n in names if not any(tok in n.lower() for tok in skip)]
     return {"models": chat or names, "reachable": True}
+
+
+class BrowserAccessRequest(BaseModel):
+    accepted: bool
+    terms_version: int
+
+
+@router.get("/browser-access")
+def get_browser_access() -> dict[str, object]:
+    from ..fetch import reach
+
+    return {"terms_version": reach.TERMS_VERSION, "enabled": reach.real_browser_enabled(), "chrome_found": reach.chrome_path() is not None}
+
+
+@router.post("/browser-access")
+def set_browser_access(body: BrowserAccessRequest) -> dict[str, object]:
+    """Record (or withdraw) the user's consent to the real-Chrome page reader."""
+    from ..fetch import reach
+
+    if body.accepted and body.terms_version != reach.TERMS_VERSION:
+        raise HTTPException(status_code=400, detail="Terms changed; reload and read them again.")
+    reach.set_consent(body.accepted)
+    return {"terms_version": reach.TERMS_VERSION, "enabled": reach.real_browser_enabled(), "chrome_found": reach.chrome_path() is not None}

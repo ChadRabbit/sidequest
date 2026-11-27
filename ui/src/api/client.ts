@@ -642,3 +642,11 @@ export function saveProviderKey(provider: 'anthropic' | 'openai_compat', key: st
     body: JSON.stringify({ provider, key }),
   });
 }
+
+export interface BrowserAccess { terms_version: number; enabled: boolean; chrome_found: boolean }
+export function getBrowserAccess(): Promise<BrowserAccess> {
+  return requestJson<BrowserAccess>('/api/browser-access');
+}
+export function setBrowserAccess(accepted: boolean, terms_version: number): Promise<BrowserAccess> {
+  return requestJson<BrowserAccess>('/api/browser-access', { method: 'POST', body: JSON.stringify({ accepted, terms_version }) });
+}

@@ -1008,3 +1008,17 @@ def test_reach_clean_markdown_and_guards(monkeypatch):
     assert reach._browser_available() is False
     monkeypatch.setenv("SIDEQUEST_NO_REACH", "1")
     assert reach.available() is False
+
+
+def test_real_chrome_needs_recorded_consent(monkeypatch, tmp_path):
+    from sidequest.fetch import reach
+
+    monkeypatch.setenv("SIDEQUEST_HOME", str(tmp_path))
+    monkeypatch.delenv("SIDEQUEST_NO_REACH", raising=False)
+    monkeypatch.setattr(reach.shutil, "which", lambda _n: "/bin/x")
+    monkeypatch.setattr(reach, "chrome_path", lambda: "/chrome")
+    assert reach.real_browser_enabled() is False
+    reach.set_consent(True)
+    assert reach.real_browser_enabled() is True
+    reach.set_consent(False)
+    assert reach.real_browser_enabled() is False

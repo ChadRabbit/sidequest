@@ -1,6 +1,7 @@
 import { navigate } from '../lib/router';
 import type { ProviderConfig } from '../api/types';
 import { ProviderRolesPanel } from '../components/ProviderRolesPanel';
+import { BrowserAccessPanel } from '../components/BrowserAccessPanel';
 import { SetupView } from './SetupView';
 import { SourcesView } from './SourcesView';
 
@@ -88,6 +89,7 @@ export function SettingsView({
             onCancel={canLeave ? () => navigate('today') : undefined}
           />
           <ProviderRolesPanel currentProvider={currentProvider} />
+          {canLeave && <BrowserAccessPanel />}
         </>
       )}
     </section>

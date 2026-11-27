@@ -1,0 +1,106 @@
+# Hand-picked official pages for common certificates (URLs checked 2026-11-27). Matched when a gap name contains the title words.
+- title: CIPD Level 5 Associate Diploma in People Management
+  provider: CIPD
+  url: https://www.cipd.org/uk/learning/qualifications/
+  kind: certification
+  cert: true
+- title: CAMS Certified Anti-Money Laundering Specialist
+  provider: ACAMS
+  url: https://www.acams.org/en/certifications/cams-certification
+  kind: certification
+  cert: true
+- title: Google Data Analytics Professional Certificate
+  provider: Google
+  url: https://www.coursera.org/professional-certificates/google-data-analytics
+  kind: course
+  cert: true
+- title: Google Project Management Professional Certificate
+  provider: Google
+  url: https://www.coursera.org/professional-certificates/google-project-management
+  kind: course
+  cert: true
+- title: Google UX Design Professional Certificate
+  provider: Google
+  url: https://www.coursera.org/professional-certificates/google-ux-design
+  kind: course
+  cert: true
+- title: PMP Project Management Professional
+  provider: PMI
+  url: https://www.pmi.org/certifications/project-management-pmp
+  kind: certification
+  cert: true
+- title: AWS Certified Cloud Practitioner
+  provider: Amazon Web Services
+  url: https://aws.amazon.com/certification/certified-cloud-practitioner/
+  kind: certification
+  cert: true
+- title: Microsoft Azure Fundamentals AZ-900
+  provider: Microsoft
+  url: https://learn.microsoft.com/en-us/credentials/certifications/azure-fundamentals/
+  kind: certification
+  cert: true
+- title: Microsoft Azure Fundamentals AZ-900 free learning path
+  provider: Microsoft
+  url: https://learn.microsoft.com/en-us/training/paths/microsoft-azure-fundamentals-describe-cloud-concepts/
+  kind: course
+  cert: true
+- title: Google Cloud Digital Leader
+  provider: Google Cloud
+  url: https://cloud.google.com/learn/certification/cloud-digital-leader
+  kind: certification
+  cert: true
+- title: CompTIA Security+
+  provider: CompTIA
+  url: https://www.comptia.org/certifications/security
+  kind: certification
+  cert: true
+- title: CFA Chartered Financial Analyst
+  provider: CFA Institute
+  url: https://www.cfainstitute.org/programs/cfa-program
+  kind: certification
+  cert: true
+- title: ACCA Qualification
+  provider: ACCA
+  url: https://www.accaglobal.com/gb/en/qualifications.html
+  kind: certification
+  cert: true
+- title: Professional Scrum Master PSM I
+  provider: Scrum.org
+  url: https://www.scrum.org/professional-scrum-master-i-certification
+  kind: certification
+  cert: true
+- title: Professional Scrum Master PSM I Scrum Guide
+  provider: Scrum.org
+  url: https://scrumguides.org/scrum-guide.html
+  kind: docs
+  cert: true
+- title: Lean Six Sigma Green Belt
+  provider: ASQ
+  url: https://asq.org/cert/six-sigma-green-belt
+  kind: certification
+  cert: true
+- title: Salesforce Certified Administrator
+  provider: Salesforce
+  url: https://trailhead.salesforce.com/credentials/administrator
+  kind: certification
+  cert: true
+- title: HubSpot Content Marketing Certification
+  provider: HubSpot
+  url: https://academy.hubspot.com/courses/content-marketing
+  kind: course
+  cert: true
+- title: Certified Fraud Examiner CFE
+  provider: ACFE
+  url: https://www.acfe.com/cfe-credential/about-the-cfe-credential
+  kind: certification
+  cert: true
+- title: Certified Internal Auditor CIA
+  provider: IIA
+  url: https://www.theiia.org/en/certifications/cia/
+  kind: certification
+  cert: true
+- title: CISA Certified Information Systems Auditor
+  provider: ISACA
+  url: https://www.isaca.org/credentialing/cisa
+  kind: certification
+  cert: true

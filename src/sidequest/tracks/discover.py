@@ -257,6 +257,9 @@ def _is_valid_http_url(url: str) -> bool:
     return bool(parsed.hostname)
 
 
+_CURATED_CERTS = Path(__file__).resolve().parents[1] / "data" / "certs.yaml"
+
+
 def _default_catalog_path() -> Path:
     """Path to the frozen v1 catalog seed YAML (read-only, skipped when absent)."""
     repo_root = Path(__file__).resolve().parents[3]
@@ -307,7 +310,7 @@ def _load_v1_catalog_matches(
         entry_title = str(entry.get("title") or "").strip()
 
         if is_cert_gap:
-            if raw_kind not in ("certification", "exam_guide"):
+            if raw_kind not in ("certification", "exam_guide") and not entry.get("cert"):
                 continue
             title_words = set(_norm_words(entry_title))
             if not all(w in title_words for w in distinctive_cert_words):
@@ -337,7 +340,7 @@ def _load_v1_catalog_matches(
                 else "docs"
             )
         )
-        is_cert = is_cert_gap and raw_kind in ("certification", "exam_guide")
+        is_cert = is_cert_gap and raw_kind in ("certification", "exam_guide")  # a curated course/docs page stays a lesson
         weighted_matches.append(
             (
                 weight,
@@ -754,6 +757,8 @@ def candidates(
     proposed = _propose_candidates(llm, gap, profile)
     cat_path = catalog_path if catalog_path is not None else _default_catalog_path()
     catalog_matches = _load_v1_catalog_matches(gap, cat_path)
+    if gap.category in ("certification", "license"):
+        catalog_matches = (_load_v1_catalog_matches(gap, _CURATED_CERTS) + catalog_matches)[:TOP_K_CANDIDATES + 2]
     resolved = _resolve_candidates(
         llm,
         proposed,

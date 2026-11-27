@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import subprocess
+import threading
 import uuid
 from urllib.parse import urlparse
 
@@ -85,6 +86,81 @@ def _browser_available() -> bool:
     )
 
 
+TERMS_VERSION = 1
+_CHROME_PATHS = (
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/usr/bin/google-chrome",
+    "/usr/bin/google-chrome-stable",
+    "/usr/bin/chromium",
+)
+_profile_lock = threading.Lock()  # one real-Chrome profile cannot be opened twice at once
+
+
+def _consent_path():
+    from ..db import home
+
+    return home() / "browser_consent.json"
+
+
+def chrome_path() -> str | None:
+    return next((p for p in _CHROME_PATHS if os.path.exists(p)), None)
+
+
+def real_browser_enabled() -> bool:
+    """True only when the user accepted the current terms and Chrome plus agent-browser are installed."""
+    if os.environ.get("SIDEQUEST_NO_REACH") or shutil.which("agent-browser") is None or chrome_path() is None:
+        return False
+    try:
+        return json.loads(_consent_path().read_text()).get("terms_version") == TERMS_VERSION
+    except (OSError, ValueError):
+        return False
+
+
+def set_consent(accepted: bool) -> None:
+    path = _consent_path()
+    if accepted:
+        path.write_text(json.dumps({"terms_version": TERMS_VERSION}))
+    else:
+        path.unlink(missing_ok=True)
+
+
+def read_real_chrome(url: str, *, timeout_s: int = 90) -> tuple[str, str] | None:
+    """Open the page in the user's own Chrome build with a dedicated Sidequest profile (never their personal one).
+
+    A normal Chrome passes most bot checks that a headless one fails, the same as if the person opened the page.
+    No stealth or fingerprint forging, no sign-in, no CAPTCHA solving: a wall means the page is skipped.
+    """
+    if not real_browser_enabled() or not _public_http(url):
+        return None
+    from ..db import home
+
+    profile = home() / "browser-profile"
+    session = f"sqr-{uuid.uuid4().hex[:8]}"
+    base = ["agent-browser", "--session", session, "--executable-path", chrome_path() or "", "--profile", str(profile), "--headed"]
+
+    def _run(*args: str) -> str:
+        proc = subprocess.run([*base, *args], capture_output=True, text=True, timeout=timeout_s, stdin=subprocess.DEVNULL)
+        return proc.stdout or ""
+
+    text = ""
+    with _profile_lock:
+        try:
+            _run("open", url)
+            final = _run("get", "url").strip().splitlines()[-1:] or [""]
+            if _public_http(final[0]):
+                text = clean_markdown(_run("get", "text", "body"))
+        except (OSError, subprocess.SubprocessError):
+            text = ""
+        finally:
+            try:
+                _run("close")
+            except (OSError, subprocess.SubprocessError):
+                pass
+    if len(text.split()) < MIN_WORDS or _BLOCK_RE.search(text[:2000]):
+        return None
+    return "", text
+
+
 def read_rendered(url: str, *, timeout_s: int = 60) -> tuple[str, str] | None:
     """Render a script-built public page in a throwaway headless browser session and return its visible text."""
     if not _browser_available() or not _public_http(url):
@@ -121,4 +197,4 @@ def read_rendered(url: str, *, timeout_s: int = 60) -> tuple[str, str] | None:
 
 def read_any(url: str) -> tuple[str, str] | None:
     """Clean-text reader first, then a rendered browser page."""
-    return read(url) or read_rendered(url)
+    return read(url) or read_rendered(url) or read_real_chrome(url)
