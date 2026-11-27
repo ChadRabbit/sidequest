@@ -500,7 +500,7 @@ def test_gaps_rules_and_ordering():
     # Must-haves first, sorted by posting_count desc
     must_part = [g for g in result if g.must]
     nice_part = [g for g in result if not g.must]
-    assert [g.skill_id for g in must_part] == ["sql", "python"]
+    assert [g.skill_id for g in must_part] == ["sql"]  # python is required by only 1 of 3 postings -> planned after the core
     assert nice_part[0].skill_id == "docker"  # posting_count=2 before cissp/gcp (1)
 
     by_id = {g.skill_id: g for g in result}
@@ -509,6 +509,7 @@ def test_gaps_rules_and_ordering():
     assert by_id["sql"].current == Level.FAMILIAR
     assert by_id["sql"].target == Level.CONFIDENT
     assert by_id["python"].target == Level.FAMILIAR
+    assert by_id["python"].must is False
     assert by_id["cissp"].target == Level.CONFIDENT  # certification always targets CONFIDENT
     assert by_id["docker"].target == Level.FAMILIAR
 

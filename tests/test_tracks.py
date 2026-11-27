@@ -851,3 +851,13 @@ def test_covered_lists_skills_already_met():
     ]
     out = covered([p], states)
     assert [c["skill_id"] for c in out] == ["excel"]
+
+
+def test_cert_prefers_readable_lesson_over_exam_guide():
+    from sidequest.tracks.outline import _pick_best_resource_for_gap
+
+    gap = Gap(skill_id="cams", name="CAMS", category="certification", current=Level.NEW, target=Level.CONFIDENT, must=True, posting_count=1)
+    guide = Resource(id="r-guide", title="CAMS Exam Guide", url="https://a.org/g", live=True, readable=True, kind="exam_guide", origin="posting_cert", skills=["cams"])
+    lesson = Resource(id="r-lesson", title="AML Basics Course", url="https://b.org/l", live=True, readable=True, kind="course", skills=["cams"])
+    assert _pick_best_resource_for_gap(gap, [guide, lesson]).id == "r-lesson"
+    assert _pick_best_resource_for_gap(gap, [guide]).id == "r-guide"

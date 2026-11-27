@@ -37,7 +37,13 @@ def gaps(postings: list[Posting], states: list[SkillState]) -> list[Gap]:
     for sid, asking_pids in posting_ids_by_skill.items():
         posting_count = len(asking_pids)
         must_count = len(must_posting_ids_by_skill.get(sid, set()))
-        is_must = must_count > 0
+        # Core (must-have): required in more than one posting, or in at least half of them, or the only posting,
+        # or a credential. A skill exactly one of several postings lists as required is planned after the core.
+        is_must = must_count > 0 and (
+            must_count >= 2
+            or must_count * 2 >= total_postings
+            or any(c in _CREDENTIAL_CATEGORIES for c in categories_by_skill[sid])
+        )
 
         cats = categories_by_skill[sid]
         if "license" in cats:

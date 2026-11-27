@@ -272,8 +272,6 @@ def _rate_fit(llm: LLM, gaps: list[Gap], resources: list[Resource], profile: Pro
     """One batched call: how well does each candidate teach its gap at the learner's level? Fails open (empty)."""
     lines: list[str] = []
     for gap in gaps:
-        if gap.category in ("certification", "license"):
-            continue
         cands = [r for r in resources if gap.skill_id in r.skills and _is_usable_resource(gap, r)]
         if not cands:
             continue
@@ -287,7 +285,7 @@ def _rate_fit(llm: LLM, gaps: list[Gap], resources: list[Resource], profile: Pro
         "You judge whether a learning resource actually teaches a skill to a busy working professional. "
         "Rate each resource for its gap: 3 ideal (teaches exactly this skill at this level), 2 good, "
         "1 weak (partly relevant, or a bit too advanced or basic), 0 unusable (wrong skill, a bare reference manual "
-        "or API listing for a beginner, news or marketing, or far above the learner's level). Be strict."
+        "or API listing for a beginner, news or marketing, or far above the learner's level). An exam syllabus or candidate handbook only lists what is tested and is not a lesson: rate it 1 at most. Be strict."
     )
     prompt = (
         f"Learner target role: {profile.role} ({profile.seniority})\n"
@@ -325,7 +323,9 @@ def _pick_best_resource_for_gap(
         idx, res = pair
         fit_prio = fit.get((gap.skill_id, res.id), 2)
         user_prio = 1 if res.origin == "user" else 0
-        cert_prio = 1 if (is_cert and (res.origin == "posting_cert" or res.kind == "exam_guide")) else 0
+        is_guide = res.origin == "posting_cert" or res.kind == "exam_guide"
+        # For certifications a readable lesson beats the bare exam guide; the guide is the fallback.
+        cert_prio = 1 if (is_cert and res.readable and not is_guide) else 0
         readable_prio = 1 if res.readable else 0
         live_prio = 1 if res.live else 0
         return (user_prio, cert_prio, fit_prio, readable_prio, live_prio, -idx)

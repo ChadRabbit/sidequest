@@ -502,7 +502,10 @@ def _propose_candidates(
     is_cert = gap.category in ("certification", "license")
     cert_instruction = (
         "Because this gap is a certification or license, include the official exam guide or candidate handbook "
-        "from the issuing body as one of your candidates with kind='exam_guide' and is_official=true.\n"
+        "from the issuing body as one of your candidates with kind='exam_guide' and is_official=true. "
+        "An exam guide only lists what is tested, it does not teach it, so ALSO include at least 3 free instructional "
+        "resources (official learning paths, tutorials, open courseware, free course content) that teach the exam's "
+        "topics, with a normal kind such as 'course', 'docs' or 'article' (not 'exam_guide').\n"
         if is_cert
         else ""
     )
