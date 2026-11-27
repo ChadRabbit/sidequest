@@ -25,9 +25,23 @@ You need [uv](https://docs.astral.sh/uv/) and one AI to power it. Any of these w
 | API key | Anthropic, OpenAI or OpenRouter key, pasted in Settings |
 
 ```bash
+# 1. install uv once (macOS / Linux)
+curl -LsSf https://astral.sh/uv/install.sh | sh
+#    Windows (PowerShell): powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+
+# 2. get Sidequest and start it
 git clone <this repo> && cd sidequest
 uv run sidequest
 ```
+
+If the browser does not open, copy the address the terminal prints (it looks like `http://127.0.0.1:4321/auth?token=...`)
+into your browser. Close the terminal window to stop Sidequest; run the command again to come back, your progress is saved.
+
+**What to expect on the first run.** Pick the AI (the app shows which ones it found and which are ready). Then either
+paste your background plus one to five job postings, or choose *Not sure yet: show me directions* and Sidequest suggests
+three to five roles near your background. Your first weeks appear after a few minutes; the rest of the plan keeps filling
+in behind them. You can give research (finding resources) and grading (questions and scoring) different AIs in Settings,
+for example a faster model for research and a stronger one for grading.
 
 Your browser opens on a private local address. First run asks you to pick the AI, then paste your background and one to
 five job postings (paste the text; LinkedIn, Naukri and Indeed block fetching). Everything is stored in `~/.sidequest`
