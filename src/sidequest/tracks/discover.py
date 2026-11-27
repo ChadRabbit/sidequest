@@ -911,7 +911,14 @@ def candidates(
 
     prefetch_pool.shutdown(wait=False, cancel_futures=True)
     # Readable pages first: an unreadable home page must not take a slot from a page we can build lessons on.
-    scored.sort(key=lambda tup: (int(tup[1]), tup[0], tup[2]), reverse=True)
+    # On-topic pages next: an official domain about something else must not outrank a page about the skill itself.
+    stems = [w[:6] for w in _norm_words(gap.name) if len(w) >= 5 and w not in _CERT_BOILERPLATE_WORDS]
+
+    def _on_topic(res: Resource) -> int:
+        hay = f"{res.title} {res.url}".lower().replace("-", " ").replace("_", " ")
+        return int(bool(stems) and any(st in hay for st in stems))
+
+    scored.sort(key=lambda tup: (int(tup[1]), _on_topic(tup[4]), tup[0], tup[2]), reverse=True)
 
     selected = scored[:TOP_K_CANDIDATES]
 

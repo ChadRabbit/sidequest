@@ -150,10 +150,12 @@ def compute_persona_metrics(
 
     res_by_id = {r.id: r for r in resources}
     unreadable_modules = 0
+    unreadable_urls: list[str] = []
     for mod in modules:
         res = res_by_id.get(mod.resource_id)
         if res is None or not res.readable:
             unreadable_modules += 1
+            unreadable_urls.append(f"{mod.title} | {getattr(res, 'kind', 'NO RESOURCE')} {getattr(res, 'url', '')}")
     self_check_share = (unreadable_modules / len(modules)) if modules else 0.0
 
     must_gaps = [g for g in gaps_list if g.must]
@@ -211,6 +213,7 @@ def compute_persona_metrics(
         "creds_found": creds_found,
         "module_count": len(modules),
         "unreadable_modules": unreadable_modules,
+        "unreadable_urls": unreadable_urls,
         "self_check_share": self_check_share,
         "must_hours": round(must_hours, 2),
         "hour_band": [low, high],
