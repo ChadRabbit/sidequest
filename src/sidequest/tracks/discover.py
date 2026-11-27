@@ -905,7 +905,8 @@ def candidates(
                 _evaluate_item(item)
 
     prefetch_pool.shutdown(wait=False, cancel_futures=True)
-    scored.sort(key=lambda tup: (tup[0], int(tup[1]), tup[2]), reverse=True)
+    # Readable pages first: an unreadable home page must not take a slot from a page we can build lessons on.
+    scored.sort(key=lambda tup: (int(tup[1]), tup[0], tup[2]), reverse=True)
 
     selected = scored[:TOP_K_CANDIDATES]
 
