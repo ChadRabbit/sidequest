@@ -172,3 +172,10 @@ in `.orchestrator/v2/ux-v3.md`. Weeks are Monday-anchored everywhere; the curren
 - **Hours**: a module is capped by block time (0.75 h per section) and by the biggest level step it covers (8/12/20 h).
 - **Speed**: cloud AIs take 3 calls at once (`providers/llm.py` `CLOUD_CONCURRENCY`), local models stay at 1. Per skill, web searches and candidate page fetches run side by side. Measured on Claude Haiku: one skill went from about 170 s to about 100 s; a 19-module HR plan including all discovery ran in about 18 min (about 40 min before).
 - **Known**: certificates still use the exam guide as the study source; every skill any posting lists as required counts as a must-have, so scope can look large (HR persona: 19 modules, 184 h against a 40-80 h human band). Narrow it from the Plan.
+
+## Fast start (first plan)
+- With 7 or more skill gaps, the first `plan` job discovers and outlines only the top-priority skills (about two weeks of work, same priority the planner uses), schedules them, writes Sprint 1 blocks, marks the plan `provisional` and submits a `plan_rest` job.
+- `plan_rest` (`service.complete_plan`) finds resources for the remaining skills (reusing anything already stored), re-runs the planner with the provisional plan as `previous` (so the current week is preserved) and clears `provisional`. Jobs interrupted by a restart are re-queued at startup and resume from the stored resources.
+- Measured on Claude Haiku, HR persona with 25 gaps: week 1 ready about 2 min after Build; complete plan about 12 min in the background (before: 18+ min before anything showed).
+- Plan screen: with no deadline it says "about N weeks at your pace" instead of a fit verdict; a note explains that totals grow while the rest is added.
+- Must-have rule: required in 2+ postings, or at least half, or the only posting, or a credential; other skills are planned after the core.
