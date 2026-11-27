@@ -1,7 +1,7 @@
 """Optional fallback reader for public pages our own fetcher cannot read (script-built or blocked pages).
 
 Uses the `agent-reach` CLI when it is installed (`agent-reach read <url>` returns the page as clean text).
-Only public http(s) URLs are sent. Disable with SIDEQUEST_NO_REACH=1. Never used for postings or personal text.
+Only URLs that pass the same public-address check as our own fetcher are sent (no private IPs, no LinkedIn, Naukri or Indeed). The rendered-browser fallback is opt-in (SIDEQUEST_REACH_BROWSER=1). Disable everything with SIDEQUEST_NO_REACH=1. Never used for postings or personal text.
 """
 
 from __future__ import annotations
@@ -24,11 +24,14 @@ def available() -> bool:
 
 
 def _public_http(url: str) -> bool:
-    u = urlparse(url)
-    host = (u.hostname or "").lower()
-    if u.scheme not in ("http", "https") or not host or host in ("localhost",) or host.endswith(".local"):
+    """Same egress policy as our own fetcher: public http(s) only, resolved IPs public, forbidden sites refused."""
+    from . import polite
+
+    try:
+        polite.vetted_ip(url)
+    except Exception:  # UnsafeURL, ForbiddenHost, DNS failure: all mean "do not hand this to an outside tool"
         return False
-    return not re.match(r"^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)", host)
+    return True
 
 
 def clean_markdown(text: str) -> str:
@@ -74,7 +77,12 @@ def read(url: str, *, timeout_s: int = 60) -> tuple[str, str] | None:
 
 
 def _browser_available() -> bool:
-    return not os.environ.get("SIDEQUEST_NO_REACH") and shutil.which("agent-browser") is not None
+    """Rendering runs page scripts whose own requests we cannot vet, so it is opt-in: SIDEQUEST_REACH_BROWSER=1."""
+    return (
+        not os.environ.get("SIDEQUEST_NO_REACH")
+        and os.environ.get("SIDEQUEST_REACH_BROWSER") == "1"
+        and shutil.which("agent-browser") is not None
+    )
 
 
 def read_rendered(url: str, *, timeout_s: int = 60) -> tuple[str, str] | None:
