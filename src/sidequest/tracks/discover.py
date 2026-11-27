@@ -839,7 +839,17 @@ def candidates(
         _evaluate_item(item)
 
     # For must-have gaps, keep searching until at least one live candidate is found or all options are exhausted
-    if gap.must and not scored:
+    # Keep digging while nothing usable was found: any live page for a must-have, a READABLE page for a skill
+    # several postings ask for (an unreadable source can only ever earn the weaker Self-check label).
+    needs_more = (gap.must and not scored) or (
+        gap.posting_count >= 2 and not any(tup[1] for tup in scored) and gap.category not in ("certification", "license")
+    )
+    readable_mode = bool(scored) or not gap.must
+
+    def satisfied() -> bool:
+        return any(tup[1] for tup in scored) if readable_mode else bool(scored)
+
+    if needs_more:
         # 1. Remaining search/index hits that were not top-picked
         for item in resolved:
             for hit, hit_origin in item.fallback_hits:
@@ -853,11 +863,11 @@ def candidates(
                 )
                 if _evaluate_item(fb_item):
                     break
-            if scored:
+            if satisfied():
                 break
 
         # 2. Direct skill / split-term search & structured index queries
-        if not scored:
+        if not satisfied():
             is_cert = gap.category in ("certification", "license")
             for term in _split_skill_terms(gap.name):
                 extra_hits: list[tuple[SearchHit, ResourceOrigin]] = []
@@ -878,11 +888,11 @@ def candidates(
                     )
                     if _evaluate_item(fb_item):
                         break
-                if scored:
+                if satisfied():
                     break
 
         # 3. Second LLM proposal round excluding already-tried dead URLs
-        if not scored:
+        if not satisfied():
             retry_proposed = _propose_candidates(llm, gap, profile, excluded_urls=sorted(seen_urls))
             retry_resolved = _resolve_candidates(
                 llm,
