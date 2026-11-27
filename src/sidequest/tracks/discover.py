@@ -851,8 +851,14 @@ def candidates(
     )
     readable_mode = bool(scored) or not gap.must
 
+    def _is_deep(res: Resource) -> bool:
+        """A site's front page is readable but is not a lesson; keep looking until a deeper page turns up."""
+        return bool(urlparse(res.url).path.strip("/"))
+
     def satisfied() -> bool:
-        return any(tup[1] for tup in scored) if readable_mode else bool(scored)
+        if readable_mode:
+            return any(tup[1] and (_is_deep(tup[4]) or tup[3]) for tup in scored)
+        return bool(scored)
 
     if needs_more:
         # 1. Remaining search/index hits that were not top-picked
@@ -918,7 +924,7 @@ def candidates(
         hay = f"{res.title} {res.url}".lower().replace("-", " ").replace("_", " ")
         return int(bool(stems) and any(st in hay for st in stems))
 
-    scored.sort(key=lambda tup: (int(tup[1]), _on_topic(tup[4]), tup[0], tup[2]), reverse=True)
+    scored.sort(key=lambda tup: (int(tup[1]), int(_is_deep(tup[4])), _on_topic(tup[4]), tup[0], tup[2]), reverse=True)
 
     selected = scored[:TOP_K_CANDIDATES]
 
