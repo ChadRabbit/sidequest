@@ -103,6 +103,9 @@ def read_rendered(url: str, *, timeout_s: int = 60) -> tuple[str, str] | None:
 
     try:
         _run("open", url)
+        final = _run("get", "url").strip().splitlines()[-1:] or [""]
+        if not _public_http(final[0]):  # a redirect landed on a private or unknown address: read nothing
+            return None
         text = clean_markdown(_run("get", "text", "body"))
     except (OSError, subprocess.SubprocessError):
         text = ""
