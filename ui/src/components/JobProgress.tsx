@@ -20,6 +20,7 @@ const KIND_LABELS: Record<Job['kind'], string> = {
   onboard: 'Reading your background and postings',
   explore: 'Finding directions that fit you',
   plan: 'Building your plan',
+  plan_rest: 'Adding the rest of your plan',
   generate_module: 'Preparing module blocks',
   grade: 'Grading your answer',
   hint: 'Preparing guidance',

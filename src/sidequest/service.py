@@ -485,6 +485,33 @@ def discover_and_outline_gaps(
     return updated_modules, resources_by_id
 
 
+FAST_START_MIN_GAPS = 7  # fewer skills than this: just plan everything at once
+FAST_START_MAX_HEAD = 5
+
+
+def _head_gaps(gaps: list[Gap], hours_per_week: float) -> list[Gap]:
+    """The highest-priority gaps that fill roughly the first two weeks (same priority the planner uses)."""
+    floor_fn = getattr(_import("sidequest.tracks.outline"), "_hours_floor", None)
+    ranked = sorted(
+        gaps,
+        key=lambda g: (
+            0 if g.must else 1,
+            1 if g.category in ("certification", "license") else 0,
+            -g.posting_count,
+            g.skill_id,
+        ),
+    )
+    budget = max(hours_per_week, 1.0) * 2.0
+    head: list[Gap] = []
+    used = 0.0
+    for g in ranked:
+        if len(head) >= FAST_START_MAX_HEAD or (len(head) >= 2 and used >= budget):
+            break
+        head.append(g)
+        used += max(floor_fn([g]) if floor_fn else 6.0, 3.0)
+    return head
+
+
 def build_plan(
     store: Store,
     llm: LLM,
@@ -532,10 +559,19 @@ def build_plan(
         for gap in gaps:
             store.put("gap", gap.skill_id, gap)
 
+        fast_start = (
+            submit_fn is not None
+            and reason == "initial"
+            and previous is None
+            and prev_plan_ver is None
+            and len(gaps) >= FAST_START_MIN_GAPS
+        )
+        first_gaps = _head_gaps(gaps, float(profile.hours_per_week or 6.0)) if fast_start else gaps
+
         modules, _ = discover_and_outline_gaps(
             store,
             llm,
-            gaps,
+            first_gaps,
             profile,
             progress=cb,
             pct_start=0.1,
@@ -558,6 +594,8 @@ def build_plan(
             reason=reason,
             blocks=existing_blocks,
         )
+        if fast_start:
+            plan = plan.model_copy(update={"provisional": True})
         created_plan_ver = plan.version
         store.put("plan", str(plan.version), plan)
         store.kv_set("plan_version", plan.version)
@@ -576,6 +614,8 @@ def build_plan(
 
         plan = _populate_plan_block_ids(store, plan)
         store.put("plan", str(plan.version), plan)
+        if fast_start and submit_fn is not None:
+            submit_fn("plan_rest", {})
 
         rest_ids = [mid for mid in plan.module_order if mid not in sprint1_set]
         for m in modules:
@@ -600,6 +640,71 @@ def build_plan(
     except JobCancelled:
         _restore_on_cancel()
         raise
+
+
+def complete_plan(
+    store: Store,
+    llm: LLM,
+    progress: ProgressCallback | None = None,
+    *,
+    submit_fn: SubmitJobFn | None = None,
+) -> dict[str, Any]:
+    """Second half of a fast-start plan: find resources for the remaining skills and re-plan after week 1."""
+    cb = progress or _noop_progress
+    planner_plan = _import("sidequest.planner.plan")
+
+    profile = store_get(store, "profile", "me", Profile)
+    ver = store_kv_get(store, "plan_version")
+    plan = store_get(store, "plan", str(ver), Plan) if ver is not None else None
+    if profile is None or plan is None or not plan.provisional:
+        return {"skipped": True}
+
+    gaps = store_all(store, "gap", Gap)
+    modules = store_all(store, "module", Module)
+    covered = {sid for m in modules for sid in m.skills}
+    rest = [g for g in gaps if g.skill_id not in covered]
+
+    new_modules: list[Module] = []
+    if rest:
+        new_modules, _ = discover_and_outline_gaps(
+            store,
+            llm,
+            rest,
+            profile,
+            progress=cb,
+            pct_start=0.05,
+            pct_span=0.75,
+            outline_pct=0.85,
+            must_only_fallback=True,
+            avoid_existing_module_ids={m.id for m in modules},
+        )
+
+    all_modules = modules + new_modules
+    cb("Scheduling the rest of your plan", 0.92)
+    new_plan = planner_plan.build_plan(
+        all_modules,
+        profile,
+        date.today(),
+        previous=plan,
+        reason="complete",
+        blocks=store_all(store, "block", Block),
+    )
+    new_plan = new_plan.model_copy(update={"provisional": False})
+    store.put("plan", str(new_plan.version), new_plan)
+    store.kv_set("plan_version", new_plan.version)
+    new_plan = _populate_plan_block_ids(store, new_plan)
+    store.put("plan", str(new_plan.version), new_plan)
+
+    sprint1 = set(new_plan.sprints[0].module_ids) if new_plan.sprints else set()
+    enqueued = 0
+    if submit_fn is not None:
+        for mid in new_plan.module_order:
+            mod = store_get(store, "module", mid, Module)
+            if mid not in sprint1 and mod is not None and mod.status != "ready":
+                submit_fn("generate_module", {"module_id": mid})
+                enqueued += 1
+    cb("Plan complete", 1.0)
+    return {"plan_version": new_plan.version, "added_modules": len(new_modules), "enqueued_modules": enqueued}
 
 
 def adjust_plan(

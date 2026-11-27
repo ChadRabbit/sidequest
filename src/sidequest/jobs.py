@@ -426,6 +426,8 @@ class JobQueue:
                     submit_fn=self.submit,
                 )
             return service.build_plan(self.store, llm, progress, submit_fn=self.submit)
+        if job.kind == "plan_rest":
+            return service.complete_plan(self.store, llm, progress, submit_fn=self.submit)
         if job.kind == "generate_module":
             module_id = str(payload.get("module_id") or "")
             return service.generate_module(self.store, llm, module_id, progress)

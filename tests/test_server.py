@@ -17,6 +17,7 @@ from sidequest.api import create_app
 from sidequest.db import Store
 from sidequest.jobs import JobQueue
 from sidequest.models import (
+    Plan,
     Attempt,
     Block,
     Criterion,
@@ -666,6 +667,50 @@ def test_plan_progress_text_and_deferred_generate_module_order(
     assert store.get("module", "mod_sql", Module).status == "ready"
     assert store.get("module", "mod_docker", Module).status == "outline"
     assert submitted == [("generate_module", {"module_id": "mod_docker"})]
+
+
+def test_fast_start_plans_head_first_then_completes(
+    isolated_env: Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    _install_fake_pipeline(monkeypatch)
+    from sidequest import service
+
+    monkeypatch.setattr(service, "FAST_START_MIN_GAPS", 2)
+    monkeypatch.setattr(service, "FAST_START_MAX_HEAD", 1)
+    import sys
+
+    fake_outline = sys.modules["sidequest.tracks.outline"].outline
+    monkeypatch.setattr(
+        sys.modules["sidequest.tracks.outline"],
+        "outline",
+        lambda llm, gaps, resources, profile: [
+            m for m in fake_outline(llm, gaps, resources, profile) if m.skills[0] in {g.skill_id for g in gaps}
+        ],
+    )
+    store = Store(isolated_env / "test.db")
+    store.put("profile", "me", Profile(background_text="x", clean_text="x", role="Engineer", hours_per_week=6.0))
+    store.put("posting", "post_1", Posting(id="post_1", text="SQL and Docker"))
+    store.put("skill_state", "sql", SkillState(skill_id="sql", name="SQL", level=Level.NEW))
+    store.put("skill_state", "docker", SkillState(skill_id="docker", name="Docker", level=Level.NEW))
+
+    submitted: list[tuple[str, dict]] = []
+
+    def _submit(kind, payload):
+        submitted.append((kind, payload))
+        return Job(id=f"job_{len(submitted)}", kind=kind, payload=payload, created_at=datetime.now(UTC), updated_at=datetime.now(UTC))
+
+    service.build_plan(store, FakeLLM(store), submit_fn=_submit)
+    plan = store.get("plan", "1", Plan)
+    assert plan.provisional is True
+    assert len(service.store_all(store, "module", Module)) == 1
+    assert ("plan_rest", {}) in submitted
+
+    out = service.complete_plan(store, FakeLLM(store), submit_fn=_submit)
+    done = store.get("plan", str(out["plan_version"]), Plan)
+    assert done.provisional is False
+    assert len(service.store_all(store, "module", Module)) == 2
+    assert out["plan_version"] == 2
 
 
 def test_quota_pause_resume_and_provider_failure(

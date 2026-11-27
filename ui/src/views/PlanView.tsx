@@ -269,9 +269,16 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
   const availableHours = Math.round(feasibility.available_hours);
   const deadlineStr = data.profile?.deadline ? formatDay(data.profile.deadline) : '';
   const deadlineText = deadlineStr ? ` before ${deadlineStr}` : '';
-  const feasibilitySummary = `About ${neededHours} h of must-have work; you have ${availableHours} h${deadlineText}. ${
-    feasibility.fits ? 'Fits.' : 'Needs adjustment.'
-  }`;
+  const noDeadline = !data.profile?.deadline;
+  const hpw = data.profile?.hours_per_week ?? 0;
+  const weeksNeeded = hpw > 0 ? Math.max(1, Math.ceil(neededHours / hpw)) : 0;
+  const provisional = Boolean(plan.provisional);
+  const feasibilitySummary = noDeadline && weeksNeeded > 0
+    ? `About ${neededHours} h of must-have work: roughly ${weeksNeeded} ${weeksNeeded === 1 ? 'week' : 'weeks'} at ${hpw} h a week. No deadline, so go at your pace.`
+    : `About ${neededHours} h of must-have work; you have ${availableHours} h${deadlineText}. ${
+        feasibility.fits ? 'Fits.' : 'Needs adjustment.'
+      }`;
+  const showAsFits = feasibility.fits || noDeadline;
 
   const renderModuleRow = (mod: Module) => {
     const resource = resourceById.get(mod.resource_id);
@@ -447,7 +454,7 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
       {/* Summary card in plain words */}
       <div
         className={`rounded-lg border p-4 text-sm ${
-          feasibility.fits
+          showAsFits
             ? 'border-line bg-surface'
             : 'border-[#f2dca8] bg-[#fdf3df]'
         }`}
@@ -455,16 +462,22 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <p
             className={`font-medium ${
-              feasibility.fits ? 'text-ink' : 'text-[#854d0e]'
+              showAsFits ? 'text-ink' : 'text-[#854d0e]'
             }`}
           >
             {feasibilitySummary}
           </p>
           <span className="text-xs text-ink-faint">~ marks estimated hours</span>
         </div>
+        {provisional && (
+          <p className="mt-2 text-xs text-ink-muted">
+            Your first weeks are ready. Sidequest is still finding resources for the remaining skills, so these
+            totals will grow in a few minutes.
+          </p>
+        )}
 
         {/* Feasibility buttons only from feasibility.actions */}
-        {!feasibility.fits && feasibility.actions && feasibility.actions.length > 0 && (
+        {!showAsFits && feasibility.actions && feasibility.actions.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-2">
             {feasibility.actions.map((act) => (
               <button

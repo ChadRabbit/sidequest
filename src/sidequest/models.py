@@ -182,6 +182,7 @@ class Plan(BaseModel):
     module_order: list[str]
     sprints: list[Sprint]
     feasibility: Feasibility
+    provisional: bool = Field(False, description="True while only the highest-priority skills are planned; the rest is still being found")
 
 
 # ---------- proof ----------
@@ -218,7 +219,7 @@ class Weakness(BaseModel):
 # ---------- background jobs and UI views ----------
 class Job(BaseModel):
     id: str
-    kind: Literal["onboard", "plan", "generate_module", "grade", "hint", "testout", "watch", "positioning", "add_posting", "explore"]
+    kind: Literal["onboard", "plan", "generate_module", "grade", "hint", "testout", "watch", "positioning", "add_posting", "explore", "plan_rest"]
     status: Literal["queued", "running", "paused", "done", "failed", "cancelled"] = "queued"
     step: str = ""
     progress: float = 0.0

@@ -217,6 +217,7 @@ export interface Plan {
   module_order: string[];
   sprints: Sprint[];
   feasibility: Feasibility;
+  provisional?: boolean;
 }
 
 // ---------- proof ----------
@@ -258,6 +259,7 @@ export type JobKind =
   | 'onboard'
   | 'explore'
   | 'plan'
+  | 'plan_rest'
   | 'generate_module'
   | 'grade'
   | 'hint'
