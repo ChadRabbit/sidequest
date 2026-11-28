@@ -363,7 +363,9 @@ def main(argv: list[str] | None = None) -> int:
                             seen_res[key] = res
                 discovered = list(seen_res.values())
 
-                modules = outline(llm, gap_list, discovered, profile)
+                extra: list[Resource] = []  # guided and rescued resources the app would also store
+                modules = outline(llm, gap_list, discovered, profile, out_resources=extra)
+                discovered = discovered + extra
                 plan = build_plan(modules, profile, today, None, "eval")
 
                 metrics = compute_persona_metrics(
