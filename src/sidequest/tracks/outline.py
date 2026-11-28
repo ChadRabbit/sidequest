@@ -244,9 +244,21 @@ def _build_module_title(res: Resource, covered_gaps: list[Gap], *, is_guided: bo
     return f"{skill_name}: {clean_res}"
 
 
+_DATE_RE = re.compile(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2}(,? \d{4})?\b", re.I)
+
+
+def looks_like_index(res: Resource) -> bool:
+    """A blog, cookbook or news listing: many dated posts about unrelated things, not one lesson."""
+    titles = [sec.title for sec in res.sections]
+    dated = sum(1 for t in titles if _DATE_RE.search(t or ""))
+    return dated >= 3 and dated * 3 >= len(titles)
+
+
 def _is_usable_resource(gap: Gap, res: Resource) -> bool:
     """Return True when `res` can back a gap without falling back to a guided module."""
     if not res.live:
+        return False
+    if res.origin != "user" and looks_like_index(res):
         return False
     if res.readable or res.origin == "user":
         return True
@@ -285,7 +297,7 @@ def _rate_fit(llm: LLM, gaps: list[Gap], resources: list[Resource], profile: Pro
         "You judge whether a learning resource actually teaches a skill to a busy working professional. "
         "Rate each resource for its gap: 3 ideal (teaches exactly this skill at this level), 2 good, "
         "1 weak (partly relevant, or a bit too advanced or basic), 0 unusable (wrong skill, a bare reference manual "
-        "or API listing for a beginner, news or marketing, or far above the learner's level). An exam syllabus or candidate handbook only lists what is tested and is not a lesson: rate it 1 at most. Be strict."
+        "or API listing for a beginner, news or marketing, or far above the learner's level; also an INDEX or listing page of many unrelated posts, such as a blog, cookbook or news front page). An exam syllabus or candidate handbook only lists what is tested and is not a lesson: rate it 1 at most. Be strict."
     )
     prompt = (
         f"Learner target role: {profile.role} ({profile.seniority})\n"

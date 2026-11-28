@@ -909,3 +909,15 @@ def test_rescue_lets_quota_errors_through():
 
     with pytest.raises(QuotaError):
         rescue.rescue_batch(Boom(), [gap], profile)
+
+
+def test_index_pages_are_not_usable_as_lessons():
+    from sidequest.models import Section
+    from sidequest.tracks.outline import looks_like_index
+
+    def res(titles):
+        return Resource(id="r", url="https://x.dev/cookbook", title="Cookbook", publisher="x", kind="docs", live=True,
+                        readable=True, words=900, sections=[Section(title=t, anchor_url="https://x.dev/cookbook") for t in titles])
+
+    assert looks_like_index(res(["Voice agents Nov 3, 2026", "Evals Oct 28, 2026", "Sign in Oct 2, 2026", "RAG Sep 9, 2026"]))
+    assert not looks_like_index(res(["Introduction", "Delimiters", "Temperature", "Release notes Nov 3, 2026"]))
