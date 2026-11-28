@@ -674,6 +674,7 @@ def test_cancel_queued_and_running_jobs_and_retry(
         running_job = client.post("/api/plan").json()
         assert started_event.wait(timeout=3.0)
 
+        monkeypatch.setattr("sidequest.jobs._QUICK_KINDS", frozenset())  # one lane, so the answer queues behind the plan
         queued_job = client.post("/api/blocks/missing/answer", json={"answer": "test"})
         # Use a real block so POST /answer accepts it
         store.put("block", "b_q", _make_block("b_q", "mod_old", 0))

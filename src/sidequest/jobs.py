@@ -38,6 +38,9 @@ def _default_llm_factory(store: Store) -> LLM:
     return get_llm(store)
 
 
+_QUICK_KINDS = frozenset({"grade", "hint"})
+
+
 class JobQueue:
     """Single background worker thread executing persisted jobs in FIFO order."""
 
@@ -53,6 +56,8 @@ class JobQueue:
         self.run_inline = run_inline
 
         self._q: queue.Queue[str] = queue.Queue()
+        self._fq: queue.Queue[str] = queue.Queue()  # quick lane: answers and hints never wait behind plan building
+        self._fworker: threading.Thread | None = None
         self._lock = threading.Lock()
         self._worker: threading.Thread | None = None
         self._recovered = False
@@ -71,6 +76,8 @@ class JobQueue:
                 self._recover_pending_locked()
             self._worker = threading.Thread(target=self._run_loop, name="sidequest-jobs", daemon=True)
             self._worker.start()
+            self._fworker = threading.Thread(target=self._run_loop, args=(self._fq,), name="sidequest-jobs-fast", daemon=True)
+            self._fworker.start()
 
     def stop(self, timeout: float = 2.0) -> None:
         """Signal the worker thread to exit and wait briefly."""
@@ -79,6 +86,7 @@ class JobQueue:
             if worker is None:
                 return
         self._q.put(_STOP)
+        self._fq.put(_STOP)
         worker.join(timeout=timeout)
         with self._lock:
             if not worker.is_alive():
@@ -97,7 +105,7 @@ class JobQueue:
                     }
                 )
                 self.store.put("job", updated.id, updated)
-                self._q.put(updated.id)
+                self._enqueue(updated)
 
     def recover_pending(self) -> list[Job]:
         """Public helper to recover and enqueue (or run inline) queued/paused/running jobs."""
@@ -116,7 +124,7 @@ class JobQueue:
                     self.store.put("job", updated.id, updated)
                     pending_ids.append(updated.id)
                     if not self.run_inline:
-                        self._q.put(updated.id)
+                        self._enqueue(updated)
         if self.run_inline:
             for jid in pending_ids:
                 self._execute_job(jid)
@@ -173,7 +181,7 @@ class JobQueue:
             self._execute_job(job.id)
             return service.store_get(self.store, "job", job.id, Job) or job
 
-        self._q.put(job.id)
+        self._enqueue(job)
         return job
 
     def resume(self, job_id: str) -> Job:
@@ -201,7 +209,7 @@ class JobQueue:
             self._execute_job(resumed.id)
             return service.store_get(self.store, "job", resumed.id, Job) or resumed
 
-        self._q.put(resumed.id)
+        self._enqueue(resumed)
         return resumed
 
     def _is_cancelled(self, job_id: str) -> bool:
@@ -252,15 +260,19 @@ class JobQueue:
             raise JobConflictError(f"Cannot retry job '{job_id}' with status '{job.status}'")
         return self.submit(job.kind, dict(job.payload or {}))
 
-    def _run_loop(self) -> None:
+    def _enqueue(self, job: Job) -> None:
+        (self._fq if job.kind in _QUICK_KINDS else self._q).put(job.id)
+
+    def _run_loop(self, q: queue.Queue[str] | None = None) -> None:
+        q = q or self._q
         while True:
-            item = self._q.get()
+            item = q.get()
             try:
                 if item == _STOP:
                     return
                 self._execute_job(item)
             finally:
-                self._q.task_done()
+                q.task_done()
 
     def _execute_job(self, job_id: str) -> None:
         job = service.store_get(self.store, "job", job_id, Job)
