@@ -188,6 +188,15 @@ _CERT_KEYWORDS: tuple[str, ...] = (
 _CERT_BOILERPLATE_WORDS: frozenset[str] = frozenset(
     {
         "certified",
+        "qualification",
+        "qualifications",
+        "accredited",
+        "equivalent",
+        "practitioner",
+        "status",
+        "diploma",
+        "or",
+        "uk",
         "certificate",
         "certification",
         "license",
@@ -312,7 +321,7 @@ def _load_v1_catalog_matches(
         if is_cert_gap:
             if raw_kind not in ("certification", "exam_guide") and not entry.get("cert"):
                 continue
-            title_words = set(_norm_words(entry_title))
+            title_words = set(_norm_words(entry_title)) | set(_norm_words(str(entry.get("aliases") or "")))
             if not all(w in title_words for w in distinctive_cert_words):
                 continue
             weight = 1.0

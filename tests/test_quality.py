@@ -549,3 +549,13 @@ def test_curated_cert_list_matches_known_certificates():
     hits = discover._load_v1_catalog_matches(gap("Google Data Analytics Certificate"), discover._CURATED_CERTS)
     assert hits and hits[0].url.startswith("https://www.coursera.org/professional-certificates/google-data")
     assert discover._load_v1_catalog_matches(gap("Underwater Basket Weaving Certificate"), discover._CURATED_CERTS) == []
+
+
+def test_curated_cert_matches_wordier_gap_names():
+    from sidequest.models import Level
+    from sidequest.tracks import discover
+
+    g = Gap(skill_id="cipd-5", name="CIPD Level 5 qualification or equivalent accredited UK HR practitioner status",
+            current=Level.NEW, target=Level.CONFIDENT, must=True, category="certification", posting_count=2, total_postings=2)
+    hits = discover._load_v1_catalog_matches(g, discover._CURATED_CERTS)
+    assert any("cipd.org" in h.url for h in hits)
