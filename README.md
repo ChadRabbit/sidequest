@@ -25,14 +25,19 @@ You need [uv](https://docs.astral.sh/uv/) and one AI to power it. Any of these w
 | API key | Anthropic, OpenAI or OpenRouter key, pasted in Settings |
 
 ```bash
-# 1. install uv once (macOS / Linux)
-curl -LsSf https://astral.sh/uv/install.sh | sh
-#    Windows (PowerShell): powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-
-# 2. get Sidequest and start it
+# 1. get Sidequest (clone this repo), then install it once; this also installs uv if you do not have it
 git clone <this repo> && cd sidequest
-uv run sidequest
+./install.sh
+
+# 2. check your setup any time (prints ok or "missing - how to fix" for each item)
+sidequest doctor
+
+# 3. start it
+sidequest
 ```
+
+Alternative without installing the command: `uv run sidequest` from the checkout (uv must already be installed:
+`curl -LsSf https://astral.sh/uv/install.sh | sh`, or on Windows `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`).
 
 If the browser does not open, copy the address the terminal prints (it looks like `http://127.0.0.1:4321/auth?token=...`)
 into your browser. Close the terminal window to stop Sidequest; run the command again to come back, your progress is saved.

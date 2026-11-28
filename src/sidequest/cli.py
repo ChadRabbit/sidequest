@@ -17,7 +17,7 @@ from .db import Store, home
 from .providers import registry
 
 DEFAULT_PORT = 4321
-_COMMANDS = frozenset({"serve", "probe", "reset"})
+_COMMANDS = frozenset({"serve", "probe", "reset", "doctor"})
 
 
 def _db_path() -> Path:
@@ -94,6 +94,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("probe", help="Probe installed AI providers and run isolation checks.")
     sub.add_parser("reset", help="Delete the local Sidequest v2 database after confirmation.")
+    sub.add_parser("doctor", help="Check Python, AI providers and optional tools, then exit.")
     return parser
 
 
@@ -113,6 +114,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _cmd_probe()
     if args.command == "reset":
         return _cmd_reset()
+    if args.command == "doctor":
+        from .doctor import run_doctor
+
+        return run_doctor()
     return _cmd_serve(getattr(args, "port", DEFAULT_PORT), open_browser=not getattr(args, "no_open", False))
 
 

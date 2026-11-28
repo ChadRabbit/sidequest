@@ -911,6 +911,39 @@ def _extract_pdf(pdf_bytes: bytes, final_url: str, fallback_title: str, publishe
     }
 
 
+_SOFT_404_PHRASES: tuple[str, ...] = (
+    "404",
+    "page not found",
+    "not found",
+    "no longer available",
+    "doesn't exist",
+    "does not exist",
+    "has been removed",
+    "page you requested",
+    "oops",
+    "something went wrong",
+    "access denied",
+    "this content is unavailable",
+    "article not found",
+)
+_SOFT_404_RE = re.compile(
+    r"\b(?:" + "|".join(re.escape(p) for p in _SOFT_404_PHRASES) + r")\b",
+    re.IGNORECASE,
+)
+
+
+def looks_like_soft_404(title: str, text: str, words: int) -> bool:
+    """True when a page returned 200 but reads like a not-found/removed page.
+
+    Only short pages are checked (long articles are never flagged), and only the title and
+    the first 400 characters of the text are searched, so a passing mention deep in a page does not count.
+    """
+    if words >= 450:
+        return False
+    head = f"{title or ''} {(text or '')[:400]}"
+    return _SOFT_404_RE.search(head) is not None
+
+
 def read(
     url: str,
     *,
@@ -987,6 +1020,24 @@ def read(
             _record_course_links(url, final_url, len(_extract_course_links(doc, final_url)))
         except Exception:
             _record_course_links(url, final_url, 0)
+
+    if kind not in ("pdf", "video"):
+        try:
+            body_text = _extract_html_main_text(res.text, lxml_html.fromstring(res.text))
+        except Exception:
+            body_text = ""
+        if looks_like_soft_404(info["title"], body_text, info["words"]):
+            return Resource(
+                id=_resource_id(final_url),
+                title=info["title"],
+                publisher=info["publisher"],
+                url=final_url,
+                kind=kind,
+                origin=origin,
+                live=False,
+                readable=False,
+                checked_at=now(),
+            )
 
     if not info["readable"] and kind not in ("pdf", "video"):
         # Our own reader got nothing usable (often a script-built page): try the optional agent-reach reader.

@@ -16,6 +16,8 @@ import uuid
 from pathlib import Path
 from urllib.parse import urlparse
 
+from .extract import looks_like_soft_404
+
 MIN_WORDS = 250
 _LINK_RE = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
 _BLOCK_RE = re.compile(r"(sign in to continue|log in to continue|enable javascript|verify you are human|access denied)", re.I)
@@ -73,7 +75,7 @@ def read(url: str, *, timeout_s: int = 60) -> tuple[str, str] | None:
         return None
     item = items[0]
     text = clean_markdown(str(item.get("text") or ""))
-    if len(text.split()) < MIN_WORDS or _BLOCK_RE.search(text[:2000]):
+    if len(text.split()) < MIN_WORDS or _BLOCK_RE.search(text[:2000]) or looks_like_soft_404(str(item.get("title") or "").strip(), text, len(text.split())):
         return None
     return str(item.get("title") or "").strip(), text
 
@@ -158,7 +160,7 @@ def read_real_chrome(url: str, *, timeout_s: int = 90) -> tuple[str, str] | None
                 _run("close")
             except (OSError, subprocess.SubprocessError):
                 pass
-    if len(text.split()) < MIN_WORDS or _BLOCK_RE.search(text[:2000]):
+    if len(text.split()) < MIN_WORDS or _BLOCK_RE.search(text[:2000]) or looks_like_soft_404("", text, len(text.split())):
         return None
     return "", text
 
@@ -192,7 +194,7 @@ def read_rendered(url: str, *, timeout_s: int = 60) -> tuple[str, str] | None:
             _run("close")
         except (OSError, subprocess.SubprocessError):
             pass
-    if len(text.split()) < MIN_WORDS or _BLOCK_RE.search(text[:2000]):
+    if len(text.split()) < MIN_WORDS or _BLOCK_RE.search(text[:2000]) or looks_like_soft_404("", text, len(text.split())):
         return None
     return "", text
 

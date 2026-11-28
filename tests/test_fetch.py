@@ -597,6 +597,38 @@ def test_extract_video_youtube_and_vimeo(store, monkeypatch):
     assert vm.sections[1].anchor_url == "https://vimeo.com/123456?t=1080"
 
 
+def _html_page(title: str, body: str) -> str:
+    return f"<html><head><title>{title}</title></head><body><main><h1>{title}</h1><p>{body}</p></main></body></html>"
+
+
+def test_soft_404_page_is_not_live(store, monkeypatch):
+    page = _html_page("Oops, page not found", "Sorry, this page does not exist any more. " + ("Try the home page. " * 20))
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return httpx.Response(404)
+        return httpx.Response(200, text=page, headers={"content-type": "text/html"})
+
+    monkeypatch.setattr(socket, "getaddrinfo", _make_fake_getaddrinfo({}))
+    monkeypatch.setattr(polite, "_transport", httpx.MockTransport(handler))
+    monkeypatch.setattr(polite.time, "sleep", lambda _s: None)
+    res = extract.read("https://example.com/removed-course", store=store)
+    assert res.live is False
+    assert res.readable is False
+
+
+def test_normal_900_word_article_not_flagged():
+    assert extract.looks_like_soft_404("A long guide", "word " * 900, 900) is False
+    # a 404 mention deep in a real article must not flag it either
+    text = ("lorem ipsum dolor " * 100) + " see error 404 in the logs"
+    assert extract.looks_like_soft_404("Debugging guide", text, 900) is False
+
+
+def test_short_valid_page_storyboarding_basics_not_flagged():
+    text = "Storyboarding basics: sketch each shot, note the camera move and the timing. " * 4
+    assert extract.looks_like_soft_404("Storyboarding basics", text, len(text.split())) is False
+
+
 def test_extract_read_text_and_kind_heuristics():
     md = "# Module 1\n" + ("word " * 120) + "\n\n## Module 2\n" + ("term " * 140)
     res = extract.read_text("My Study Notes", md)
