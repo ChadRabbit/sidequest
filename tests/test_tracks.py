@@ -861,3 +861,51 @@ def test_cert_prefers_readable_lesson_over_exam_guide():
     lesson = Resource(id="r-lesson", title="AML Basics Course", url="https://b.org/l", live=True, readable=True, kind="course", skills=["cams"])
     assert _pick_best_resource_for_gap(gap, [guide, lesson]).id == "r-lesson"
     assert _pick_best_resource_for_gap(gap, [guide]).id == "r-guide"
+
+
+def test_rescue_finds_pages_for_orphaned_skill_and_filters_front_pages(monkeypatch):
+    from sidequest.fetch import extract
+    from sidequest.models import SearchHit
+    from sidequest.tracks import rescue
+
+    gap = Gap(skill_id="storyboarding", name="Storyboarding", current=Level.NEW, target=Level.FAMILIAR,
+              must=True, category="skill", posting_count=2, total_postings=2)
+    profile = Profile(background_text="t", clean_text="t", role="Instructional Designer", seniority="mid", hours_per_week=5)
+
+    class FakeLLM:
+        def search(self, query, *, max_results=8):
+            assert "Storyboarding" in query
+            return [
+                SearchHit(title="Articulate", url="https://www.articulate.com/", snippet="storyboarding"),
+                SearchHit(title="Pricing", url="https://x.com/pricing", snippet="storyboarding"),
+                SearchHit(title="Storyboarding guide", url="https://learn.example.edu/storyboarding-basics", snippet=""),
+            ]
+
+    def fake_read(url, **_k):
+        return Resource(id="r1", url=url, title="Storyboarding guide", publisher="example", kind="docs",
+                        live=True, readable=True, words=900)
+
+    monkeypatch.setattr(extract, "read", fake_read)
+    out = rescue.rescue_batch(FakeLLM(), [gap], profile)
+    assert [r.url for r in out] == ["https://learn.example.edu/storyboarding-basics"]
+    assert out[0].skills == ["storyboarding"]
+    assert rescue.keep_url("https://github.com/x/sql-guide", "SQL guide", "", rescue._tokens("SQL"))
+
+
+def test_rescue_lets_quota_errors_through():
+    from sidequest.models import SearchHit  # noqa: F401
+    from sidequest.providers.base import QuotaError
+    from sidequest.tracks import rescue
+
+    gap = Gap(skill_id="x", name="Xapi", current=Level.NEW, target=Level.FAMILIAR, must=True,
+              category="skill", posting_count=1, total_postings=1)
+    profile = Profile(background_text="t", clean_text="t", role="r", seniority="mid", hours_per_week=5)
+
+    class Boom:
+        def search(self, query, *, max_results=8):
+            raise QuotaError("limit")
+
+    import pytest
+
+    with pytest.raises(QuotaError):
+        rescue.rescue_batch(Boom(), [gap], profile)

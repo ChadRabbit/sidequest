@@ -500,6 +500,45 @@ def _infer_dependencies(
     return dep_map
 
 
+def _rescue_orphans(
+    llm: LLM,
+    gaps: list[Gap],
+    resources: list[Resource],
+    fit: dict[tuple[str, str], int],
+    profile: Profile,
+    out_resources: list[Resource] | None,
+) -> list[Resource]:
+    """Second search for skills that would otherwise become guided; rescued pages must earn an explicit fit of 1+."""
+    from ..providers.base import IsolationError, QuotaError
+    from .rescue import rescue_batch
+
+    if not callable(getattr(llm, "search", None)):
+        return resources
+    orphans = [
+        g for g in gaps
+        if g.category not in ("certification", "license") and _pick_best_resource_for_gap(g, resources, fit) is None
+    ]
+    if not orphans:
+        return resources
+    try:
+        rescued = rescue_batch(llm, orphans, profile)
+        if not rescued:
+            return resources
+        orphan_ids = {g.skill_id for g in orphans}
+        ratings = _rate_fit(llm, orphans, rescued, profile)
+    except (QuotaError, IsolationError):
+        raise
+    except Exception:
+        return resources
+    good = [r for r in rescued if any(ratings.get((sid, r.id), 0) >= MIN_FIT for sid in r.skills if sid in orphan_ids)]
+    if not good:
+        return resources
+    fit.update(ratings)
+    if out_resources is not None:
+        out_resources.extend(good)
+    return [*resources, *good]
+
+
 def outline(
     llm: LLM,
     gaps: list[Gap],
@@ -513,6 +552,7 @@ def outline(
         return []
 
     fit = _rate_fit(llm, gaps, resources, profile)
+    resources = _rescue_orphans(llm, gaps, resources, fit, profile, out_resources)
     grouped: dict[str, tuple[Resource, list[Gap], bool]] = {}
     for gap in gaps:
         chosen = _pick_best_resource_for_gap(gap, resources, fit)
