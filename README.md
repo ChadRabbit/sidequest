@@ -1,8 +1,10 @@
 # Sidequest
 
-Tell it your background and the jobs you want. Sidequest builds a plan that fits your hours, gives you one block of
-study a day with the exact link, and counts a skill as proven only after you pass an applied question graded against a
-rubric you can read. It works for any role. It runs on your own computer and your own AI account.
+**Stay current. Prove what you know.** Sidequest is a local-first learning tool for people who already have a job and
+little time: it reads what your field is asking for, builds small weekly trails of 20 to 45 minute lessons with the exact
+link, and counts a skill as proven only after you pass an applied question graded against a rubric you can read. An
+adaptive 20-question Skill test finds your real gaps, and a weekly Field watch keeps the plan current without noise.
+It works for any role. It runs on your own computer and your own AI account.
 
 ## What you get
 

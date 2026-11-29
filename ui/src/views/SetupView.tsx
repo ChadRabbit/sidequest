@@ -705,10 +705,10 @@ export function SetupView({
         {/* Middle: Hero Headline + Subcopy */}
         <div className="relative z-10 max-w-[520px] my-5 lg:my-auto">
           <h1 className="type-hero text-on-pine">
-            Turn job gaps into proof.
+            Stay current. Prove what you know.
           </h1>
           <p className="type-lead text-on-pine-muted mt-3 sm:mt-5 max-w-[44ch]">
-            Drop your resume and target roles. Sidequest maps a weekly reading trail, grades applied answers, and stamps the skills you defend.
+            Share your background and what your field asks for. Sidequest maps 20-minute weekly trails, grades applied answers, and stamps the skills you can defend.
           </p>
         </div>
 
