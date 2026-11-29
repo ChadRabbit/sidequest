@@ -123,6 +123,15 @@ function buildCardFromPlan(blockId: string, planMeta: PlanResponse | null): Toda
   };
 }
 
+/** A block title scraped from a page can be a URL or a run of menu items; fall back to the lesson's own name. */
+function displayBlockTitle(title: string, resourceTitle?: string | null, moduleTitle?: string | null): string {
+  const fallback = resourceTitle || moduleTitle || title;
+  if (/^https?:\/\//.test(title)) return fallback;
+  const capitalWords = (title.match(/\b[A-Z][a-z]+/g) ?? []).length;
+  if (title.length > 70 && capitalWords >= 6) return fallback;
+  return title;
+}
+
 function sameName(a: string, b: string): boolean {
   const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const x = norm(a);
@@ -524,7 +533,7 @@ function FocusBlockCard({
         </div>
 
         <h2 className="font-serif text-[28px] font-normal leading-tight text-ink">
-          {/^https?:\/\//.test(block.title) ? card.resource_title || card.module_title || block.title : block.title}
+          {displayBlockTitle(block.title, card.resource_title, card.module_title)}
         </h2>
 
         {card.module_title && (
