@@ -249,3 +249,10 @@ def get_retrieval(
 ) -> dict[str, Any] | None:
     store: Store = request.app.state.store
     return retrieval_card(store, today or date.today())
+
+
+@router.get("/market")
+def market_check(request: Request) -> dict[str, Any]:
+    """What the market check found for the person's target role (extra postings read, extra skills counted)."""
+    store = request.app.state.store
+    return service.store_kv_get(store, "market_check", {"role": "", "postings": 0, "sources": [], "added_skills": []})

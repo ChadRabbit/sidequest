@@ -360,7 +360,7 @@ def create_app(
             "blocks": [b.model_dump(mode="json") for b in service.store_all(db_store, "block", Block)],
             "profile": profile.model_dump(mode="json") if profile else None,
             "covered": covered_skills(
-                service.store_all(db_store, "posting", Posting),
+                service.target_postings(db_store),
                 service.store_all(db_store, "skill_state", SkillState),
             ),
         }

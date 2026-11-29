@@ -1054,3 +1054,38 @@ def test_real_chrome_needs_recorded_consent(monkeypatch, tmp_path):
     assert reach.real_browser_enabled() is True
     reach.set_consent(False)
     assert reach.real_browser_enabled() is False
+
+
+def test_market_find_postings_filters_boards_and_non_postings(monkeypatch):
+    from sidequest.fetch import extract
+    from sidequest.models import Profile, Resource, SearchHit, Section
+    from sidequest.tracks import rescue  # noqa: F401  (ensures package import path is fine)
+    from sidequest.targets import market
+
+    profile = Profile(background_text="t", clean_text="t", role="Forward Deployed Engineer", seniority="mid", hours_per_week=5)
+
+    class FakeLLM:
+        def search(self, query, *, max_results=8):
+            return [
+                SearchHit(title="x", url="https://www.linkedin.com/jobs/view/1"),
+                SearchHit(title="x", url="https://jobs.lever.co/acme/abc"),
+                SearchHit(title="x", url="https://blog.example.com/what-is-a-fde"),
+            ]
+
+    assert not market.looks_like_posting("What is a forward deployed engineer? A guide", "Responsibilities requirements apply " * 60, "Forward Deployed Engineer")
+    posting_text = ("About the role. Apply now. Responsibilities: build and ship AI features with customers. " * 12
+                    + " Requirements: Python, LLM APIs. Nice to have: agents. " * 6)
+
+    def fake_read(url, **_k):
+        if "lever.co" in url:
+            return Resource(id="r1", url=url, title="Forward Deployed Engineer - Acme", publisher="Acme", kind="docs",
+                            live=True, readable=True, words=400, sections=[Section(title="t", anchor_url=url, text=posting_text)])
+        return Resource(id="r2", url=url, title="What is a FDE", publisher="blog", kind="article", live=True,
+                        readable=True, words=300, sections=[Section(title="t", anchor_url=url, text="A long essay " * 100)])
+
+    monkeypatch.setattr(extract, "read", fake_read)
+    out = market.find_postings(FakeLLM(), profile, set())
+    assert [p.url for p in out] == ["https://jobs.lever.co/acme/abc"]
+    assert out[0].source == "market" and out[0].company == ""
+    assert not market.keep_url("https://www.linkedin.com/jobs/view/1", set())
+    assert not market.keep_url("https://www.indeed.com/viewjob?jk=1", set())

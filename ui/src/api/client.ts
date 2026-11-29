@@ -650,3 +650,13 @@ export function getBrowserAccess(): Promise<BrowserAccess> {
 export function setBrowserAccess(accepted: boolean, terms_version: number): Promise<BrowserAccess> {
   return requestJson<BrowserAccess>('/api/browser-access', { method: 'POST', body: JSON.stringify({ accepted, terms_version }) });
 }
+
+export interface MarketCheck {
+  role: string;
+  postings: number;
+  sources: { title: string; company: string; url: string }[];
+  added_skills: string[];
+}
+export function getMarketCheck(): Promise<MarketCheck> {
+  return requestJson<MarketCheck>('/api/market');
+}

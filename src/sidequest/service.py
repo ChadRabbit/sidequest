@@ -30,7 +30,7 @@ from .models import (
     TodayCard,
     Weakness,
 )
-from .providers.base import LLM, QuotaError, data_block
+from .providers.base import LLM, IsolationError, QuotaError, data_block
 
 ProgressCallback = Callable[[str, float], None]
 SubmitJobFn = Callable[[str, dict[str, Any]], Job]
@@ -57,6 +57,11 @@ def store_all(store: Store, kind: str, model: type[_T]) -> list[_T]:
         with lock:
             return store.all(kind, model)
     return store.all(kind, model)
+
+
+def target_postings(store: Store) -> list[Posting]:
+    """The person's own postings plus the market postings found for their role (used to count what a role asks for)."""
+    return [*store_all(store, "posting", Posting), *store_all(store, "market_posting", Posting)]
 
 
 def store_kv_get(store: Store, key: str, default: Any = None) -> Any:
@@ -143,7 +148,7 @@ def onboard(
     store.put("profile", "me", profile)
 
     # Clear previous onboarding target state so re-onboarding starts cleanly.
-    for kind in ("posting", "skill", "skill_state", "gap"):
+    for kind in ("posting", "market_posting", "skill", "skill_state", "gap"):
         store.clear(kind)
 
     raw_postings = list(payload.get("postings") or [])
@@ -201,29 +206,82 @@ def onboard(
             if req.name and req.name not in req_names:
                 req_names.append(req.name)
 
-    cb("Merging duplicate skills across postings", 0.55)
+    market_postings: list[Posting] = []
+    cb("Checking the market: reading more postings for your role", 0.5)
+    try:
+        market_mod = _import("sidequest.targets.market")
+        market_postings = list(
+            market_mod.find_postings(llm, profile, {p.url for p in postings if p.url})
+        )
+    except (QuotaError, IsolationError, JobCancelled):
+        raise
+    except Exception:  # the market check only adds evidence; it must never block onboarding
+        market_postings = []
+    for midx, mposting in enumerate(market_postings, start=1):
+        cb(f"Reading market posting ({midx}/{len(market_postings)})", 0.5 + 0.05 * (midx / max(len(market_postings), 1)))
+        try:
+            if has_extract_with_meta:
+                m_reqs, m_title, m_company = targets_req.extract_with_meta(llm, mposting)
+                mposting.requirements = list(m_reqs)
+                mposting.title = mposting.title or str(m_title or "")
+                mposting.company = mposting.company or str(m_company or "")
+            else:
+                mposting.requirements = list(targets_req.extract(llm, mposting))
+        except (QuotaError, IsolationError, JobCancelled):
+            raise
+        except Exception:
+            mposting.requirements = []
+        for req in mposting.requirements:
+            if req.name and req.name not in req_names:
+                req_names.append(req.name)
+
+    cb("Merging duplicate skills across postings", 0.58)
     canon_map: dict[str, Skill] = dict(targets_canon.canonicalise(llm, req_names, []))
     canon_lower = {k.lower(): v for k, v in canon_map.items()}
-    skills_by_id: dict[str, Skill] = {}
+    skill_objs: dict[str, Skill] = {skill.id: skill for skill in canon_map.values()}
 
-    for skill in canon_map.values():
-        skills_by_id[skill.id] = skill
-
-    for posting in postings:
-        updated_reqs = []
+    def _map_reqs(posting: Posting) -> None:
+        mapped = []
         for req in posting.requirements:
             matched = canon_map.get(req.name) or canon_lower.get(req.name.lower())
             if matched is not None:
-                skills_by_id[matched.id] = matched
-                updated_reqs.append(
-                    req.model_copy(update={"skill_id": matched.id, "name": matched.name})
-                )
+                skill_objs[matched.id] = matched
+                mapped.append(req.model_copy(update={"skill_id": matched.id, "name": matched.name}))
             else:
-                if req.skill_id and req.skill_id not in skills_by_id:
-                    skills_by_id[req.skill_id] = Skill(id=req.skill_id, name=req.name)
-                updated_reqs.append(req)
-        posting.requirements = updated_reqs
+                if req.skill_id and req.skill_id not in skill_objs:
+                    skill_objs[req.skill_id] = Skill(id=req.skill_id, name=req.name)
+                mapped.append(req)
+        posting.requirements = mapped
+
+    for posting in [*postings, *market_postings]:
+        _map_reqs(posting)
+
+    # A skill counts when it appears in more than one posting overall; the person's own postings always stay.
+    asked_by: dict[str, set[str]] = {}
+    for posting in [*postings, *market_postings]:
+        for req in posting.requirements:
+            asked_by.setdefault(req.skill_id, set()).add(posting.id)
+    for mposting in market_postings:
+        mposting.requirements = [r for r in mposting.requirements if len(asked_by.get(r.skill_id, ())) >= 2]
+    own_skill_ids = {r.skill_id for p in postings for r in p.requirements}
+    skills_by_id: dict[str, Skill] = {}
+    for posting in [*postings, *market_postings]:
+        for req in posting.requirements:
+            if req.skill_id in skill_objs:
+                skills_by_id[req.skill_id] = skill_objs[req.skill_id]
+    for posting in postings:
         store.put("posting", posting.id, posting)
+    for mposting in market_postings:
+        store.put("market_posting", mposting.id, mposting)
+    store.kv_set(
+        "market_check",
+        {
+            "role": profile.role,
+            "postings": len(market_postings),
+            "sources": [{"title": m.title or m.url, "company": m.company, "url": m.url} for m in market_postings],
+            "added_skills": sorted({skills_by_id[sid].name for sid in skills_by_id if sid not in own_skill_ids}),
+        },
+    )
 
     canonical_skills = list(skills_by_id.values())
     for skill in canonical_skills:
@@ -562,7 +620,7 @@ def build_plan(
         for m in prev_modules:
             store.put("module", m.id, m)
 
-    postings = store_all(store, "posting", Posting)
+    postings = target_postings(store)
     states = store_all(store, "skill_state", SkillState)
 
     try:

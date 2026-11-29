@@ -21,6 +21,7 @@ import {
   type Seniority,
   type SkillState,
 } from '../api/types';
+import { MarketNote } from '../components/MarketNote';
 import { Banner } from '../components/Banner';
 import { DirectionCard } from '../components/DirectionCard';
 import { JobProgress } from '../components/JobProgress';
@@ -1242,6 +1243,8 @@ export function OnboardingView({
             </div>
           ) : (
             <>
+              <MarketNote />
+
               {/* What your target jobs ask for */}
               {decodedPostings.length > 0 && (
                 <section

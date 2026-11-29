@@ -914,3 +914,59 @@ def test_service_onboard_extract_with_meta_and_build_plan_module_metadata(
     assert mods_by_skill["sql"].posting_count == 1
     assert mods_by_skill["aws-sa"].category == "certification"
     assert mods_by_skill["aws-sa"].posting_count == 1
+
+
+def test_onboard_market_check_counts_only_skills_seen_in_more_than_one_posting(
+    isolated_env: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = Store(isolated_env / "market.db")
+
+    profile_resume = types.ModuleType("sidequest.profile.resume")
+    profile_resume.strip_contacts = lambda t: t
+    _install_module(monkeypatch, "sidequest.profile.resume", profile_resume)
+
+    profile_skills = types.ModuleType("sidequest.profile.skills")
+    profile_skills.claimed_skills = lambda _llm, _prof, skills: [
+        SkillState(skill_id=s.id, name=s.name, level=Level.NEW, status="self_assessed") for s in skills
+    ]
+    _install_module(monkeypatch, "sidequest.profile.skills", profile_skills)
+
+    by_post = {
+        "post_1": ["sql"],
+        "mkt_1": ["sql", "docker"],
+        "mkt_2": ["docker", "kafka"],
+    }
+    targets_req = types.ModuleType("sidequest.targets.requirements")
+    targets_req.extract_with_meta = lambda _llm, posting: (
+        [Requirement(skill_id=sid, name=sid.upper(), kind="must", category="skill", quote=sid) for sid in by_post[posting.id]],
+        "Title",
+        "Co",
+    )
+    targets_req.extract = lambda llm, posting: targets_req.extract_with_meta(llm, posting)[0]
+    _install_module(monkeypatch, "sidequest.targets.requirements", targets_req)
+
+    targets_canon = types.ModuleType("sidequest.targets.canon")
+    targets_canon.canonicalise = lambda _llm, names, _bg: {n: Skill(id=n.lower(), name=n) for n in names}
+    _install_module(monkeypatch, "sidequest.targets.canon", targets_canon)
+
+    market_mod = types.ModuleType("sidequest.targets.market")
+    market_mod.find_postings = lambda _llm, _profile, _exclude: [
+        Posting(id="mkt_1", source="market", url="https://a.example/1", title="Data Eng", text="x"),
+        Posting(id="mkt_2", source="market", url="https://b.example/2", title="Data Eng II", text="y"),
+    ]
+    _install_module(monkeypatch, "sidequest.targets.market", market_mod)
+
+    service.onboard(
+        store,
+        FakeLLM(store),
+        {"background_text": "analyst", "role": "Data Engineer", "seniority": "mid",
+         "postings": [{"text": "We need SQL", "title": "DE", "company": "Co"}]},
+    )
+    skill_ids = {s.id for s in service.store_all(store, "skill", Skill)}
+    assert skill_ids == {"sql", "docker"}  # kafka was asked by one posting only, so it is dropped
+    assert [p.id for p in service.store_all(store, "posting", Posting)] == ["post_1"]
+    assert {p.id for p in service.store_all(store, "market_posting", Posting)} == {"mkt_1", "mkt_2"}
+    check = service.store_kv_get(store, "market_check")
+    assert check["postings"] == 2 and check["added_skills"] == ["DOCKER"]
+    assert len(service.target_postings(store)) == 3

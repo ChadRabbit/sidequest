@@ -374,7 +374,7 @@ def add_gap_module_to_plan(
 
     gap = service.store_get(store, "gap", skill_id, Gap)
     if gap is None:
-        postings = service.store_all(store, "posting", Posting)
+        postings = service.target_postings(store)
         states = service.store_all(store, "skill_state", SkillState)
         targets_gaps = service._import("sidequest.targets.gaps")
         recomputed = list(targets_gaps.gaps(postings, states))

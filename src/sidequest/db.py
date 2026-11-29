@@ -15,7 +15,7 @@ from pydantic import BaseModel
 T = TypeVar("T", bound=BaseModel)
 
 KINDS = (
-    "profile", "posting", "skill", "skill_state", "gap", "resource", "module", "block",
+    "profile", "posting", "market_posting", "skill", "skill_state", "gap", "resource", "module", "block",
     "plan", "attempt", "weakness", "job", "kv",
     "watch_source", "watch_item", "signal", "proposal", "brief", "application", "advisory",
 )

@@ -118,7 +118,7 @@ def add_posting_job(
     store.put("posting", posting.id, posting)
 
     progress("Checking skill gaps against your plan", 0.75)
-    all_postings = service.store_all(store, "posting", Posting)
+    all_postings = service.target_postings(store)
     all_states = service.store_all(store, "skill_state", SkillState)
     targets_gaps = service._import("sidequest.targets.gaps")
     computed_gaps: list[Gap] = list(targets_gaps.gaps(all_postings, all_states))
