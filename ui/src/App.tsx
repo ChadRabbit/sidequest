@@ -233,14 +233,14 @@ export default function App() {
   return (
     <div className={`min-h-screen bg-canvas text-ink ${showTabs ? 'lg:pl-[220px]' : ''}`}>
       <header
-        className={`sticky top-0 z-30 h-14 border-b border-line bg-canvas ${
+        className={`sticky top-0 z-30 min-h-14 border-b border-line bg-canvas lg:min-h-0 ${
           showTabs
             ? 'lg:fixed lg:inset-y-0 lg:left-0 lg:h-auto lg:w-[220px] lg:border-b-0 lg:border-r lg:border-line'
             : ''
         }`}
       >
         <div
-          className={`flex h-full items-center justify-between gap-2 px-4 ${
+          className={`flex h-full flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2 lg:flex-nowrap lg:py-0 ${
             showTabs
               ? 'lg:flex-col lg:items-stretch lg:justify-between lg:px-4 lg:py-6'
               : 'mx-auto max-w-[1280px] lg:px-10'
@@ -332,7 +332,7 @@ export default function App() {
                   }`}
                 >
                   <span className="text-xs font-medium leading-tight">Settings</span>
-                  <span className="max-w-[72px] truncate text-[11px] leading-tight text-ink-muted sm:max-w-[120px] lg:max-w-full">
+                  <span className="hidden max-w-[120px] truncate text-[11px] leading-tight text-ink-muted sm:block lg:max-w-full">
                     {providerSubtext}
                   </span>
                 </button>
