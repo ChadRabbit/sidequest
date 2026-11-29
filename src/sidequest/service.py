@@ -261,8 +261,12 @@ def onboard(
     for posting in [*postings, *market_postings]:
         for req in posting.requirements:
             asked_by.setdefault(req.skill_id, set()).add(posting.id)
+    degree_like = re.compile(r"\bdegree\b|bachelor|master'?s|\bph\.?d\b|years? of experience|\bgraduate\b", re.I)
     for mposting in market_postings:
-        mposting.requirements = [r for r in mposting.requirements if len(asked_by.get(r.skill_id, ())) >= 2]
+        mposting.requirements = [
+            r for r in mposting.requirements
+            if len(asked_by.get(r.skill_id, ())) >= 2 and not degree_like.search(r.name or "")
+        ]
     own_skill_ids = {r.skill_id for p in postings for r in p.requirements}
     skills_by_id: dict[str, Skill] = {}
     for posting in [*postings, *market_postings]:
@@ -1052,7 +1056,7 @@ def build_today_card(
         why=(
             "Asked by your target job"
             if total_count <= 1
-            else f"Asked by {asked_count} of your {total_count} target jobs"
+            else f"Asked by {asked_count} of {total_count} job postings for this role"
         ),
         done_when=f"Answer one scenario question that meets {criteria_count} criteria",
         proof_label=proof_label,
