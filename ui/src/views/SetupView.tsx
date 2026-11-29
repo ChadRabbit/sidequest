@@ -43,6 +43,32 @@ interface ProviderFallbackMeta {
   defaultApiKeyEnv?: string;
 }
 
+const MODEL_CHOICES: Partial<Record<ProviderName, { value: string; label: string }[]>> = {
+  claude_cli: [
+    { value: 'haiku', label: 'Haiku (fast, lowest usage)' },
+    { value: 'sonnet', label: 'Sonnet (balanced)' },
+    { value: 'opus', label: 'Opus (deepest)' },
+  ],
+  agy: [
+    { value: 'gemini-3.8-flash-high', label: 'Gemini Flash (fast)' },
+    { value: 'gemini-4-hydrogen-high', label: 'Gemini Hydrogen (builder)' },
+    { value: 'gemini-4-neon-high', label: 'Gemini Neon (deepest)' },
+  ],
+  gemini_cli: [
+    { value: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (fast)' },
+    { value: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (deeper)' },
+  ],
+  codex_cli: [
+    { value: 'o4-mini', label: 'o4-mini (fast)' },
+    { value: 'gpt-5', label: 'GPT-5 (deeper)' },
+  ],
+  anthropic: [
+    { value: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (fast)' },
+    { value: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (balanced)' },
+    { value: 'claude-opus-5-5', label: 'Claude Opus 5.5 (deeper)' },
+  ],
+};
+
 const PROVIDER_META: Record<ProviderName, ProviderFallbackMeta> = {
   claude_cli: {
     label: 'Claude Code',
@@ -220,6 +246,7 @@ export function SetupView({
     if (name === selected) return;
     setSelected(name);
     setModel('');
+    setCustomModelMode(false);
     setApiKeyInput('');
     setApiKeyEnv('');
     setBaseUrl(DEFAULT_OLLAMA_URL);
@@ -427,6 +454,32 @@ export function SetupView({
                           {m}
                         </option>
                       ))}
+                      <option value="__custom__">Other (enter model name)...</option>
+                    </select>
+                  ) : (MODEL_CHOICES[selected]?.length ?? 0) > 0 && !customModelMode ? (
+                    <select
+                      id="provider-model"
+                      value={model}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === '__custom__') {
+                          setCustomModelMode(true);
+                          setModel('');
+                        } else {
+                          setModel(val);
+                        }
+                      }}
+                      className="mt-1 w-full rounded-[var(--radius-sm)] border border-border bg-surface px-2.5 py-1.5 text-[13px] text-ink focus:border-accent focus:outline-none"
+                    >
+                      <option value="">Default (recommended)</option>
+                      {(MODEL_CHOICES[selected] ?? []).map((m) => (
+                        <option key={m.value} value={m.value}>
+                          {m.label}
+                        </option>
+                      ))}
+                      {model && !(MODEL_CHOICES[selected] ?? []).some((m) => m.value === model) && (
+                        <option value={model}>{model}</option>
+                      )}
                       <option value="__custom__">Other (enter model name)...</option>
                     </select>
                   ) : (

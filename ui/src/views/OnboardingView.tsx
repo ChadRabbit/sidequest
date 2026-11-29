@@ -20,7 +20,7 @@ import {
   type SkillState,
 } from '../api/types';
 import { Banner } from '../components/Banner';
-import { Logo, ProofStamp, TrailPattern } from '../components/brand';
+import { Logo, TrailPattern } from '../components/brand';
 import { DirectionCard } from '../components/DirectionCard';
 import { JobProgress } from '../components/JobProgress';
 import { MarketNote } from '../components/MarketNote';
@@ -655,6 +655,7 @@ export function OnboardingView({
             role="radio"
             aria-checked={skill.level === 0}
             disabled={isSaving}
+            title="Schedule this from scratch"
             onClick={() => void handleSetSkillLevel(skill, 0)}
             className={`cursor-pointer px-2.5 py-1 text-xs font-semibold rounded-[var(--radius-sm)] border transition-colors ${
               skill.level === 0
@@ -662,29 +663,29 @@ export function OnboardingView({
                 : 'bg-surface-muted text-ink-muted border-border hover:text-ink hover:border-border-strong'
             }`}
           >
-            Target gap
+            Teach me
           </button>
           <button
             type="button"
             role="radio"
             aria-checked={skill.level === 1}
             disabled={isSaving}
+            title="Schedule a shorter refresher, then prove it"
             onClick={() => void handleSetSkillLevel(skill, 1)}
-            className={`cursor-pointer transition-opacity ${
-              skill.level === 1 ? 'opacity-100' : 'opacity-45 hover:opacity-85'
+            className={`cursor-pointer px-2.5 py-1 text-xs font-medium rounded-[var(--radius-sm)] border transition-colors ${
+              skill.level === 1
+                ? 'bg-surface text-ink border-border-strong font-semibold'
+                : 'bg-surface-muted text-ink-muted border-border hover:text-ink hover:border-border-strong'
             }`}
           >
-            <ProofStamp
-              tier="self-assessed"
-              size="sm"
-              className={skill.level === 1 ? '!border-border-strong' : ''}
-            />
+            I&apos;m familiar
           </button>
           <button
             type="button"
             role="radio"
             aria-checked={skill.level === 2}
             disabled={isSaving}
+            title="Leave it out of my plan"
             onClick={() => void handleSetSkillLevel(skill, 2)}
             className={`cursor-pointer px-2.5 py-1 text-xs font-medium rounded-[var(--radius-sm)] border transition-colors ${
               skill.level === 2
@@ -692,7 +693,7 @@ export function OnboardingView({
                 : 'bg-surface-muted text-ink-muted border-border hover:text-ink hover:border-border-strong'
             }`}
           >
-            Skip (already know)
+            I know this
           </button>
         </div>
       </div>
