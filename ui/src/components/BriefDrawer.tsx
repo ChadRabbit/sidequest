@@ -220,7 +220,7 @@ export function BriefDrawer({
             type="button"
             onClick={() => void handleCheckNow()}
             disabled={checking || Boolean(watchJobId)}
-            className="rounded-md border border-ink bg-ink px-3 py-1.5 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-45"
+            className="rounded-md border border-accent bg-accent px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-45"
           >
             {checking ? 'Starting...' : 'Check now'}
           </button>
@@ -309,7 +309,7 @@ export function BriefDrawer({
                         type="button"
                         disabled={busy}
                         onClick={() => void handleProposalAction(proposal, 'accept')}
-                        className="rounded-md border border-ink bg-ink px-3 py-1.5 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-45"
+                        className="rounded-md border border-accent bg-accent px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-45"
                       >
                         {acceptLabel(proposal, startLabel)}
                       </button>

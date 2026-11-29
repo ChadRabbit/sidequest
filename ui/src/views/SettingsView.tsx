@@ -22,7 +22,7 @@ export function SettingsView({
     section === 'sources' ? 'sources' : 'provider';
 
   return (
-    <section aria-labelledby="settings-heading" className="space-y-6">
+    <section aria-labelledby="settings-heading" className="mx-auto max-w-3xl space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-2">
           <h1 id="settings-heading" className="font-serif text-2xl font-medium text-ink">

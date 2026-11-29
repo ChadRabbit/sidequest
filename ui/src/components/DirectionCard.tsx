@@ -47,7 +47,7 @@ export function DirectionCard({ direction, disabled, onChoose }: DirectionCardPr
           type="button"
           disabled={disabled}
           onClick={() => onChoose(direction)}
-          className="rounded-md border border-ink bg-ink px-4 py-2 text-sm font-medium text-canvas hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+          className="rounded-md border border-accent bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
         >
           Choose this direction
         </button>

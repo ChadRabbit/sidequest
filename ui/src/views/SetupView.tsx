@@ -597,7 +597,7 @@ export function SetupView({
           <button
             type="submit"
             disabled={saving || !canSave}
-            className="rounded-md border border-ink bg-ink px-4 py-2 text-sm font-medium text-canvas hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+            className="rounded-md border border-accent bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
           >
             {saving ? 'Saving...' : canLeave ? 'Save provider' : 'Save and continue'}
           </button>

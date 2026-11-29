@@ -206,7 +206,7 @@ export function TestoutPanel({
                 <button
                   type="submit"
                   disabled={submitting || Boolean(gradeJobId)}
-                  className="rounded-md border border-ink bg-ink px-4 py-1.5 text-sm font-medium text-canvas hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+                  className="rounded-md border border-accent bg-accent px-4 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   {submitting ? 'Submitting...' : 'Submit test-out'}
                 </button>
@@ -272,7 +272,7 @@ export function TestoutPanel({
                   <button
                     type="button"
                     onClick={onNext}
-                    className="rounded-md border border-ink bg-ink px-3.5 py-1.5 text-xs font-medium text-canvas hover:opacity-90"
+                    className="rounded-md border border-accent bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90"
                   >
                     {nextLabel}
                   </button>

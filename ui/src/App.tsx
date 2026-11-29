@@ -225,31 +225,48 @@ export default function App() {
 
   const showGlobalJobBanner =
     activeJob !== null &&
+    activeJob.kind !== 'watch' &&
     visibleScreen !== 'setup' &&
     visibleScreen !== 'settings' &&
     !isJobOwnedByScreen(activeJob, visibleScreen);
 
   return (
-    <div className="min-h-screen bg-canvas text-ink">
-      <header className="border-b border-line bg-canvas/95">
-        <div className="mx-auto flex max-w-2xl flex-wrap items-center justify-between gap-2.5 px-4 py-3">
-          <div className="flex flex-wrap items-center gap-3">
+    <div className={`min-h-screen bg-canvas text-ink ${showTabs ? 'lg:pl-[220px]' : ''}`}>
+      <header
+        className={`sticky top-0 z-30 h-14 border-b border-line bg-canvas ${
+          showTabs
+            ? 'lg:fixed lg:inset-y-0 lg:left-0 lg:h-auto lg:w-[220px] lg:border-b-0 lg:border-r lg:border-line'
+            : ''
+        }`}
+      >
+        <div
+          className={`flex h-full items-center justify-between gap-2 px-4 ${
+            showTabs
+              ? 'lg:flex-col lg:items-stretch lg:justify-between lg:px-4 lg:py-6'
+              : 'mx-auto max-w-[1280px] lg:px-10'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-3 lg:flex-col lg:items-stretch lg:gap-6">
             {setupDone && hasPlan ? (
               <button
                 type="button"
                 onClick={() => navigate('today')}
-                className="font-serif text-xl font-medium tracking-tight text-ink"
+                className="shrink-0 text-left font-serif text-xl font-medium tracking-tight text-ink lg:px-2"
               >
                 Sidequest
               </button>
             ) : (
-              <span className="font-serif text-xl font-medium tracking-tight text-ink">
+              <span className="shrink-0 font-serif text-xl font-medium tracking-tight text-ink lg:px-2">
                 Sidequest
               </span>
             )}
 
             {showTabs && (
-              <nav aria-label="Primary" className="flex items-center gap-0.5" role="tablist">
+              <nav
+                aria-label="Primary"
+                role="tablist"
+                className="flex items-center gap-0.5 lg:flex-col lg:items-stretch lg:gap-1"
+              >
                 {TABS.map((item) => {
                   const active = visibleScreen === item.id;
                   return (
@@ -259,10 +276,10 @@ export default function App() {
                       role="tab"
                       aria-selected={active}
                       onClick={() => navigate(item.id)}
-                      className={`rounded-md px-2.5 py-1 text-sm font-medium transition-colors ${
+                      className={`px-2 py-1 text-left text-xs font-medium transition-colors duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)] sm:px-2.5 sm:text-sm lg:px-3 lg:py-2 ${
                         active
-                          ? 'bg-subtle text-ink'
-                          : 'text-ink-muted hover:bg-subtle/60 hover:text-ink'
+                          ? 'rule-active rounded-r-[8px] bg-raised/70 text-ink'
+                          : 'rounded-[8px] border-l-[3px] border-transparent text-ink-muted hover:bg-raised/50 hover:text-ink'
                       }`}
                     >
                       {item.label}
@@ -273,57 +290,59 @@ export default function App() {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {showUpdatesButton && (
-              <button
-                type="button"
-                onClick={handleOpenUpdates}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
-                  openUpdatesCount > 0
-                    ? 'border-line-strong bg-surface text-ink hover:border-ink'
-                    : 'border-line bg-canvas text-ink-faint hover:border-line-strong hover:text-ink-muted'
-                }`}
-              >
-                {openUpdatesCount > 0 && (
-                  <span
-                    aria-hidden="true"
-                    className="h-1.5 w-1.5 rounded-full bg-[#1f5e3b]"
-                  />
-                )}
-                <span>
-                  {openUpdatesCount > 0
-                    ? `${openUpdatesCount} ${openUpdatesCount === 1 ? 'update' : 'updates'}`
-                    : 'Updates'}
-                </span>
-              </button>
-            )}
+          {showTabs && (
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 lg:flex-col lg:items-stretch lg:gap-1 lg:border-t lg:border-line lg:pt-4">
+              {showUpdatesButton && (
+                <button
+                  type="button"
+                  onClick={handleOpenUpdates}
+                  className={`inline-flex items-center gap-1.5 rounded-[8px] px-2 py-1 text-left text-xs font-medium transition-colors duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)] lg:px-3 lg:py-1.5 ${
+                    openUpdatesCount > 0
+                      ? 'text-ink hover:bg-raised/50'
+                      : 'text-ink-muted hover:bg-raised/50 hover:text-ink'
+                  }`}
+                >
+                  {openUpdatesCount > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
+                    />
+                  )}
+                  <span className="tabular whitespace-nowrap">
+                    {openUpdatesCount > 0
+                      ? `${openUpdatesCount} ${openUpdatesCount === 1 ? 'update' : 'updates'}`
+                      : 'Updates'}
+                  </span>
+                </button>
+              )}
 
-            {setupDone && (
-              <button
-                type="button"
-                onClick={() =>
-                  visibleScreen === 'settings' && hasPlan
-                    ? navigate('today')
-                    : navigate('settings', 'provider')
-                }
-                aria-label={`Settings (${providerSubtext})`}
-                className={`flex flex-col items-start rounded-md border px-2.5 py-1 text-left transition-colors ${
-                  visibleScreen === 'settings'
-                    ? 'border-ink bg-subtle text-ink'
-                    : 'border-line bg-surface text-ink hover:border-line-strong'
-                }`}
-              >
-                <span className="text-xs font-medium leading-tight">Settings</span>
-                <span className="max-w-[140px] truncate text-[11px] leading-tight text-ink-faint">
-                  {providerSubtext}
-                </span>
-              </button>
-            )}
-          </div>
+              {setupDone && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    visibleScreen === 'settings' && hasPlan
+                      ? navigate('today')
+                      : navigate('settings', 'provider')
+                  }
+                  aria-label={`Settings (${providerSubtext})`}
+                  className={`flex flex-col items-start px-2 py-1 text-left transition-colors duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)] lg:px-3 lg:py-1.5 ${
+                    visibleScreen === 'settings'
+                      ? 'rule-active rounded-r-[8px] bg-raised/70 text-ink'
+                      : 'rounded-[8px] border-l-[3px] border-transparent text-ink-muted hover:bg-raised/50 hover:text-ink'
+                  }`}
+                >
+                  <span className="text-xs font-medium leading-tight">Settings</span>
+                  <span className="max-w-[72px] truncate text-[11px] leading-tight text-ink-muted sm:max-w-[120px] lg:max-w-full">
+                    {providerSubtext}
+                  </span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </header>
 
-      <main className="mx-auto max-w-2xl space-y-6 px-4 py-7">
+      <main className="mx-auto max-w-[1280px] space-y-6 px-6 py-8 lg:px-10">
         {loading && !appState ? (
           <div className="rounded-lg border border-line bg-surface p-6 text-sm text-ink-muted">
             Connecting to Sidequest...

@@ -210,7 +210,7 @@ function WaitingChecklistCard({
                   completed
                     ? 'border-[#cce4d6] bg-[#e7f3ec] text-[#1f5e3b]'
                     : active
-                      ? 'border-ink bg-ink text-canvas'
+                      ? 'border-accent bg-accent text-white'
                       : 'border-line-strong bg-canvas text-ink-faint'
                 }`}
               >
@@ -801,7 +801,7 @@ export function OnboardingView({
   );
 
   return (
-    <section aria-labelledby="onboarding-heading" className="space-y-6">
+    <section aria-labelledby="onboarding-heading" className="mx-auto max-w-3xl space-y-6">
       <header className="space-y-2">
         <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-ink-faint">
           <Tag tone={step === 1 ? 'sky' : 'sage'}>Step 1 of 2 · Profile</Tag>
@@ -1007,7 +1007,7 @@ export function OnboardingView({
             <button
               type="submit"
               disabled={submittingStep1}
-              className="rounded-md border border-ink bg-ink px-4 py-2 text-sm font-medium text-canvas hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+              className="rounded-md border border-accent bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
             >
               {submittingStep1 ? 'Starting...' : 'Show me directions'}
             </button>
@@ -1190,7 +1190,7 @@ export function OnboardingView({
             <button
               type="submit"
               disabled={submittingStep1}
-              className="rounded-md border border-ink bg-ink px-4 py-2 text-sm font-medium text-canvas hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+              className="rounded-md border border-accent bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
             >
               {submittingStep1 ? 'Starting...' : 'Analyze background and postings'}
             </button>
@@ -1403,7 +1403,7 @@ export function OnboardingView({
               type="button"
               onClick={() => void handleBuildPlan()}
               disabled={buildingPlan || (loadingStep2 && !hasLoadedStep2)}
-              className="rounded-md border border-ink bg-ink px-4 py-2 text-sm font-medium text-canvas hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+              className="rounded-md border border-accent bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
             >
               {buildingPlan ? 'Starting...' : 'Build my plan'}
             </button>

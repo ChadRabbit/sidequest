@@ -31,6 +31,9 @@ import type {
 } from '../api/types';
 import { Banner } from '../components/Banner';
 import { JobProgress } from '../components/JobProgress';
+import { Disclosure } from '../components/Disclosure';
+import { PassResult } from '../components/PassResult';
+import { WeekRail } from '../components/WeekRail';
 import { Tag } from '../components/Tag';
 import { blockStatusTone, proofStatusTone } from '../components/tagTones';
 import { PROOF_LABEL, PROOF_MEANING, formatDay, hostOf } from '../lib/labels';
@@ -300,7 +303,7 @@ function FocusBlockCard({
   const [helpData, setHelpData] = useState<BlockHelpResponse | null>(null);
   const [loadingHelp, setLoadingHelp] = useState(false);
   const [showDrill, setShowDrill] = useState(false);
-  const [advancing, setAdvancing] = useState(false);
+  const [, setAdvancing] = useState(false);
 
   // Sync updated block metadata when background refreshes arrive for the same block
   useEffect(() => {
@@ -492,7 +495,7 @@ function FocusBlockCard({
   };
 
   return (
-    <article className="space-y-5 rounded-lg border border-line bg-surface p-4 sm:p-6">
+    <article className="rule-active space-y-6 rounded-xl border border-line bg-surface p-5 sm:p-8">
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -502,7 +505,6 @@ function FocusBlockCard({
             >
               <span title={PROOF_MEANING[card.proof_label]}>
                 Pass to earn: {PROOF_LABEL[card.proof_label]}
-                <span className="font-normal opacity-80"> ({PROOF_MEANING[card.proof_label]})</span>
               </span>
             </Tag>
             <Tag tone="stone">{formatMinutes(block.minutes, block.minutes_measured)}</Tag>
@@ -521,7 +523,9 @@ function FocusBlockCard({
           )}
         </div>
 
-        <h2 className="text-xl font-medium leading-snug text-ink">{block.title}</h2>
+        <h2 className="font-serif text-[28px] font-normal leading-tight text-ink">
+          {/^https?:\/\//.test(block.title) ? card.resource_title || card.module_title || block.title : block.title}
+        </h2>
 
         {card.module_title && (
           <p className="text-xs text-ink-muted">
@@ -534,7 +538,7 @@ function FocusBlockCard({
       </div>
 
       {/* Step 1: Study */}
-      <section aria-labelledby={`step-study-${block.id}`} className="space-y-3 rounded-md border border-line bg-canvas p-4">
+      <section aria-labelledby={`step-study-${block.id}`} className="space-y-3 rounded-xl bg-raised p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h3 id={`step-study-${block.id}`} className="font-sans text-sm font-semibold text-ink">
             Step 1 · Study
@@ -551,7 +555,7 @@ function FocusBlockCard({
               target="_blank"
               rel="noopener noreferrer"
               onClick={handleOpenResource}
-              className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-md border border-ink bg-ink px-4 py-2 text-left text-sm font-medium text-canvas break-words hover:opacity-90"
+              className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-md border border-accent bg-accent px-4 py-2 text-left text-sm font-medium text-white break-words hover:opacity-90"
             >
               <span className="break-words">{formatOpenLabel(card.resource_title, safeUrl)}</span>
               <span aria-hidden="true">↗</span>
@@ -566,13 +570,13 @@ function FocusBlockCard({
         {card.why && <p className="text-sm leading-relaxed text-ink-muted">{card.why}</p>}
 
         {block.concepts.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 pt-0.5" aria-label="Key concepts">
-            {block.concepts.map((concept) => (
-              <Tag key={concept} tone="stone">
-                {concept}
-              </Tag>
-            ))}
-          </div>
+          <Disclosure label="Key points in this lesson" count={block.concepts.length}>
+            <ul className="list-disc space-y-1 pl-5 text-sm text-ink-secondary">
+              {block.concepts.map((concept) => (
+                <li key={concept}>{concept}</li>
+              ))}
+            </ul>
+          </Disclosure>
         )}
       </section>
 
@@ -734,7 +738,7 @@ function FocusBlockCard({
               <button
                 type="submit"
                 disabled={submitting || gradeJobBusy}
-                className="rounded-md border border-ink bg-ink px-4 py-1.5 text-sm font-medium text-canvas hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+                className="rounded-md border border-accent bg-accent px-4 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 {submitting ? 'Submitting...' : 'Submit'}
               </button>
@@ -760,64 +764,30 @@ function FocusBlockCard({
 
         {/* Passed Result — stays on screen until "Next block →" */}
         {passedResult && (
-          <div
-            aria-live="polite"
-            className="space-y-4 rounded-md border border-[#cce4d6] bg-[#e7f3ec]/50 p-4"
-          >
-            <div className="space-y-1">
-              <p className="text-base font-medium text-[#1f5e3b]">
-                Passed. {skillLabel} is now {PROOF_LABEL[card.proof_label]}.
-              </p>
-              {passedResult.feedback && (
-                <p className="text-sm leading-relaxed text-ink">{passedResult.feedback}</p>
-              )}
-            </div>
-
-            {passedResult.results.length > 0 && (
-              <ul className="space-y-2 border-t border-[#cce4d6] pt-3">
-                {passedResult.results.map((r, idx) => {
-                  const criterion = criterionLookup.get(r.criterion_id);
-                  const label = r.text || criterion?.text || `Criterion ${idx + 1}`;
-                  return (
-                    <li key={r.criterion_id || idx} className="flex items-start gap-2 text-sm">
-                      <span
-                        aria-label="Met"
-                        className="mt-0.5 shrink-0 font-semibold text-[#1f5e3b]"
-                      >
-                        ✓
-                      </span>
-                      <div className="min-w-0 flex-1 space-y-0.5">
-                        <p className="font-medium text-ink">{label}</p>
-                        {r.note && <p className="text-xs leading-relaxed text-ink-muted">{r.note}</p>}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-
-            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                disabled={advancing}
-                onClick={() => void handleNextBlockClick()}
-                className="rounded-md border border-ink bg-ink px-4 py-2 text-sm font-medium text-canvas hover:opacity-90 disabled:opacity-50"
-              >
-                {advancing ? 'Loading next...' : 'Next block →'}
-              </button>
-            </div>
-          </div>
+          <PassResult
+            passed
+            proofLabel={card.proof_label}
+            skillName={skillLabel}
+            note={passedResult.feedback ?? ''}
+            criteria={passedResult.results.map((r, idx) => ({
+              text: r.text || criterionLookup.get(r.criterion_id)?.text || `Criterion ${idx + 1}`,
+              met: true,
+              note: r.note ?? '',
+            }))}
+            attempts={block.attempts}
+            onContinue={() => void handleNextBlockClick()}
+          />
         )}
 
         {/* Failed Result — stays on screen, answer kept, Try again / Hint / Worked example */}
         {failedResult && (
           <div
             aria-live="polite"
-            className="space-y-3.5 rounded-md border border-line-strong bg-canvas p-4"
+            className="rise rule-danger space-y-4 rounded-xl border border-line bg-surface p-5"
           >
             <div className="space-y-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <Tag tone="rose">Not met yet</Tag>
+                <p className="font-serif text-[28px] leading-tight text-ink">Not met yet</p>
               </div>
               {failedResult.feedback && (
                 <p className="text-sm leading-relaxed text-ink">{failedResult.feedback}</p>
@@ -853,7 +823,7 @@ function FocusBlockCard({
               <button
                 type="button"
                 onClick={handleTryAgain}
-                className="rounded-md border border-ink bg-ink px-3.5 py-1.5 text-xs font-medium text-canvas hover:opacity-90"
+                className="rounded-md border border-accent bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90"
               >
                 Try again
               </button>
@@ -1103,7 +1073,7 @@ export function TodayView({
           <button
             type="button"
             onClick={() => navigate('start')}
-            className="rounded-md border border-ink bg-ink px-4 py-2 text-sm font-medium text-canvas hover:opacity-90"
+            className="rounded-md border border-accent bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90"
           >
             Build your plan
           </button>
@@ -1156,7 +1126,8 @@ export function TodayView({
   const retrievalSafeUrl = safeExternalUrl(retrieval?.url);
 
   return (
-    <section aria-labelledby="today-heading" className="space-y-5">
+    <section aria-labelledby="today-heading" className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+    <div className="min-w-0 space-y-5">
       {/* 1. Week strip */}
       <header className="space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -1182,7 +1153,7 @@ export function TodayView({
         </div>
 
         {week && (
-          <div className="space-y-2.5 rounded-lg border border-line bg-surface p-4">
+          <div className="space-y-2.5 rounded-lg border border-line bg-surface p-4 lg:hidden">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <p className="text-sm font-medium text-ink">
                 Week {week.sprint_index} of {week.sprint_count} · {formatDay(week.start)} –{' '}
@@ -1252,7 +1223,7 @@ export function TodayView({
                 }}
                 className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
                   minutes === opt
-                    ? 'border-ink bg-ink text-canvas'
+                    ? 'border-accent bg-accent text-white'
                     : 'border-line bg-canvas text-ink hover:bg-subtle'
                 }`}
               >
@@ -1334,7 +1305,7 @@ export function TodayView({
                 <button
                   type="button"
                   onClick={() => void loadAll()}
-                  className="rounded-md border border-ink bg-ink px-3.5 py-1.5 text-xs font-medium text-canvas hover:opacity-90"
+                  className="rounded-md border border-accent bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90"
                 >
                   Refresh
                 </button>
@@ -1366,7 +1337,7 @@ export function TodayView({
                     <button
                       type="button"
                       onClick={() => void handleSelectUpNext(nextWeekBlock.id)}
-                      className="rounded-md border border-ink bg-ink px-3.5 py-1.5 text-xs font-medium text-canvas hover:opacity-90"
+                      className="rounded-md border border-accent bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90"
                     >
                       Start this block
                     </button>
@@ -1401,7 +1372,7 @@ export function TodayView({
                 <button
                   type="button"
                   onClick={() => setMinutes(45)}
-                  className="rounded-md border border-ink bg-ink px-3.5 py-1.5 text-xs font-medium text-canvas hover:opacity-90"
+                  className="rounded-md border border-accent bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90"
                 >
                   Try 45m
                 </button>
@@ -1426,7 +1397,7 @@ export function TodayView({
                 <button
                   type="button"
                   onClick={() => setMinutes(90)}
-                  className="rounded-md border border-ink bg-ink px-3.5 py-1.5 text-xs font-medium text-canvas hover:opacity-90"
+                  className="rounded-md border border-accent bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90"
                 >
                   Try 90m
                 </button>
@@ -1463,7 +1434,7 @@ export function TodayView({
 
       {/* 4. Up next */}
       {upNextItems.length > 0 && (
-        <section aria-labelledby="up-next-heading" className="space-y-2">
+        <section aria-labelledby="up-next-heading" className="space-y-2 lg:hidden">
           <h2 id="up-next-heading" className="font-sans text-xs font-medium uppercase tracking-wide text-ink-faint">
             Up next
           </h2>
@@ -1566,6 +1537,12 @@ export function TodayView({
           </div>
         </details>
       )}
+    </div>
+    {home && (
+      <aside className="hidden lg:sticky lg:top-8 lg:block">
+        <WeekRail home={home} onSelectUpNext={(id) => void handleSelectUpNext(id)} />
+      </aside>
+    )}
     </section>
   );
 }

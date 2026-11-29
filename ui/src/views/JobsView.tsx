@@ -22,6 +22,7 @@ import {
 import { Banner } from '../components/Banner';
 import { JobProgress } from '../components/JobProgress';
 import { Modal } from '../components/Modal';
+import { FitMeter } from '../components/FitMeter';
 import { Tag } from '../components/Tag';
 import {
   applicationStatusTone,
@@ -215,12 +216,12 @@ function TargetJobCard({ target, onRefresh, onSwitchProvider, defaultExpanded = 
     .map((it) => it.requirement.name);
 
   return (
-    <article className="space-y-3 rounded-lg border border-line bg-surface p-4 text-ink">
+    <article className="space-y-4 rounded-xl border border-line bg-surface p-6 text-ink">
       {/* Top summary row: Title, company, stage pill, match line, fit bar */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-serif text-base font-medium text-ink">
+            <h3 className="font-serif text-[22px] font-normal leading-tight text-ink">
               {target.title || 'Saved posting'}
               {target.company ? ` · ${target.company}` : ''}
             </h3>
@@ -228,46 +229,31 @@ function TargetJobCard({ target, onRefresh, onSwitchProvider, defaultExpanded = 
               <Tag tone={applicationStatusTone(target.application.status)}>
                 {APPLICATION_STATUS_LABELS[target.application.status]}
               </Tag>
-            ) : (
-              <Tag tone="stone">Application not started</Tag>
-            )}
+            ) : null}
           </div>
 
           {decoded?.match_line && (
             <p className="text-xs text-ink-muted">{decoded.match_line}</p>
           )}
-
-          {/* Fit bar: must-haves proven / total */}
-          {mustTotal > 0 && (
-            <div className="flex items-center gap-2 pt-1 text-xs text-ink-muted">
-              <span>
-                {mustDefended} of {mustTotal} must-haves proven
-              </span>
-              <div
-                className="h-1.5 w-24 overflow-hidden rounded-full bg-subtle"
-                role="progressbar"
-                aria-valuenow={fitPct}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-label="Must-haves proven fit"
-              >
-                <div
-                  className="h-full bg-ink transition-all"
-                  style={{ width: `${fitPct}%` }}
-                />
-              </div>
-              <span className="tabular-nums text-[11px] text-ink-faint">{fitPct}%</span>
-            </div>
-          )}
         </div>
 
-        <button
-          type="button"
-          onClick={() => setExpanded((v) => !v)}
-          className="rounded-md border border-line bg-canvas px-3 py-1.5 text-xs font-medium text-ink hover:bg-subtle"
-        >
-          {expanded ? 'Collapse' : 'Expand details'}
-        </button>
+        <div className="flex w-full flex-col items-stretch gap-3 sm:w-[380px] sm:shrink-0">
+          {mustTotal > 0 && (
+            <FitMeter
+              fitPercent={fitPct}
+              provenCount={mustDefended}
+              totalMust={mustTotal}
+              missingSkills={unprovenMustHaves}
+            />
+          )}
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            className="self-end text-xs font-medium text-ink-muted hover:text-ink"
+          >
+            {expanded ? 'Hide details' : 'Show details'}
+          </button>
+        </div>
       </div>
 
       {cardError && <Banner tone="error">{cardError}</Banner>}
@@ -388,7 +374,7 @@ function TargetJobCard({ target, onRefresh, onSwitchProvider, defaultExpanded = 
                 type="button"
                 onClick={() => void handleGenerateKit()}
                 disabled={generatingKit || Boolean(kitJobId)}
-                className="rounded-md border border-ink bg-ink px-3 py-1 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-45"
+                className="rounded-md border border-accent bg-accent px-3 py-1 text-xs font-medium text-white hover:opacity-90 disabled:opacity-45"
               >
                 {generatingKit
                   ? 'Starting...'
@@ -625,7 +611,7 @@ function TargetJobCard({ target, onRefresh, onSwitchProvider, defaultExpanded = 
                   <button
                     type="submit"
                     disabled={savingApp}
-                    className="rounded-md border border-ink bg-ink px-3.5 py-1.5 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-45"
+                    className="rounded-md border border-accent bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-45"
                   >
                     {savingApp
                       ? 'Saving...'
@@ -784,7 +770,7 @@ export function JobsView({ planVersion, onOpenUpdates, onSwitchProvider }: JobsV
         <button
           type="button"
           onClick={() => setShowAddModal(true)}
-          className="rounded-md border border-ink bg-ink px-3.5 py-1.5 text-xs font-medium text-canvas hover:opacity-90"
+          className="rounded-md border border-accent bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90"
         >
           + Add target job
         </button>
@@ -909,7 +895,7 @@ export function JobsView({ planVersion, onOpenUpdates, onSwitchProvider }: JobsV
             onClick={() => setStatusFilter('all')}
             className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
               statusFilter === 'all'
-                ? 'border-ink bg-ink text-canvas'
+                ? 'border-accent bg-accent text-white'
                 : 'border-line bg-surface text-ink-muted hover:bg-subtle hover:text-ink'
             }`}
           >
@@ -926,7 +912,7 @@ export function JobsView({ planVersion, onOpenUpdates, onSwitchProvider }: JobsV
                 onClick={() => setStatusFilter(st)}
                 className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
                   statusFilter === st
-                    ? 'border-ink bg-ink text-canvas'
+                    ? 'border-accent bg-accent text-white'
                     : 'border-line bg-surface text-ink-muted hover:bg-subtle hover:text-ink'
                 }`}
               >
@@ -1054,7 +1040,7 @@ export function JobsView({ planVersion, onOpenUpdates, onSwitchProvider }: JobsV
             <button
               type="submit"
               disabled={addingPosting}
-              className="rounded-md border border-ink bg-ink px-4 py-1.5 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-45"
+              className="rounded-md border border-accent bg-accent px-4 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-45"
             >
               {addingPosting ? 'Adding job...' : 'Save target job'}
             </button>

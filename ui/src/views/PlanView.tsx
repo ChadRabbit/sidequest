@@ -8,7 +8,6 @@ import {
   startStandingCheck,
 } from '../api/client';
 import {
-  LEVEL_LABELS,
   type Block,
   type Module,
   type PlanAdjustRequest,
@@ -17,15 +16,12 @@ import {
 import { Banner } from '../components/Banner';
 import { JobProgress } from '../components/JobProgress';
 import { Modal } from '../components/Modal';
+import { JourneyTimeline } from '../components/JourneyTimeline';
 import { Tag } from '../components/Tag';
-import {
-  blockStatusTone,
-  moduleStatusTone,
-} from '../components/tagTones';
 import { TestoutPanel } from '../components/TestoutPanel';
-import { formatDay } from '../lib/labels';
+import { formatDay, hostOf } from '../lib/labels';
 import { navigate } from '../lib/router';
-import { formatHours, safeExternalUrl } from '../utils/url';
+import { safeExternalUrl } from '../utils/url';
 import { SkillsPanel } from './ProofView';
 
 interface PlanViewProps {
@@ -223,7 +219,7 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
         <button
           type="button"
           onClick={() => navigate('start')}
-          className="mt-4 rounded-md border border-ink bg-ink px-4 py-2 text-sm font-medium text-canvas hover:opacity-90"
+          className="mt-4 rounded-md border border-accent bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90"
         >
           Start onboarding
         </button>
@@ -253,8 +249,6 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
   const thisWeekIndex = thisWeekSprint?.index ?? 1;
 
   const earlierSprints = plan.sprints.filter((s) => s.index < thisWeekIndex);
-  const thisWeekSprints = plan.sprints.filter((s) => s.index === thisWeekIndex);
-  const comingUpSprints = plan.sprints.filter((s) => s.index > thisWeekIndex);
 
   // 'Move unfinished blocks forward' only when an earlier sprint has unfinished blocks
   const hasEarlierUnfinishedBlocks = earlierSprints.some((s) =>
@@ -279,114 +273,6 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
         feasibility.fits ? 'Fits.' : 'Needs adjustment.'
       }`;
   const showAsFits = feasibility.fits || noDeadline;
-
-  const renderModuleRow = (mod: Module) => {
-    const resource = resourceById.get(mod.resource_id);
-    const safeUrl = safeExternalUrl(resource?.url);
-    const modBlocks = blocksByModuleId.get(mod.id) ?? [];
-    const allPassed =
-      modBlocks.length > 0 && modBlocks.every((b) => b.status === 'passed');
-
-    return (
-      <li
-        key={mod.id}
-        id={`module-${mod.id}`}
-        className="space-y-2 rounded-md border border-line bg-canvas/70 p-3"
-      >
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-sm font-medium text-ink">{mod.title}</span>
-              <Tag tone={mod.must ? 'stone' : 'amber'}>
-                {mod.must ? 'Must-have' : 'Nice-to-have'}
-              </Tag>
-              <Tag tone={moduleStatusTone(mod.status)}>{mod.status}</Tag>
-              {allPassed && <Tag tone="sage">Passed</Tag>}
-              {(mod.category === 'certification' || mod.category === 'license') && (
-                <Tag tone="stone">Exam prep · you sit it outside Sidequest</Tag>
-              )}
-            </div>
-
-            {resource && (
-              <p className="text-xs text-ink-muted">
-                {safeUrl ? (
-                  <a
-                    href={safeUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline decoration-line-strong underline-offset-2 hover:text-ink"
-                  >
-                    Open {resource.title || 'resource'} ↗
-                  </a>
-                ) : (
-                  <span>{resource.title}</span>
-                )}
-                {resource.publisher ? ` · ${resource.publisher}` : ''}
-                {!resource.readable ? ' · Self-check (source unreadable)' : ''}
-              </p>
-            )}
-          </div>
-
-          <div className="flex flex-col items-end gap-1.5">
-            <div className="text-right">
-              <span
-                className="text-sm font-medium tabular-nums text-ink"
-                title={
-                  mod.hours_measured ? 'Measured from resource length' : 'Estimated duration'
-                }
-              >
-                {formatHours(mod.hours, mod.hours_measured)}
-              </span>
-              <p className="text-[11px] text-ink-faint">
-                whole module · to {LEVEL_LABELS[mod.reaches]}
-              </p>
-            </div>
-
-            {!allPassed && (
-              <button
-                type="button"
-                onClick={() => openModuleTestout(mod)}
-                className="rounded-md border border-line-strong bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:bg-subtle"
-              >
-                Test out
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Guided module error note & add-resource CTA */}
-        {mod.error && (
-          <div className="space-y-2 rounded-md border border-[#f0dfb8] bg-[#fbf3e1] p-3 text-xs text-[#7a5410]">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-medium">No good free resource found. Add your own</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setResSkillId(mod.skills[0] || gaps[0]?.skill_id || '');
-                  setShowAddResourceModal(true);
-                }}
-                className="rounded border border-[#7a5410] bg-surface px-2.5 py-1 text-xs font-medium text-[#7a5410] hover:bg-canvas"
-              >
-                + Add resource
-              </button>
-            </div>
-            <p className="text-[11px] text-[#854d0e]">{mod.error}</p>
-          </div>
-        )}
-
-        {/* Block list with status */}
-        {modBlocks.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 border-t border-line pt-2">
-            {modBlocks.map((b) => (
-              <Tag key={b.id} tone={blockStatusTone(b.status)}>
-                {b.seq}. {b.title} ({b.status.replace('_', ' ')})
-              </Tag>
-            ))}
-          </div>
-        )}
-      </li>
-    );
-  };
 
   return (
     <section aria-labelledby="plan-heading" className="space-y-6 text-ink">
@@ -416,7 +302,7 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
             type="button"
             onClick={() => void handleStartStandingCheck()}
             disabled={startingStanding || Boolean(adjustJobId)}
-            className="rounded-md border border-ink bg-ink px-3 py-1.5 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-45"
+            className="rounded-md border border-accent bg-accent px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-45"
           >
             {startingStanding ? 'Checking...' : 'Already know some of this? Test out'}
           </button>
@@ -515,123 +401,55 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
         </details>
       )}
 
-      {/* Schedule Sprints: This week / Coming up (collapsed) / Earlier (collapsed) */}
+      {/* Schedule: this week expanded, every other week one quiet line */}
       <section aria-labelledby="schedule-heading" className="space-y-4">
-        <h2 id="schedule-heading" className="font-serif text-xl font-medium text-ink">
-          Schedule
+        <h2 id="schedule-heading" className="font-serif text-2xl font-normal text-ink">
+          Your journey
         </h2>
-
-        {/* Earlier sprints (collapsed) */}
-        {earlierSprints.length > 0 && (
-          <details className="rounded-lg border border-line bg-surface p-4">
-            <summary className="cursor-pointer font-medium text-ink-muted hover:text-ink">
-              Earlier ({earlierSprints.length}{' '}
-              {earlierSprints.length === 1 ? 'week' : 'weeks'})
-            </summary>
-            <div className="mt-4 space-y-4">
-              {earlierSprints.map((sprint) => {
-                const sprintModules = sprint.module_ids
-                  .map((id) => moduleById.get(id))
-                  .filter((m): m is Module => Boolean(m));
-
-                return (
-                  <article
-                    key={sprint.index}
-                    className="space-y-3 rounded-lg border border-line bg-canvas p-3"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
-                      <span className="font-medium text-ink">Week {sprint.index}</span>
-                      <span className="text-xs text-ink-muted">
-                        {formatDay(sprint.start)} – {formatDay(sprint.end)}
-                      </span>
-                    </div>
-
-                    {sprintModules.length === 0 ? (
-                      <p className="text-xs text-ink-faint">No modules scheduled.</p>
-                    ) : (
-                      <ul className="space-y-2.5">
-                        {sprintModules.map((mod) => renderModuleRow(mod))}
-                      </ul>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
-          </details>
-        )}
-
-        {/* This week (prominent, tagged 'Fixed this week') */}
-        {thisWeekSprints.map((sprint) => {
-          const sprintModules = sprint.module_ids
-            .map((id) => moduleById.get(id))
-            .filter((m): m is Module => Boolean(m));
-
-          return (
-            <article
-              key={sprint.index}
-              className="space-y-4 rounded-lg border border-line-strong bg-surface p-4 shadow-sm"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="font-serif text-lg font-medium text-ink">
-                    This week · Week {sprint.index}
-                  </h3>
-                  <Tag tone="stone">Fixed this week</Tag>
-                </div>
-                <span className="text-xs text-ink-muted">
-                  {formatDay(sprint.start)} – {formatDay(sprint.end)}
-                </span>
-              </div>
-
-              {sprintModules.length === 0 ? (
-                <p className="text-sm text-ink-faint">No modules scheduled this week.</p>
-              ) : (
-                <ul className="space-y-3">
-                  {sprintModules.map((mod) => renderModuleRow(mod))}
-                </ul>
-              )}
-            </article>
-          );
-        })}
-
-        {/* Coming up sprints (collapsed) */}
-        {comingUpSprints.length > 0 && (
-          <details className="rounded-lg border border-line bg-surface p-4">
-            <summary className="cursor-pointer font-medium text-ink-muted hover:text-ink">
-              Coming up ({comingUpSprints.length}{' '}
-              {comingUpSprints.length === 1 ? 'week' : 'weeks'})
-            </summary>
-            <div className="mt-4 space-y-4">
-              {comingUpSprints.map((sprint) => {
-                const sprintModules = sprint.module_ids
-                  .map((id) => moduleById.get(id))
-                  .filter((m): m is Module => Boolean(m));
-
-                return (
-                  <article
-                    key={sprint.index}
-                    className="space-y-3 rounded-lg border border-line bg-canvas p-3"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
-                      <span className="font-medium text-ink">Week {sprint.index}</span>
-                      <span className="text-xs text-ink-muted">
-                        {formatDay(sprint.start)} – {formatDay(sprint.end)}
-                      </span>
-                    </div>
-
-                    {sprintModules.length === 0 ? (
-                      <p className="text-xs text-ink-faint">No modules scheduled.</p>
-                    ) : (
-                      <ul className="space-y-2.5">
-                        {sprintModules.map((mod) => renderModuleRow(mod))}
-                      </ul>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
-          </details>
-        )}
+        <JourneyTimeline
+          weeks={plan.sprints.map((sprint) => {
+            const sprintModules = sprint.module_ids
+              .map((id) => moduleById.get(id))
+              .filter((m): m is Module => Boolean(m));
+            return {
+              index: sprint.index,
+              start: sprint.start,
+              end: sprint.end,
+              isCurrent: sprint.index === thisWeekIndex,
+              isPast: sprint.index < thisWeekIndex,
+              blocksDone: sprint.block_ids.filter((bid) => blocksById.get(bid)?.status === 'passed').length,
+              blocksTotal: sprint.block_ids.length,
+              modules: sprintModules.map((mod) => {
+                const resource = resourceById.get(mod.resource_id);
+                const modBlocks = blocksByModuleId.get(mod.id) ?? [];
+                return {
+                  id: mod.id,
+                  title: mod.title,
+                  hours: Math.round(mod.hours * 10) / 10,
+                  hoursEstimated: !mod.hours_measured,
+                  must: mod.must,
+                  status: mod.error ? 'error' : mod.status,
+                  skills: mod.skills.map((sid) => gaps.find((g) => g.skill_id === sid)?.name ?? sid),
+                  url: safeExternalUrl(resource?.url) ?? undefined,
+                  host: resource?.url ? hostOf(resource.url) : undefined,
+                  passed: modBlocks.length > 0 && modBlocks.every((bk) => bk.status === 'passed'),
+                  examPrep: mod.category === 'certification' || mod.category === 'license',
+                  error: mod.error || undefined,
+                  unreadable: Boolean(resource && !resource.readable),
+                };
+              }),
+            };
+          })}
+          onTestOut={(id) => {
+            const mod = moduleById.get(id);
+            if (mod) openModuleTestout(mod);
+          }}
+          onAddResource={(id) => {
+            const mod = moduleById.get(id);
+            setResSkillId(mod?.skills[0] || gaps[0]?.skill_id || '');
+            setShowAddResourceModal(true);
+          }}
+        />
       </section>
 
       {/* Skills section rendered below the schedule via SkillsPanel */}
@@ -765,7 +583,7 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
             <button
               type="submit"
               disabled={addingRes}
-              className="rounded-md border border-ink bg-ink px-4 py-1.5 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-45"
+              className="rounded-md border border-accent bg-accent px-4 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-45"
             >
               {addingRes ? 'Saving...' : 'Save resource'}
             </button>

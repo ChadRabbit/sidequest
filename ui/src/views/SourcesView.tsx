@@ -358,7 +358,7 @@ export function SourcesView({ onBack, onSwitchProvider }: SourcesViewProps) {
                   onClick={() => void handleToggle(src)}
                   className={`rounded-md border px-3 py-1 text-xs font-medium transition-colors disabled:opacity-50 ${
                     src.enabled
-                      ? 'border-ink bg-ink text-canvas'
+                      ? 'border-accent bg-accent text-white'
                       : 'border-line-strong bg-canvas text-ink-muted hover:bg-subtle hover:text-ink'
                   }`}
                 >
@@ -389,7 +389,7 @@ export function SourcesView({ onBack, onSwitchProvider }: SourcesViewProps) {
             type="button"
             onClick={() => void handleSuggest()}
             disabled={suggesting || Boolean(suggestJobId)}
-            className="rounded-md border border-ink bg-ink px-3.5 py-1.5 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-45"
+            className="rounded-md border border-accent bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-45"
           >
             {suggesting ? 'Suggesting...' : 'Suggest sources for my plan'}
           </button>
@@ -511,7 +511,7 @@ export function SourcesView({ onBack, onSwitchProvider }: SourcesViewProps) {
             <button
               type="submit"
               disabled={adding}
-              className="rounded-md border border-ink bg-ink px-3.5 py-1.5 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-45"
+              className="rounded-md border border-accent bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-45"
             >
               {adding ? 'Adding...' : 'Add source'}
             </button>

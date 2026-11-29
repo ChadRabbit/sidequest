@@ -262,7 +262,7 @@ export function JobProgress({
                 <button
                   type="button"
                   onClick={() => void resume()}
-                  className="rounded-md border border-ink bg-ink px-3 py-1 text-xs font-medium text-canvas hover:opacity-90"
+                  className="rounded-md border border-accent bg-accent px-3 py-1 text-xs font-medium text-white hover:opacity-90"
                 >
                   Resume
                 </button>
@@ -306,7 +306,7 @@ export function JobProgress({
                     type="button"
                     onClick={() => void handleRetry()}
                     disabled={actionBusy !== null}
-                    className="rounded-md border border-ink bg-ink px-3 py-1 text-xs font-medium text-canvas hover:opacity-90 disabled:opacity-50"
+                    className="rounded-md border border-accent bg-accent px-3 py-1 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
                   >
                     {actionBusy === 'retry' ? 'Retrying...' : 'Retry'}
                   </button>
