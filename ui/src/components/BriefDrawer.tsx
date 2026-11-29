@@ -174,7 +174,7 @@ export function BriefDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-[rgb(0_0_0_/_0.35)]"
+      className="fixed inset-0 z-50 flex justify-end bg-[#121614]/45"
       role="dialog"
       aria-modal="true"
       aria-labelledby="updates-drawer-heading"
@@ -182,13 +182,14 @@ export function BriefDrawer({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="rise flex h-full w-full max-w-md flex-col border-l border-line bg-surface shadow-float">
-        <header className="flex flex-wrap items-start justify-between gap-2 border-b border-line bg-surface px-5 py-4">
+      <div className="anim-drawer-enter flex h-full w-full max-w-[420px] flex-col border-l-2 border-border-strong bg-surface">
+        {/* Compact Ochre Sun header */}
+        <header className="flex items-center justify-between gap-3 bg-field-ochre px-5 py-4 text-on-ochre">
           <div>
-            <h2 id="updates-drawer-heading" className="font-serif text-[22px] font-medium text-ink">
-              Updates
+            <h2 id="updates-drawer-heading" className="type-h3">
+              Trail updates
             </h2>
-            <p className="text-[12px] text-ink-muted">
+            <p className="text-[13px] text-on-ochre-muted">
               {brief?.week_start
                 ? `Week of ${formatDay(brief.week_start)}`
                 : 'Weekly field updates'}
@@ -198,16 +199,16 @@ export function BriefDrawer({
             type="button"
             onClick={onClose}
             aria-label="Close updates"
-            className="rounded-[8px] border border-line bg-surface px-3 py-1.5 text-[13px] font-medium text-ink hover:bg-raised transition-colors"
+            className="min-h-[36px] cursor-pointer rounded-[var(--radius-sm)] border border-[#161A18] bg-[#FFFDF9] px-3 text-[13px] font-medium text-[#161A18] transition-colors hover:bg-[#F6F2E9]"
           >
             Close
           </button>
         </header>
 
-        <div className="border-b border-line bg-raised p-4 text-[13px] leading-relaxed text-ink-secondary">
-          <p className="text-ink">
+        <div className="border-b border-border bg-surface-muted px-5 py-3.5 text-[13px] leading-relaxed text-ink">
+          <p>
             Your current week never changes. Updates you accept start on{' '}
-            <span className="font-medium text-ink">{boundaryLabel}</span>; at most one swap and one small
+            <span className="font-semibold">{boundaryLabel}</span>; at most one swap and one small
             addition per week.
           </p>
           <p className="mt-1 text-[12px] text-ink-muted">
@@ -215,19 +216,19 @@ export function BriefDrawer({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-5 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface px-5 py-3">
           <button
             type="button"
             onClick={() => void handleCheckNow()}
             disabled={checking || Boolean(watchJobId)}
-            className="rounded-[8px] bg-accent px-4 py-2 text-[13px] font-medium text-on-accent hover:opacity-90 disabled:opacity-40 transition-opacity"
+            className="btn-primary min-h-[38px] px-4 text-[13px]"
           >
             {checking ? 'Starting...' : 'Check now'}
           </button>
           <button
             type="button"
             onClick={handleManageSources}
-            className="rounded-[8px] border border-line bg-surface px-3.5 py-2 text-[13px] font-medium text-ink hover:bg-raised transition-colors"
+            className="btn-secondary min-h-[38px] px-3.5 text-[13px]"
           >
             Manage sources
           </button>
@@ -252,7 +253,7 @@ export function BriefDrawer({
                   <button
                     type="button"
                     onClick={() => void onRefresh()}
-                    className="rounded-[8px] border border-danger bg-surface px-2.5 py-1 text-[12px] font-medium text-danger hover:bg-danger-soft"
+                    className="btn-secondary min-h-[32px] border-danger px-2.5 text-[12px] text-danger"
                   >
                     Retry
                   </button>
@@ -266,16 +267,16 @@ export function BriefDrawer({
           {statusNote && <Banner tone="success">{statusNote}</Banner>}
 
           {loading && !brief ? (
-            <div className="rounded-[12px] border border-line bg-surface p-4 text-[14px] text-ink-muted">
+            <div className="card-paper p-4 text-[14px] text-ink-muted">
               Loading updates...
             </div>
           ) : openProposals.length === 0 ? (
-            <div className="rounded-[12px] border border-line bg-surface p-4">
+            <div className="card-paper space-y-2.5 p-5">
               <Tag tone="sage">All clear</Tag>
-              <p className="mt-2 text-[14px] leading-relaxed text-ink">{emptyMessage}</p>
+              <p className="text-[14px] leading-relaxed text-ink">{emptyMessage}</p>
             </div>
           ) : (
-            <ul className="space-y-3" aria-label="Open updates">
+            <ul className="divide-y divide-border rounded-[var(--radius-lg)] border border-border bg-surface" aria-label="Open updates">
               {openProposals.map((proposal) => {
                 const { tier, count } = resolveProposalSignalMeta(proposal, brief);
                 const busy = actingId === proposal.id;
@@ -289,7 +290,7 @@ export function BriefDrawer({
                 return (
                   <li
                     key={proposal.id}
-                    className="space-y-2.5 rounded-[12px] border border-line border-l-2 border-l-accent bg-surface p-4 shadow-none"
+                    className="space-y-2.5 border-l-4 border-l-accent p-4 first:rounded-tl-[var(--radius-lg)] last:rounded-bl-[var(--radius-lg)]"
                   >
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Tag tone={sourceTierTone(tier)}>{tierLabel}</Tag>
@@ -298,18 +299,18 @@ export function BriefDrawer({
                       </Tag>
                     </div>
 
-                    <h3 className="text-[15px] font-medium leading-snug text-ink">
+                    <h3 className="text-[15px] font-semibold leading-snug text-ink">
                       {proposal.title}
                     </h3>
 
-                    <p className="text-[13px] text-ink-secondary">{proposal.plan_effect}</p>
+                    <p className="text-[13px] leading-relaxed text-ink-muted">{proposal.plan_effect}</p>
 
                     <div className="flex flex-wrap gap-2 pt-1">
                       <button
                         type="button"
                         disabled={busy}
                         onClick={() => void handleProposalAction(proposal, 'accept')}
-                        className="rounded-[8px] bg-accent px-3 py-1.5 text-[12px] font-medium text-on-accent hover:opacity-90 disabled:opacity-40 transition-opacity"
+                        className="btn-primary min-h-[34px] px-3 text-[12px]"
                       >
                         {acceptLabel(proposal, startLabel)}
                       </button>
@@ -317,7 +318,7 @@ export function BriefDrawer({
                         type="button"
                         disabled={busy}
                         onClick={() => void handleProposalAction(proposal, 'snooze')}
-                        className="rounded-[8px] border border-line bg-surface px-3 py-1.5 text-[12px] font-medium text-ink hover:bg-raised disabled:opacity-40 transition-colors"
+                        className="btn-secondary min-h-[34px] px-3 text-[12px]"
                       >
                         Not now
                       </button>
@@ -325,7 +326,7 @@ export function BriefDrawer({
                         type="button"
                         disabled={busy}
                         onClick={() => void handleProposalAction(proposal, 'decline')}
-                        className="rounded-[8px] border border-line bg-surface px-3 py-1.5 text-[12px] font-medium text-ink-muted hover:bg-raised hover:text-ink disabled:opacity-40 transition-colors"
+                        className="min-h-[34px] cursor-pointer rounded-[var(--radius-sm)] border border-border bg-surface px-3 text-[12px] font-medium text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink disabled:opacity-40"
                       >
                         No thanks
                       </button>
@@ -337,9 +338,9 @@ export function BriefDrawer({
           )}
 
           {decidedProposals.length > 0 && (
-            <details className="rounded-[12px] border border-line bg-surface p-4">
+            <details className="card-paper p-4">
               <summary className="cursor-pointer text-[14px] font-medium text-ink-muted hover:text-ink">
-                Decided ({decidedProposals.length})
+                Decided (<span className="num-ui">{decidedProposals.length}</span>)
               </summary>
               <ul className="mt-3 space-y-2.5">
                 {decidedProposals.map((proposal) => {
@@ -350,7 +351,7 @@ export function BriefDrawer({
                   return (
                     <li
                       key={proposal.id}
-                      className="space-y-1 rounded-[8px] bg-raised p-3 text-[13px] text-ink-muted"
+                      className="space-y-1 rounded-[var(--radius-md)] bg-surface-muted p-3 text-[13px] text-ink-muted"
                     >
                       <div className="flex flex-wrap items-center gap-1.5">
                         <Tag tone="stone">{statusWord}</Tag>
@@ -367,9 +368,9 @@ export function BriefDrawer({
             </details>
           )}
 
-          <details className="rounded-[12px] border border-line bg-surface p-4">
+          <details className="card-paper p-4">
             <summary className="cursor-pointer text-[14px] font-medium text-ink-muted hover:text-ink">
-              Community chatter (not verified) ({radar.length})
+              Community chatter (not verified) (<span className="num-ui">{radar.length}</span>)
             </summary>
             <p className="mt-1.5 text-[12px] text-ink-muted">
               Early discussions from community sources. Not enough to change your plan.
@@ -381,7 +382,7 @@ export function BriefDrawer({
                 {radar.map((sig) => (
                   <li
                     key={sig.id}
-                    className="space-y-1 rounded-[8px] bg-raised p-3 text-[13px] text-ink-muted"
+                    className="space-y-1 rounded-[var(--radius-md)] bg-surface-muted p-3 text-[13px] text-ink-muted"
                   >
                     <p className="text-[14px] text-ink">
                       {sig.summary || formatChatterSentence(sig)}

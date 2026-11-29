@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 
-/** Centered dialog; Escape and backdrop click close it. */
+/** Centered Field Passport dialog; Escape and backdrop click close it. */
 export function Modal({
   open,
   title,
@@ -23,27 +23,27 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[rgb(0_0_0_/_0.35)] px-4 py-10"
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#121614]/55 px-4 py-10"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="rise w-full max-w-2xl rounded-[12px] border border-line bg-surface p-6 shadow-float"
+        className="anim-modal-enter w-full max-w-2xl overflow-hidden rounded-[var(--radius-lg)] border-2 border-border-strong bg-surface"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mb-4 flex items-center justify-between gap-4">
-          <h2 className="font-serif text-[20px] font-medium text-ink">{title}</h2>
+        <div className="flex items-center justify-between gap-4 border-b border-border bg-surface-muted px-6 py-4">
+          <h2 className="type-h3 text-ink">{title}</h2>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-[8px] border border-line px-3 py-1.5 text-[13px] text-ink hover:bg-raised transition-colors"
+            className="min-h-[36px] cursor-pointer rounded-[var(--radius-sm)] border border-border-strong bg-surface px-3 text-[13px] font-medium text-ink transition-colors hover:bg-ground"
           >
             Close
           </button>
         </div>
-        {children}
+        <div className="p-6">{children}</div>
       </div>
     </div>
   );

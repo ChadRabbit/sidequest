@@ -5,12 +5,12 @@ import {
   type Question,
   type Turn,
 } from '../../api/skillTest';
+import type { Job } from '../../api/types';
 import { loadDraft, saveDraft } from '../../lib/router';
 import { safeExternalUrl } from '../../utils/url';
 import { Banner } from '../Banner';
 import { JobProgress } from '../JobProgress';
 import { Tag } from '../Tag';
-import type { Job } from '../../api/types';
 
 const MAX_ANSWER_CHARS = 2500;
 
@@ -105,18 +105,18 @@ export function QuestionCard({
   return (
     <section
       aria-label={`Question ${questionNumber} of ${totalQuestions}`}
-      className="rise rounded-[12px] border border-line bg-surface p-5 space-y-4"
+      className="card-paper space-y-5 p-6"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3.5">
         <div className="flex flex-wrap items-center gap-2">
           <Tag tone="stone">{formatQuestionType(question.q_type)}</Tag>
           {concept?.title && (
-            <span className="text-[13px] text-ink-muted">{concept.title}</span>
+            <span className="text-[14px] font-medium text-ink-muted">{concept.title}</span>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="tabular rounded-[4px] bg-raised px-2 py-0.5 text-[12px] font-medium text-ink-muted">
+        <div className="flex items-center gap-2.5">
+          <span className="num-ui rounded-[var(--radius-sm)] bg-surface-muted px-2.5 py-0.5 text-[12px] text-ink-muted">
             L{question.difficulty}
           </span>
           {safeAnchor && (
@@ -124,7 +124,7 @@ export function QuestionCard({
               href={safeAnchor}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-[12px] font-medium text-accent hover:underline underline-offset-2"
+              className="text-[13px] font-medium text-accent underline-offset-2 hover:underline"
             >
               {concept?.section_title ? `Source: ${concept.section_title}` : 'Open source'}
             </a>
@@ -136,21 +136,21 @@ export function QuestionCard({
         <div
           role="note"
           aria-label="Checking reasoning"
-          className="rounded-[8px] border-l-2 border-danger bg-danger-soft p-3.5 space-y-2"
+          className="space-y-2 rounded-[var(--radius-md)] border border-danger/25 border-l-4 border-l-danger bg-danger-bg p-4"
         >
           <div className="flex items-center gap-2">
             <Tag tone="rose">Checking reasoning</Tag>
           </div>
           {priorFeedback && (
-            <p className="text-[13px] leading-relaxed text-ink">{priorFeedback}</p>
+            <p className="text-[14px] leading-relaxed text-ink">{priorFeedback}</p>
           )}
           {priorAnswer && (
-            <blockquote className="border-l-2 border-line-strong pl-3 text-[13px] leading-relaxed text-ink-secondary">
+            <blockquote className="border-l-2 border-border-strong pl-3 text-[13px] leading-relaxed text-ink-muted">
               {priorAnswer}
             </blockquote>
           )}
           {!priorFeedback && !priorAnswer && (
-            <p className="text-[13px] leading-relaxed text-ink-secondary">
+            <p className="text-[14px] leading-relaxed text-ink-muted">
               This follow-up checks the reasoning behind your previous response.
             </p>
           )}
@@ -161,21 +161,21 @@ export function QuestionCard({
         <div
           role="note"
           aria-label="Apply the fix"
-          className="rounded-[8px] border-l-2 border-accent bg-accent-soft p-3.5 space-y-2"
+          className="space-y-2 rounded-[var(--radius-md)] border border-border border-l-4 border-l-accent bg-surface-muted p-4"
         >
           <div className="flex items-center gap-2">
             <Tag tone="sky">Apply the fix</Tag>
           </div>
           {priorFeedback && (
-            <p className="text-[13px] leading-relaxed text-ink">{priorFeedback}</p>
+            <p className="text-[14px] leading-relaxed text-ink">{priorFeedback}</p>
           )}
           {priorMisconception && priorMisconception !== priorFeedback && (
-            <p className="text-[12px] leading-relaxed text-ink-secondary">
+            <p className="text-[13px] leading-relaxed text-ink-muted">
               Focus area: {priorMisconception}
             </p>
           )}
           {!priorFeedback && !priorMisconception && (
-            <p className="text-[13px] leading-relaxed text-ink-secondary">
+            <p className="text-[14px] leading-relaxed text-ink-muted">
               Use the correction from the previous question in this new scenario.
             </p>
           )}
@@ -183,7 +183,7 @@ export function QuestionCard({
       )}
 
       <div className="space-y-2">
-        <p className="text-[15px] leading-[1.6] text-ink whitespace-pre-wrap">
+        <p className="whitespace-pre-wrap text-[16px] leading-[1.6] text-ink">
           {question.prompt}
         </p>
       </div>
@@ -196,7 +196,7 @@ export function QuestionCard({
               <button
                 type="button"
                 onClick={attemptSubmit}
-                className="rounded-[8px] border border-danger bg-surface px-3 py-1 text-[12px] font-medium text-danger hover:bg-danger-soft"
+                className="btn-secondary min-h-[34px] border-danger px-3 text-[12px] text-danger"
               >
                 Retry
               </button>
@@ -208,7 +208,7 @@ export function QuestionCard({
       )}
       {validationError && <Banner tone="warning">{validationError}</Banner>}
 
-      <form onSubmit={handleFormSubmit} className="space-y-3">
+      <form onSubmit={handleFormSubmit} className="space-y-3.5">
         <div>
           <label htmlFor={`skill-test-answer-${question.id}`} className="sr-only">
             Your answer for question {questionNumber}
@@ -221,15 +221,15 @@ export function QuestionCard({
             onKeyDown={handleKeyDown}
             disabled={isBusy}
             placeholder="Explain your answer clearly in your own words."
-            className="w-full rounded-[8px] border border-line bg-surface px-3 py-2 text-[14px] leading-relaxed text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none disabled:opacity-60"
+            className="min-h-[160px] w-full rounded-[var(--radius-md)] border border-border-strong bg-surface px-3.5 py-3 text-[15px] leading-relaxed text-ink placeholder:text-ink-muted/70 focus:border-accent focus:outline-none disabled:opacity-60"
           />
           <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[12px]">
             <span className="text-ink-muted">
               Press Ctrl+Enter or Cmd+Enter to submit.
             </span>
             <span
-              className={`tabular ${
-                isOverLimit ? 'font-medium text-danger' : 'text-ink-muted'
+              className={`num-ui ${
+                isOverLimit ? 'font-semibold text-danger' : 'text-ink-muted'
               }`}
             >
               {charCount}/{MAX_ANSWER_CHARS}
@@ -255,7 +255,7 @@ export function QuestionCard({
             <button
               type="submit"
               disabled={isBusy || trimmedLength === 0 || isOverLimit}
-              className="h-9 rounded-[8px] bg-accent px-4 text-[14px] font-medium text-on-accent transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+              className="btn-primary"
             >
               {submitting
                 ? 'Submitting...'

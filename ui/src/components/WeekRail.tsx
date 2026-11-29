@@ -1,118 +1,174 @@
-import type { HomeSummary } from '../api/types';
+import type { BlockStatus, HomeSummary } from '../api/types';
 import { formatDay } from '../lib/labels';
+import { WaypointSeal } from './brand/WaypointSeal';
+
+export interface WeekRailNode {
+  id: string;
+  title: string;
+  status: BlockStatus;
+  minutes?: number;
+}
 
 export interface WeekRailProps {
   home: HomeSummary;
+  nodes?: WeekRailNode[];
+  activeBlockId?: string | null;
+  justPassedId?: string | null;
   onSelectUpNext?: (blockId: string) => void;
 }
 
-export function WeekRail({ home, onSelectUpNext }: WeekRailProps) {
-  const { week, must_proven, must_total } = home;
-  const mustRatio = must_total > 0 ? Math.min(1, Math.max(0, must_proven / must_total)) : 0;
+export function WeekRail({
+  home,
+  nodes,
+  activeBlockId,
+  justPassedId,
+  onSelectUpNext,
+}: WeekRailProps) {
+  const { week } = home;
 
-  if (!week) {
-    return (
-      <div className="bg-raised rounded-[12px] p-5 flex flex-col gap-5">
-        <div className="flex flex-col gap-1.5">
-          <div className="font-serif text-[32px] leading-tight tabular text-ink">
-            {must_proven}/{must_total}
-          </div>
-          <div className="text-[13px] text-ink-muted">must-haves proven</div>
-          <div className="w-full h-1 bg-line rounded-[4px] overflow-hidden mt-1">
-            <div
-              className={`h-full fill-bar rounded-[4px] ${mustRatio >= 1 ? 'bg-success' : 'bg-accent'}`}
-              style={{ width: `${Math.round(mustRatio * 100)}%` }}
-            />
-          </div>
-        </div>
-      </div>
-    );
+  // Build ordered trail nodes from explicit sprint blocks, or synthesize from HomeSummary
+  const resolvedNodes: WeekRailNode[] = (() => {
+    if (nodes && nodes.length > 0) return nodes;
+    if (!week) return [];
+    const list: WeekRailNode[] = [];
+    for (let i = 0; i < week.blocks_done; i += 1) {
+      list.push({
+        id: `done-${i}`,
+        title: `Completed block ${i + 1}`,
+        status: 'passed',
+      });
+    }
+    for (const item of home.up_next ?? []) {
+      if (list.length >= Math.max(week.blocks_total, list.length + 1)) break;
+      list.push({
+        id: item.block_id,
+        title: item.title,
+        status: 'todo',
+        minutes: item.minutes,
+      });
+    }
+    while (list.length < week.blocks_total) {
+      const idx = list.length + 1;
+      list.push({
+        id: `upcoming-${idx}`,
+        title: `Block ${idx}`,
+        status: 'todo',
+      });
+    }
+    return list;
+  })();
+
+  if (!week && resolvedNodes.length === 0) {
+    return null;
   }
 
-  const minutesRatio =
-    week.minutes_planned > 0
-      ? Math.min(1, Math.max(0, week.minutes_done / week.minutes_planned))
-      : 0;
-
   return (
-    <div className="bg-raised rounded-[12px] p-5 flex flex-col gap-5">
-      <div className="flex flex-col gap-1">
-        <div className="text-[14px] font-medium text-ink-secondary">
-          Week {week.sprint_index} of {week.sprint_count}
-        </div>
-        <div className="text-[13px] text-ink-muted">
-          {formatDay(week.start)} – {formatDay(week.end)}
-        </div>
-      </div>
+    <div className="space-y-4 border-t border-field-ochre-line/60 pt-5">
+      {resolvedNodes.length > 0 && (
+        <div
+          aria-label="Weekly lesson trail"
+          className="flex flex-col gap-2.5 min-[480px]:flex-row min-[480px]:items-start min-[480px]:gap-0 min-[480px]:overflow-x-auto min-[480px]:pb-1 min-[480px]:snap-x"
+        >
+          {resolvedNodes.map((node, idx) => {
+            const isDone = node.status === 'passed';
+            const isCurrent =
+              !isDone &&
+              (activeBlockId ? node.id === activeBlockId : idx === resolvedNodes.findIndex((n) => n.status !== 'passed'));
+            const sealState: 'done' | 'active' | 'upcoming' = isDone
+              ? 'done'
+              : isCurrent
+                ? 'active'
+                : 'upcoming';
+            const canSelect =
+              Boolean(onSelectUpNext) &&
+              !node.id.startsWith('done-') &&
+              !node.id.startsWith('upcoming-');
+            const isLast = idx === resolvedNodes.length - 1;
 
-      <div className="flex flex-col gap-1.5">
-        <div className="text-[16px] font-semibold tabular text-ink">
-          {must_proven}/{must_total}
-        </div>
-        <div className="text-[13px] text-ink-muted">must-haves proven</div>
-        <div className="w-full h-1 bg-line rounded-[4px] overflow-hidden mt-1">
-          <div
-            className={`h-full fill-bar rounded-[4px] ${mustRatio >= 1 ? 'bg-success' : 'bg-accent'}`}
-            style={{ width: `${Math.round(mustRatio * 100)}%` }}
-          />
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <div className="font-serif text-[32px] leading-tight tabular text-ink">
-          {week.minutes_done}
-        </div>
-        <div className="text-[13px] text-ink-muted">
-          of {week.minutes_planned} min this week
-        </div>
-        <div className="w-full h-1 bg-line rounded-[4px] overflow-hidden mt-1">
-          <div
-            className={`h-full fill-bar rounded-[4px] ${minutesRatio >= 1 ? 'bg-success' : 'bg-accent'}`}
-            style={{ width: `${Math.round(minutesRatio * 100)}%` }}
-          />
-        </div>
-      </div>
-
-      <div className="text-[13px] text-ink-muted tabular">
-        {week.blocks_done} of {week.blocks_total} blocks done
-        {home.streak_days > 0 && ` · ${home.streak_days}-day streak`}
-      </div>
-
-      {home.preparing > 0 && (
-        <div className="text-[13px] text-ink-muted tabular">
-          Preparing {home.preparing} more blocks
-        </div>
-      )}
-
-      {home.up_next && home.up_next.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <div className="text-[13px] font-medium text-ink-secondary">Up next</div>
-          <div className="flex flex-col gap-1">
-            {home.up_next.map((item) => (
-              <button
-                key={item.block_id}
-                type="button"
-                onClick={() => onSelectUpNext?.(item.block_id)}
-                className="w-full text-left p-2 rounded-[8px] hover:bg-surface/80 transition-colors flex items-center justify-between gap-3"
+            return (
+              <div
+                key={node.id}
+                className="flex items-start min-[480px]:flex-1 min-[480px]:min-w-[140px]"
               >
-                <div className="flex flex-col min-w-0">
-                  <span className="text-[14px] text-ink truncate">{item.title}</span>
-                  <span className="text-[12px] text-ink-muted truncate">
-                    {item.module_title}
+                <button
+                  type="button"
+                  disabled={!canSelect}
+                  onClick={() => canSelect && onSelectUpNext?.(node.id)}
+                  className={`group flex w-full min-[480px]:w-auto min-[480px]:max-w-[168px] snap-start items-start gap-2.5 rounded-[var(--radius-md)] px-2 py-1.5 text-left transition-colors ${
+                    canSelect
+                      ? 'cursor-pointer hover:bg-[#161A18]/10'
+                      : 'cursor-default'
+                  } ${isCurrent ? 'bg-[#161A18]/10' : ''}`}
+                >
+                  <WaypointSeal
+                    state={sealState}
+                    index={sealState === 'upcoming' ? idx + 1 : undefined}
+                    size={28}
+                    pulse={isDone && justPassedId === node.id}
+                    className="mt-0.5"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span
+                      className={`block text-[13px] leading-snug text-on-ochre ${
+                        isCurrent ? 'font-semibold' : 'font-medium'
+                      }`}
+                    >
+                      {node.title}
+                    </span>
+                    {node.minutes !== undefined && (
+                      <span className="num-ui mt-0.5 block text-[11px] text-on-ochre-muted">
+                        ~{Math.max(1, Math.round(node.minutes))} min
+                      </span>
+                    )}
                   </span>
-                </div>
-                <span className="text-[12px] text-ink-muted tabular shrink-0">
-                  {item.minutes} min
-                </span>
-              </button>
-            ))}
-          </div>
+                </button>
+
+                {!isLast && (
+                  <svg
+                    className="mx-1 mt-3 hidden h-6 min-w-[16px] flex-1 min-[480px]:block"
+                    aria-hidden="true"
+                  >
+                    <line
+                      x1="0"
+                      y1="12"
+                      x2="100%"
+                      y2="12"
+                      stroke="#161A18"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      vectorEffect="non-scaling-stroke"
+                      strokeDasharray={isDone ? undefined : '4 4'}
+                    />
+                  </svg>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
 
-      {week.next_boundary && (
-        <div className="text-[12px] text-ink-muted">
-          This week's plan is fixed. Updates you accept start {formatDay(week.next_boundary)}.
+      {week && (
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1.5 text-[13px] text-on-ochre-muted">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span className="font-medium text-on-ochre">
+              Week {week.sprint_index} of {week.sprint_count} · {formatDay(week.start)} –{' '}
+              {formatDay(week.end)}
+            </span>
+            <span className="num-ui">
+              {Math.round(week.minutes_done)} / {Math.round(week.minutes_planned)} min logged
+            </span>
+            {home.streak_days > 0 && (
+              <span className="num-ui font-semibold text-on-ochre">
+                {home.streak_days}-day streak
+              </span>
+            )}
+          </div>
+
+          {week.next_boundary && (
+            <span>
+              Plan locked this week · Updates start {formatDay(week.next_boundary)}
+            </span>
+          )}
         </div>
       )}
     </div>

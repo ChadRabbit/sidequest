@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildPlan,
   getDecodedPostings,
@@ -9,10 +9,8 @@ import {
   submitOnboarding,
   updateSkillLevel,
   uploadResume,
-  useJob,
 } from '../api/client';
 import {
-  LEVEL_LABELS,
   type DecodedPosting,
   type Direction,
   type Job,
@@ -21,10 +19,11 @@ import {
   type Seniority,
   type SkillState,
 } from '../api/types';
-import { MarketNote } from '../components/MarketNote';
 import { Banner } from '../components/Banner';
+import { Logo, ProofStamp, TrailPattern } from '../components/brand';
 import { DirectionCard } from '../components/DirectionCard';
 import { JobProgress } from '../components/JobProgress';
+import { MarketNote } from '../components/MarketNote';
 import { Tag } from '../components/Tag';
 import { GAP_LABEL } from '../lib/labels';
 import { loadDraft, saveDraft } from '../lib/router';
@@ -59,7 +58,7 @@ interface OnboardingFormDraft {
 
 const DRAFT_KEY = 'onboarding-form';
 const MAX_POSTINGS = 5;
-const LEVEL_OPTIONS: Level[] = [0, 1, 2];
+const HOUR_PRESETS = ['4', '6', '8', '10'];
 
 const ONBOARD_CHECKLIST = [
   'Reading your background',
@@ -78,11 +77,6 @@ const EXPLORE_CHECKLIST = [
   'Finding roles that match it',
   'Describing what each one involves',
 ] as const;
-
-const MODE_OPTIONS: { value: OnboardingMode; label: string }[] = [
-  { value: 'job', label: 'I have a job in mind' },
-  { value: 'explore', label: 'Not sure yet: show me directions' },
-];
 
 const DEFAULT_DRAFT: OnboardingFormDraft = {
   mode: 'job',
@@ -151,15 +145,22 @@ function planStageIndex(job: Job | null): number {
     return 2;
   }
   if (
-    step.includes('outlin') ||
     step.includes('order') ||
-    step.includes('schedul') ||
-    step.includes('sprint') ||
-    job.progress >= 0.55
+    step.includes('module') ||
+    step.includes('syllabus') ||
+    job.progress >= 0.35
   ) {
     return 1;
   }
   return 0;
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function formatElapsed(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
 interface WaitingChecklistCardProps {
@@ -168,7 +169,7 @@ interface WaitingChecklistCardProps {
   steps: readonly string[];
   resolveStage: (job: Job | null) => number;
   onDone: (job: Job) => void;
-  onRetried: (newJob: Job) => void;
+  onRetried: (job: Job) => void;
   onSwitchProvider: () => void;
   onBack: () => void;
   backLabel: string;
@@ -185,67 +186,18 @@ function WaitingChecklistCard({
   onBack,
   backLabel,
 }: WaitingChecklistCardProps) {
-  const { job } = useJob(jobId);
-  const stageIdx = resolveStage(job);
-  const isStopped = job?.status === 'failed' || job?.status === 'cancelled';
-
   return (
-    <div className="space-y-4 rounded-[12px] border border-line bg-surface p-5">
-      <JobProgress
-        jobId={jobId}
-        title={title}
-        onDone={onDone}
-        onRetried={onRetried}
-        onSwitchProvider={onSwitchProvider}
-        borderless
-      />
-
-      <ol aria-label="Progress steps" className="space-y-2 border-t border-line pt-4">
-        {steps.map((label, idx) => {
-          const completed = idx < stageIdx;
-          const active = idx === stageIdx && !isStopped;
-          return (
-            <li key={label} className="flex items-center gap-2.5 text-sm">
-              <span
-                aria-hidden="true"
-                className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] border tabular text-[12px] font-medium ${
-                  completed
-                    ? 'border-success bg-success-soft text-success'
-                    : active
-                      ? 'border-accent bg-accent text-on-accent'
-                      : 'border-line bg-raised text-ink-muted'
-                }`}
-              >
-                {completed ? '✓' : idx + 1}
-              </span>
-              <span
-                className={
-                  completed
-                    ? 'text-ink-muted'
-                    : active
-                      ? 'font-medium text-ink'
-                      : 'text-ink-faint'
-                }
-              >
-                {label}
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-
-      {isStopped && (
-        <div className="flex justify-start pt-1">
-          <button
-            type="button"
-            onClick={onBack}
-            className="rounded-[8px] border border-line bg-surface px-3.5 py-1.5 text-[13px] font-medium text-ink hover:bg-raised transition-colors"
-          >
-            {backLabel}
-          </button>
-        </div>
-      )}
-    </div>
+    <JobProgress
+      jobId={jobId}
+      title={title}
+      steps={steps}
+      resolveStage={resolveStage}
+      onDone={onDone}
+      onRetried={onRetried}
+      onSwitchProvider={onSwitchProvider}
+      onBack={onBack}
+      backLabel={backLabel}
+    />
   );
 }
 
@@ -283,66 +235,79 @@ export function OnboardingView({
   }, []);
 
   const [step, setStep] = useState<1 | 2>(() => {
+    if (initialStep === 2) return 2;
     if (isJobActive(activeJob)) {
-      if (activeJob.kind === 'plan') return 2;
-      if (activeJob.kind === 'onboard' || activeJob.kind === 'explore') return 1;
+      return activeJob.kind === 'plan' || activeJob.kind === 'plan_rest' ? 2 : 1;
     }
-    return initialStep;
+    return 1;
   });
 
-  const [mode, setMode] = useState<OnboardingMode>(() =>
-    isJobActive(activeJob) && activeJob.kind === 'explore' ? 'explore' : initialDraft.mode,
-  );
-  const [interests, setInterests] = useState(initialDraft.interests);
-  const [exploreHours, setExploreHours] = useState(initialDraft.exploreHours);
-  const [exploreJobId, setExploreJobId] = useState<string | null>(() =>
-    isJobActive(activeJob) && activeJob.kind === 'explore' ? activeJob.id : null,
-  );
-  const [directions, setDirections] = useState<Direction[] | null>(null);
-  const [loadingDirections, setLoadingDirections] = useState(true);
-  const [directionsError, setDirectionsError] = useState<string | null>(null);
-  const [onboardFromExplore, setOnboardFromExplore] = useState(false);
-
-  // Step 1 form state (persisted via loadDraft / saveDraft)
+  const [mode, setMode] = useState<OnboardingMode>(initialDraft.mode);
   const [backgroundText, setBackgroundText] = useState(initialDraft.backgroundText);
-  const [pdfNotice, setPdfNotice] = useState<string | null>(null);
-  const [uploadingPdf, setUploadingPdf] = useState(false);
-
   const [role, setRole] = useState(initialDraft.role);
   const [seniority, setSeniority] = useState<Seniority>(initialDraft.seniority);
   const [region, setRegion] = useState(initialDraft.region);
   const [hoursPerWeek, setHoursPerWeek] = useState(initialDraft.hoursPerWeek);
   const [deadline, setDeadline] = useState(initialDraft.deadline);
-
   const [postings, setPostings] = useState<PostingDraft[]>(initialDraft.postings);
-  const [nextPostingId, setNextPostingId] = useState(
-    () => Math.max(1, ...initialDraft.postings.map((p) => p.id)) + 1,
-  );
+  const [interests, setInterests] = useState(initialDraft.interests);
+  const [exploreHours, setExploreHours] = useState(initialDraft.exploreHours);
+
+  const [directions, setDirections] = useState<Direction[] | null>(null);
+  const [loadingDirections, setLoadingDirections] = useState(false);
+  const [directionsError, setDirectionsError] = useState<string | null>(null);
+
+  const [uploadingPdf, setUploadingPdf] = useState(false);
+  const [pdfNotice, setPdfNotice] = useState<string | null>(null);
 
   const [step1Error, setStep1Error] = useState<string | null>(null);
   const [submittingStep1, setSubmittingStep1] = useState(false);
-  const [onboardJobId, setOnboardJobId] = useState<string | null>(() =>
-    isJobActive(activeJob) && activeJob.kind === 'onboard' ? activeJob.id : null,
-  );
 
-  // Step 2 decoded postings & skills state
-  const [decodedPostings, setDecodedPostings] = useState<DecodedPosting[]>([]);
+  const [onboardJobId, setOnboardJobId] = useState<string | null>(() =>
+    activeJob && isJobActive(activeJob) && activeJob.kind === 'onboard' ? activeJob.id : null,
+  );
+  const [exploreJobId, setExploreJobId] = useState<string | null>(() =>
+    activeJob && isJobActive(activeJob) && activeJob.kind === 'explore' ? activeJob.id : null,
+  );
+  const [onboardFromExplore, setOnboardFromExplore] = useState(false);
+
   const [skills, setSkills] = useState<SkillState[]>([]);
-  const [hasLoadedStep2, setHasLoadedStep2] = useState(false);
+  const [decodedPostings, setDecodedPostings] = useState<DecodedPosting[]>([]);
   const [loadingStep2, setLoadingStep2] = useState(false);
+  const [hasLoadedStep2, setHasLoadedStep2] = useState(false);
   const [step2Error, setStep2Error] = useState<string | null>(null);
   const [savingSkillId, setSavingSkillId] = useState<string | null>(null);
   const [buildingPlan, setBuildingPlan] = useState(false);
+
   const [planJobId, setPlanJobId] = useState<string | null>(() =>
-    isJobActive(activeJob) && activeJob.kind === 'plan' ? activeJob.id : null,
-  );
-  const seenActiveJobIdsRef = useRef<Set<string>>(
-    new Set(isJobActive(activeJob) ? [activeJob.id] : []),
+    activeJob && isJobActive(activeJob) && (activeJob.kind === 'plan' || activeJob.kind === 'plan_rest')
+      ? activeJob.id
+      : null,
   );
 
-  // Persist full Step 1 form state
+  const seenActiveJobIdsRef = useRef<Set<string>>(new Set());
+
   useEffect(() => {
-    const draft: OnboardingFormDraft = {
+    if (!activeJob) return;
+    if (seenActiveJobIdsRef.current.has(activeJob.id)) return;
+    if (!isJobActive(activeJob)) return;
+    seenActiveJobIdsRef.current.add(activeJob.id);
+
+    if (activeJob.kind === 'onboard') {
+      setOnboardJobId(activeJob.id);
+      setStep(1);
+    } else if (activeJob.kind === 'explore') {
+      setExploreJobId(activeJob.id);
+      setStep(1);
+    } else if (activeJob.kind === 'plan' || activeJob.kind === 'plan_rest') {
+      setPlanJobId(activeJob.id);
+      setStep(2);
+    }
+  }, [activeJob]);
+
+  // Persist draft to local storage
+  useEffect(() => {
+    saveDraft(DRAFT_KEY, {
       mode,
       backgroundText,
       role,
@@ -353,8 +318,7 @@ export function OnboardingView({
       postings,
       interests,
       exploreHours,
-    };
-    saveDraft(DRAFT_KEY, draft);
+    });
   }, [
     mode,
     backgroundText,
@@ -367,44 +331,6 @@ export function OnboardingView({
     interests,
     exploreHours,
   ]);
-
-  // Reattach to active onboard/explore/plan job when activeJob arrives after mount/refresh
-  useEffect(() => {
-    if (!isJobActive(activeJob)) return;
-    if (seenActiveJobIdsRef.current.has(activeJob.id)) return;
-    if (activeJob.kind === 'onboard' && !onboardJobId && !planJobId && !exploreJobId) {
-      seenActiveJobIdsRef.current.add(activeJob.id);
-      setStep(1);
-      setOnboardJobId(activeJob.id);
-    } else if (activeJob.kind === 'explore' && !exploreJobId && !onboardJobId && !planJobId) {
-      seenActiveJobIdsRef.current.add(activeJob.id);
-      setStep(1);
-      setMode('explore');
-      setExploreJobId(activeJob.id);
-    } else if (activeJob.kind === 'plan' && !planJobId && !onboardJobId) {
-      seenActiveJobIdsRef.current.add(activeJob.id);
-      setStep(2);
-      setPlanJobId(activeJob.id);
-    }
-  }, [activeJob, onboardJobId, planJobId, exploreJobId]);
-
-  // Directions already produced (survives refresh) come from GET /api/explore
-  const loadDirections = useCallback(async () => {
-    setLoadingDirections(true);
-    setDirectionsError(null);
-    try {
-      const res = await getExplore();
-      setDirections(res.directions);
-    } catch (err) {
-      setDirectionsError(getErrorMessage(err));
-    } finally {
-      setLoadingDirections(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadDirections();
-  }, [loadDirections]);
 
   const loadStep2Data = useCallback(async () => {
     setLoadingStep2(true);
@@ -421,7 +347,7 @@ export function OnboardingView({
       }
       if (decodedRes.status === 'fulfilled') {
         setDecodedPostings(decodedRes.value);
-      } else if (skillsRes.status === 'fulfilled') {
+      } else {
         setStep2Error(getErrorMessage(decodedRes.reason));
       }
       setHasLoadedStep2(true);
@@ -440,14 +366,12 @@ export function OnboardingView({
     const file = e.target.files?.[0];
     if (!file) return;
     setUploadingPdf(true);
-    setStep1Error(null);
     setPdfNotice(null);
+    setStep1Error(null);
     try {
       const res = await uploadResume(file);
       setBackgroundText(res.text);
-      setPdfNotice(
-        `Extracted text from ${file.name}. Review and edit it below to confirm it looks right. Contact details are stripped before anything goes to your AI provider.`,
-      );
+      setPdfNotice('Loaded resume. You can review and edit your background below.');
     } catch (err) {
       setStep1Error(getErrorMessage(err));
     } finally {
@@ -458,41 +382,51 @@ export function OnboardingView({
 
   const addPosting = () => {
     if (postings.length >= MAX_POSTINGS) return;
-    setPostings((prev) => [...prev, { id: nextPostingId, url: '', text: '' }]);
-    setNextPostingId((n) => n + 1);
+    const nextId = postings.length > 0 ? Math.max(...postings.map((p) => p.id)) + 1 : 1;
+    setPostings([...postings, { id: nextId, url: '', text: '' }]);
   };
 
   const removePosting = (id: number) => {
     if (postings.length <= 1) return;
-    setPostings((prev) => prev.filter((p) => p.id !== id));
+    setPostings(postings.filter((p) => p.id !== id));
   };
 
   const updatePosting = (id: number, field: 'url' | 'text', value: string) => {
-    setPostings((prev) => prev.map((p) => (p.id === id ? { ...p, [field]: value } : p)));
+    setPostings(postings.map((p) => (p.id === id ? { ...p, [field]: value } : p)));
   };
 
-  const handleShowDirections = async (e: React.FormEvent) => {
+  const loadDirections = useCallback(async () => {
+    setLoadingDirections(true);
+    setDirectionsError(null);
+    try {
+      const res = await getExplore();
+      setDirections(res.directions);
+    } catch (err) {
+      setDirectionsError(getErrorMessage(err));
+    } finally {
+      setLoadingDirections(false);
+    }
+  }, []);
+
+  const handleExploreSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setStep1Error(null);
-
-    const trimmedBackground = backgroundText.trim();
-    const hours = Number(exploreHours);
-
-    if (!trimmedBackground) {
+    const bgTrimmed = backgroundText.trim();
+    if (!bgTrimmed) {
       setStep1Error('Paste your background or upload a PDF resume first.');
       return;
     }
-    if (!Number.isFinite(hours) || hours <= 0) {
+    const parsedHours = Number.parseFloat(exploreHours);
+    if (!Number.isFinite(parsedHours) || parsedHours <= 0) {
       setStep1Error('Enter a valid number of hours per week.');
       return;
     }
-
     setSubmittingStep1(true);
     try {
       const job = await startExplore({
-        background_text: trimmedBackground,
-        region: region.trim(),
+        background_text: bgTrimmed,
         interests: interests.trim(),
+        region: region.trim(),
       });
       seenActiveJobIdsRef.current.add(job.id);
       setExploreJobId(job.id);
@@ -503,54 +437,32 @@ export function OnboardingView({
     }
   };
 
-  const handleExploreDone = useCallback(
-    (job: Job) => {
-      setExploreJobId(null);
-      const fromJob = job.result.directions;
-      if (Array.isArray(fromJob)) {
-        setDirections(fromJob as Direction[]);
-        setDirectionsError(null);
-      } else {
-        void loadDirections();
-      }
-    },
-    [loadDirections],
-  );
-
   const handleChooseDirection = async (direction: Direction) => {
     setStep1Error(null);
-
-    const trimmedBackground = backgroundText.trim();
-    const hours = Number(exploreHours);
-
-    if (!trimmedBackground) {
+    const bgTrimmed = backgroundText.trim();
+    if (!bgTrimmed) {
       setStep1Error('Paste your background or upload a PDF resume first.');
       return;
     }
-    if (!Number.isFinite(hours) || hours <= 0) {
+    const parsedHours = Number.parseFloat(exploreHours || hoursPerWeek);
+    if (!Number.isFinite(parsedHours) || parsedHours <= 0) {
       setStep1Error('Enter a valid number of hours per week.');
       return;
     }
-
     setSubmittingStep1(true);
     try {
       const job = await submitOnboarding({
-        background_text: trimmedBackground,
+        background_text: bgTrimmed,
         role: direction.role,
         seniority: direction.seniority,
         region: region.trim(),
-        hours_per_week: hours,
-        deadline: null,
-        postings: [
-          {
-            title: `${direction.role} (typical requirements)`,
-            text: direction.sample_posting,
-          },
-        ],
+        hours_per_week: parsedHours,
+        deadline: deadline.trim() || undefined,
+        postings: [],
       });
       seenActiveJobIdsRef.current.add(job.id);
-      setOnboardFromExplore(true);
       setOnboardJobId(job.id);
+      setOnboardFromExplore(true);
     } catch (err) {
       setStep1Error(getErrorMessage(err));
     } finally {
@@ -561,34 +473,31 @@ export function OnboardingView({
   const handleStep1Submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setStep1Error(null);
+    const bgTrimmed = backgroundText.trim();
+    const roleTrimmed = role.trim();
+    const parsedHours = Number.parseFloat(hoursPerWeek);
 
-    const trimmedBackground = backgroundText.trim();
-    const trimmedRole = role.trim();
-    const hours = Number(hoursPerWeek);
-
-    if (!trimmedBackground) {
+    if (!bgTrimmed) {
       setStep1Error('Paste your background or upload a PDF resume first.');
       return;
     }
-    if (!trimmedRole) {
+    if (!roleTrimmed) {
       setStep1Error('Enter the role you are aiming for.');
       return;
     }
-    if (!Number.isFinite(hours) || hours <= 0) {
+    if (!Number.isFinite(parsedHours) || parsedHours <= 0) {
       setStep1Error('Enter a valid number of hours per week.');
       return;
     }
 
-    const cleanedPostings: OnboardingPostingInput[] = postings
-      .map((p) => {
-        const entry: OnboardingPostingInput = {};
-        if (p.text.trim()) entry.text = p.text.trim();
-        if (p.url.trim()) entry.url = p.url.trim();
-        return entry;
-      })
-      .filter((p) => Boolean(p.text || p.url));
+    const validPostings: OnboardingPostingInput[] = postings
+      .map((p) => ({
+        url: p.url.trim() || undefined,
+        text: p.text.trim() || undefined,
+      }))
+      .filter((p) => Boolean(p.url || p.text));
 
-    if (cleanedPostings.length === 0) {
+    if (validPostings.length === 0) {
       setStep1Error('Add at least 1 job posting (paste the text or enter a public URL).');
       return;
     }
@@ -596,16 +505,17 @@ export function OnboardingView({
     setSubmittingStep1(true);
     try {
       const job = await submitOnboarding({
-        background_text: trimmedBackground,
-        role: trimmedRole,
+        background_text: bgTrimmed,
+        role: roleTrimmed,
         seniority,
         region: region.trim(),
-        hours_per_week: hours,
-        deadline: deadline.trim() || null,
-        postings: cleanedPostings,
+        hours_per_week: parsedHours,
+        deadline: deadline.trim() || undefined,
+        postings: validPostings,
       });
       seenActiveJobIdsRef.current.add(job.id);
       setOnboardJobId(job.id);
+      setOnboardFromExplore(false);
     } catch (err) {
       setStep1Error(getErrorMessage(err));
     } finally {
@@ -613,26 +523,28 @@ export function OnboardingView({
     }
   };
 
-  const handleOnboardDone = useCallback(() => {
+  const handleOnboardDone = () => {
     setOnboardJobId(null);
     setStep(2);
-  }, []);
+  };
 
-  const handleSetSkillLevel = async (skill: SkillState, nextLevel: Level) => {
-    if (skill.level === nextLevel) return;
-    const previous = skill.level;
+  const handleExploreDone = () => {
+    setExploreJobId(null);
+    void loadDirections();
+  };
+
+  const handleSetSkillLevel = async (skill: SkillState, newLevel: Level) => {
     setStep2Error(null);
     setSavingSkillId(skill.skill_id);
+    const previousLevel = skill.level;
     setSkills((prev) =>
-      prev.map((s) => (s.skill_id === skill.skill_id ? { ...s, level: nextLevel } : s)),
+      prev.map((s) => (s.skill_id === skill.skill_id ? { ...s, level: newLevel } : s)),
     );
-
     try {
-      const saved = await updateSkillLevel(skill.skill_id, nextLevel);
-      setSkills((prev) => prev.map((s) => (s.skill_id === skill.skill_id ? saved : s)));
+      await updateSkillLevel(skill.skill_id, newLevel);
     } catch (err) {
       setSkills((prev) =>
-        prev.map((s) => (s.skill_id === skill.skill_id ? { ...s, level: previous } : s)),
+        prev.map((s) => (s.skill_id === skill.skill_id ? { ...s, level: previousLevel } : s)),
       );
       setStep2Error(getErrorMessage(err));
     } finally {
@@ -654,43 +566,39 @@ export function OnboardingView({
     }
   };
 
-  const handlePlanDone = useCallback(() => {
+  const handlePlanDone = () => {
     setPlanJobId(null);
     saveDraft(DRAFT_KEY, null);
     onComplete();
-  }, [onComplete]);
+  };
 
-  // Group skills by whether target jobs ask for them (must first, then nice)
   const { askedSkills, otherSkills, requirementKindBySkill } = useMemo(() => {
     const kindMap = new Map<string, 'must' | 'nice'>();
     for (const posting of decodedPostings) {
       for (const item of posting.items) {
-        const sid = item.requirement.skill_id;
-        if (!sid) continue;
-        const current = kindMap.get(sid);
-        if (item.requirement.kind === 'must' || !current) {
-          kindMap.set(sid, item.requirement.kind);
+        if (item.requirement.skill_id) {
+          const existing = kindMap.get(item.requirement.skill_id);
+          if (item.requirement.kind === 'must' || !existing) {
+            kindMap.set(item.requirement.skill_id, item.requirement.kind);
+          }
         }
       }
     }
 
     if (kindMap.size === 0) {
-      return {
-        askedSkills: skills,
-        otherSkills: [] as SkillState[],
-        requirementKindBySkill: kindMap,
-      };
+      const sorted = [...skills].sort((a, b) => a.name.localeCompare(b.name));
+      return { askedSkills: sorted, otherSkills: [], requirementKindBySkill: kindMap };
     }
 
     const asked: SkillState[] = [];
     const other: SkillState[] = [];
-    for (const skill of skills) {
+    skills.forEach((skill) => {
       if (kindMap.has(skill.skill_id)) {
         asked.push(skill);
       } else {
         other.push(skill);
       }
-    }
+    });
 
     asked.sort((a, b) => {
       const aMust = kindMap.get(a.skill_id) === 'must' ? 0 : 1;
@@ -698,139 +606,196 @@ export function OnboardingView({
       if (aMust !== bMust) return aMust - bMust;
       return a.name.localeCompare(b.name);
     });
+    other.sort((a, b) => a.name.localeCompare(b.name));
 
     return { askedSkills: asked, otherSkills: other, requirementKindBySkill: kindMap };
   }, [skills, decodedPostings]);
 
-  const renderSkillRow = (skill: SkillState) => {
+  const targetGapsCount = useMemo(() => {
+    return skills.filter((s) => s.level === 0).length;
+  }, [skills]);
+
+  const isExplore = mode === 'explore';
+  const directionList = directions ?? [];
+  const hasDirections = directionList.length > 0;
+  const loadingFirstDirections = directions === null && loadingDirections;
+
+  // Render Skill Card with clean level toggle chips
+  const renderSkillCard = (skill: SkillState) => {
     const reqKind = requirementKindBySkill.get(skill.skill_id);
     const isSaving = savingSkillId === skill.skill_id;
+
     return (
       <div
         key={skill.skill_id}
-        className="flex flex-col gap-2.5 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+        className="card-paper p-5 flex flex-col justify-between space-y-3 transition-colors hover:border-border-strong"
       >
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-medium text-ink">{skill.name}</span>
-            {reqKind === 'must' && <Tag tone="sky">Must-have</Tag>}
-            {reqKind === 'nice' && <Tag tone="stone">Nice-to-have</Tag>}
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="type-h3 text-ink">{skill.name}</h3>
+            {reqKind === 'must' ? (
+              <Tag tone="rose">Must-have</Tag>
+            ) : reqKind === 'nice' ? (
+              <Tag tone="stone">Nice-to-have</Tag>
+            ) : (
+              <Tag tone="stone">Background</Tag>
+            )}
           </div>
           {skill.evidence.length > 0 && (
-            <p className="text-xs leading-relaxed text-ink-muted">
+            <p className="text-[13px] text-ink-muted leading-relaxed line-clamp-2">
               {skill.evidence.join(' · ')}
             </p>
           )}
         </div>
 
-        <div
-          role="radiogroup"
-          aria-label={`${skill.name} level`}
-          className="inline-flex w-fit shrink-0 rounded-[8px] border border-line bg-raised p-0.5"
-        >
-          {LEVEL_OPTIONS.map((lvl) => {
-            const selected = skill.level === lvl;
-            return (
-              <button
-                key={lvl}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                disabled={isSaving}
-                onClick={() => void handleSetSkillLevel(skill, lvl)}
-                className={`rounded-[6px] px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-60 ${
-                  selected
-                    ? 'bg-surface text-ink shadow-sm'
-                    : 'text-ink-muted hover:bg-surface/50 hover:text-ink'
-                }`}
-              >
-                {LEVEL_LABELS[lvl]}
-              </button>
-            );
-          })}
+        {/* Level toggle styled with clean tactile chips */}
+        <div className="pt-2 border-t border-border flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label={`${skill.name} state`}>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={skill.level === 0}
+            disabled={isSaving}
+            onClick={() => void handleSetSkillLevel(skill, 0)}
+            className={`cursor-pointer px-2.5 py-1 text-xs font-semibold rounded-[var(--radius-sm)] border transition-colors ${
+              skill.level === 0
+                ? 'bg-accent text-on-accent border-accent'
+                : 'bg-surface-muted text-ink-muted border-border hover:text-ink hover:border-border-strong'
+            }`}
+          >
+            Target gap
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={skill.level === 1}
+            disabled={isSaving}
+            onClick={() => void handleSetSkillLevel(skill, 1)}
+            className={`cursor-pointer transition-opacity ${
+              skill.level === 1 ? 'opacity-100' : 'opacity-45 hover:opacity-85'
+            }`}
+          >
+            <ProofStamp
+              tier="self-assessed"
+              size="sm"
+              className={skill.level === 1 ? '!border-border-strong' : ''}
+            />
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={skill.level === 2}
+            disabled={isSaving}
+            onClick={() => void handleSetSkillLevel(skill, 2)}
+            className={`cursor-pointer px-2.5 py-1 text-xs font-medium rounded-[var(--radius-sm)] border transition-colors ${
+              skill.level === 2
+                ? 'bg-surface text-ink border-border-strong font-semibold'
+                : 'bg-surface-muted text-ink-muted border-border hover:text-ink hover:border-border-strong'
+            }`}
+          >
+            Skip (already know)
+          </button>
         </div>
       </div>
     );
   };
 
-  const directionList = directions ?? [];
-  const hasDirections = directionList.length > 0;
-  const loadingFirstDirections = directions === null && loadingDirections;
-  const isExplore = mode === 'explore';
-
-  // Background field is shared by both modes
-  const backgroundField = (
-    <div className="space-y-3 rounded-[12px] border border-line bg-surface p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <label htmlFor="background-text" className="text-sm font-medium text-ink">
-          Your background
-        </label>
-        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-raised">
-          <span>{uploadingPdf ? 'Extracting PDF...' : 'Upload PDF resume'}</span>
-          <input
-            type="file"
-            accept="application/pdf,.pdf"
-            onChange={(e) => void handleResumeUpload(e)}
-            disabled={uploadingPdf}
-            aria-label="Upload PDF resume"
-            className="sr-only"
-          />
-        </label>
-      </div>
-
-      {pdfNotice && <Banner tone="success">{pdfNotice}</Banner>}
-
-      <textarea
-        id="background-text"
-        rows={6}
-        required
-        value={backgroundText}
-        onChange={(e) => setBackgroundText(e.target.value)}
-        placeholder="Paste your resume or a short summary of your experience, projects, degrees, and tools you already use."
-        className="w-full min-w-0 rounded-[8px] border border-line bg-surface px-3 py-2 text-sm leading-relaxed text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
-      />
-    </div>
-  );
-
-  const retryDirectionsButton = (
-    <button
-      type="button"
-      onClick={() => void loadDirections()}
-      className="rounded-[8px] border border-danger bg-surface px-3 py-1 text-[12px] font-medium text-danger hover:bg-danger-soft transition-colors"
-    >
-      Retry
-    </button>
-  );
-
   return (
-    <section aria-labelledby="onboarding-heading" className="mx-auto max-w-[680px] space-y-6">
-      <header className="space-y-2">
-        <div className="flex flex-wrap items-center gap-2 text-[12px] font-medium text-ink-muted">
-          <Tag tone="stone">Step 1 of 2 · Profile</Tag>
-          <span aria-hidden="true" className="text-ink-muted">/</span>
-          <Tag tone="stone">Step 2 of 2 · Skills</Tag>
-        </div>
-        <h1 id="onboarding-heading" className="font-serif text-[24px] font-medium leading-tight text-ink">
-          {step === 1
-            ? isExplore
-              ? 'Tell Sidequest where you are and what kind of work might suit you'
-              : 'Tell Sidequest where you are and where you want to go'
-            : 'Review your target jobs and current skills'}
-        </h1>
-        <p className="text-sm leading-relaxed text-ink-muted">
-          {step === 1
-            ? isExplore
-              ? 'Paste your background. Sidequest suggests a few directions that fit it and describes what each one asks for day to day.'
-              : 'Paste your background and 1 to 5 real postings you want. Sidequest extracts what those postings ask for and builds a plan that fits your hours.'
-            : "Mark what you already know. Your plan skips what you're confident in; you can prove it later with Test out."}
-        </p>
-      </header>
+    <div className="w-full">
+      {/* Step 1: Top Framing Band (Ochre Sun) */}
+      {step === 1 && !onboardJobId && !exploreJobId && (
+        <div className="bg-field-ochre text-on-ochre px-5 lg:px-8 py-6 lg:py-8 anim-poster-enter">
+          <div className="max-w-[1080px] mx-auto">
+            {/* Top bar with Logo & 2-step route indicator */}
+            <div className="flex items-center justify-between gap-4">
+              <Logo size={28} withWordmark tone="on-light" />
+              <div className="flex items-center gap-2 select-none" aria-label="Onboarding steps">
+                <span className="flex items-center gap-1.5 text-[13px] font-semibold text-[#161A18]">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#161A18]" aria-hidden="true" />
+                  1. Your route
+                </span>
+                <span className="w-6 h-[2px] bg-[#161A18]/30" aria-hidden="true" />
+                <span className="flex items-center gap-1.5 text-[13px] font-medium text-[#161A18]/60">
+                  <span className="w-2.5 h-2.5 rounded-full border border-[#161A18]/60" aria-hidden="true" />
+                  2. Skill check
+                </span>
+              </div>
+            </div>
 
-      {/* Step 1: Waiting card replaces the form while onboarding runs */}
+            {/* Split header row */}
+            <div className="flex items-end justify-between gap-8 mt-6">
+              <div>
+                <h1 className="type-hero text-on-ochre">
+                  Chart your route.
+                </h1>
+                <p className="type-lead text-on-ochre-muted mt-3 max-w-[48ch]">
+                  Tell Sidequest where you are today and the roles you want next.
+                </p>
+              </div>
+              <div className="hidden lg:block shrink-0">
+                <TrailPattern variant="waypoints" tone="ochre" className="w-[240px] h-[120px]" />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Step 2: Top Framing Band (Ochre Sun) */}
+      {step === 2 && !planJobId && (
+        <div className="bg-field-ochre text-on-ochre px-5 lg:px-8 py-6 lg:py-8 anim-poster-enter">
+          <div className="max-w-[1080px] mx-auto">
+            {/* Top bar with Logo & step 2 active indicator */}
+            <div className="flex items-center justify-between gap-4">
+              <Logo size={28} withWordmark tone="on-light" />
+              <div className="flex items-center gap-2 select-none" aria-label="Onboarding steps">
+                <span className="flex items-center gap-1.5 text-[13px] font-medium text-[#161A18]/80">
+                  <span className="w-4 h-4 rounded-full bg-[#123A30] text-[#F6F2E9] inline-flex items-center justify-center shrink-0" aria-hidden="true">
+                    <svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="2.5 6 4.5 8.5 9.5 3.5" />
+                    </svg>
+                  </span>
+                  1. Your route
+                </span>
+                <span className="w-6 h-[2px] bg-[#161A18]" aria-hidden="true" />
+                <span className="flex items-center gap-1.5 text-[13px] font-semibold text-[#161A18]">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#161A18]" aria-hidden="true" />
+                  2. Skill check
+                </span>
+              </div>
+            </div>
+
+            {/* Split header row */}
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 sm:gap-8 mt-6">
+              <div>
+                <h1 className="type-hero text-on-ochre">
+                  Check your gear.
+                </h1>
+                <p className="type-lead text-on-ochre-muted mt-2 max-w-[48ch]">
+                  Mark what you already know so Sidequest schedules only real gaps.
+                </p>
+              </div>
+
+              {/* Right summary readout */}
+              <div className="flex items-center gap-6 bg-surface/30 px-5 py-3 rounded-[var(--radius-md)] border border-[#161A18]/15 shrink-0">
+                <div>
+                  <span className="num-display text-on-ochre">{skills.length}</span>
+                  <span className="block text-[13px] text-on-ochre-muted font-medium">skills found</span>
+                </div>
+                <div className="w-[1px] h-10 bg-[#161A18]/20" aria-hidden="true" />
+                <div>
+                  <span className="num-display text-on-ochre">{targetGapsCount}</span>
+                  <span className="block text-[13px] text-on-ochre-muted font-medium">gaps queued</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Step 1: Waiting Checklist Card */}
       {step === 1 && onboardJobId && (
         <WaitingChecklistCard
           jobId={onboardJobId}
-          title="Reading your background and target postings"
+          title="Scouting the trail."
           steps={ONBOARD_CHECKLIST}
           resolveStage={onboardStageIndex}
           onDone={handleOnboardDone}
@@ -844,11 +809,11 @@ export function OnboardingView({
         />
       )}
 
-      {/* Step 1: Explore waiting card (directions are being written) */}
+      {/* Step 1: Explore Waiting Card */}
       {step === 1 && !onboardJobId && exploreJobId && (
         <WaitingChecklistCard
           jobId={exploreJobId}
-          title="Finding directions that fit your background"
+          title="Mapping directions."
           steps={EXPLORE_CHECKLIST}
           resolveStage={exploreStageIndex}
           onDone={handleExploreDone}
@@ -862,349 +827,11 @@ export function OnboardingView({
         />
       )}
 
-      {/* Step 1: Mode choice (job in mind vs not sure yet) */}
-      {step === 1 && !onboardJobId && !exploreJobId && (
-        <div
-          role="radiogroup"
-          aria-label="How would you like to start?"
-          className="inline-flex w-fit max-w-full flex-wrap rounded-[8px] border border-line bg-raised p-0.5"
-        >
-          {MODE_OPTIONS.map((option) => {
-            const selected = mode === option.value;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                onClick={() => {
-                  setMode(option.value);
-                  setStep1Error(null);
-                }}
-                className={`rounded-[6px] px-3 py-1.5 text-sm font-medium transition-colors ${
-                  selected
-                    ? 'bg-surface text-ink shadow-sm'
-                    : 'text-ink-muted hover:bg-surface/50 hover:text-ink'
-                }`}
-              >
-                {option.label}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Step 1: Explore, loading previous directions */}
-      {step === 1 && !onboardJobId && !exploreJobId && isExplore && loadingFirstDirections && (
-        <div className="rounded-[12px] border border-line bg-surface p-6 text-sm text-ink-muted">
-          Checking for directions you already have…
-        </div>
-      )}
-
-      {/* Step 1: Explore, directions shown */}
-      {step === 1 && !onboardJobId && !exploreJobId && isExplore && hasDirections && (
-        <section aria-labelledby="directions-heading" className="space-y-4">
-          <div className="flex flex-wrap items-end justify-between gap-2">
-            <div className="min-w-0 flex-1 space-y-0.5">
-              <h2 id="directions-heading" className="text-base font-medium text-ink">
-                Directions that could fit you
-              </h2>
-              <p className="text-xs text-ink-muted">
-                Pick the one closest to what you want. Sidequest builds your plan around it.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setDirections([])}
-              className="shrink-0 text-xs font-medium text-ink-muted underline hover:text-ink"
-            >
-              Change my answers
-            </button>
-          </div>
-
-          {step1Error && <Banner tone="error">{step1Error}</Banner>}
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {directionList.map((direction, idx) => (
-              <DirectionCard
-                key={`${idx}-${direction.role}`}
-                direction={direction}
-                disabled={submittingStep1}
-                onChoose={(d) => void handleChooseDirection(d)}
-              />
-            ))}
-          </div>
-
-          <p className="text-xs text-ink-faint">
-            Based on typical postings for this role, not a live job.
-          </p>
-        </section>
-      )}
-
-      {/* Step 1: Explore form */}
-      {step === 1 && !onboardJobId && !exploreJobId && isExplore && !hasDirections && !loadingFirstDirections && (
-        <form onSubmit={(e) => void handleShowDirections(e)} className="space-y-5">
-          {directionsError && (
-            <Banner tone="error" action={retryDirectionsButton}>
-              {directionsError}
-            </Banner>
-          )}
-
-          {backgroundField}
-
-          <div className="grid grid-cols-1 gap-4 rounded-[12px] border border-line bg-surface p-5 sm:grid-cols-2">
-            <div>
-              <label htmlFor="explore-region" className="block text-sm font-medium text-ink">
-                Region or remote
-              </label>
-              <input
-                id="explore-region"
-                type="text"
-                value={region}
-                onChange={(e) => setRegion(e.target.value)}
-                placeholder="e.g. India, UK, US remote"
-                className="mt-1.5 w-full min-w-0 rounded-[8px] border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="explore-hours" className="block text-sm font-medium text-ink">
-                Hours per week
-              </label>
-              <input
-                id="explore-hours"
-                type="number"
-                min={1}
-                max={60}
-                step={0.5}
-                required
-                value={exploreHours}
-                onChange={(e) => setExploreHours(e.target.value)}
-                className="mt-1.5 w-full min-w-0 rounded-[8px] border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
-              />
-              <p className="mt-1 text-xs text-ink-faint">
-                2-3 hours a week is enough to build a learning habit.
-              </p>
-            </div>
-
-            <div className="sm:col-span-2">
-              <label htmlFor="explore-interests" className="block text-sm font-medium text-ink">
-                {"Anything you're curious about?"}{' '}
-                <span className="font-normal text-ink-faint">(optional)</span>
-              </label>
-              <input
-                id="explore-interests"
-                type="text"
-                value={interests}
-                onChange={(e) => setInterests(e.target.value)}
-                placeholder="e.g. spreadsheets, people, health, building things with code"
-                className="mt-1.5 w-full min-w-0 rounded-[8px] border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
-              />
-            </div>
-          </div>
-
-          {step1Error && <Banner tone="error">{step1Error}</Banner>}
-
-          <div className="flex items-center justify-end">
-            <button
-              type="submit"
-              disabled={submittingStep1}
-              className="rounded-[8px] bg-accent px-4 py-2 text-[14px] font-medium text-on-accent hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              {submittingStep1 ? 'Starting...' : 'Show me directions'}
-            </button>
-          </div>
-        </form>
-      )}
-
-      {/* Step 1: Form */}
-      {step === 1 && !onboardJobId && !exploreJobId && !isExplore && (
-        <form onSubmit={(e) => void handleStep1Submit(e)} className="space-y-5">
-          {backgroundField}
-
-          <div className="grid grid-cols-1 gap-4 rounded-[12px] border border-line bg-surface p-5 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <label htmlFor="target-role" className="block text-sm font-medium text-ink">
-                Target role
-              </label>
-              <input
-                id="target-role"
-                type="text"
-                required
-                value={role}
-                onChange={(e) => setRole(e.target.value)}
-                placeholder="e.g. Data Analyst, Clinical Research Coordinator, Backend Engineer"
-                className="mt-1.5 w-full min-w-0 rounded-[8px] border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="target-seniority" className="block text-sm font-medium text-ink">
-                Seniority
-              </label>
-              <select
-                id="target-seniority"
-                value={seniority}
-                onChange={(e) => setSeniority(e.target.value as Seniority)}
-                className="mt-1.5 w-full min-w-0 rounded-[8px] border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
-              >
-                <option value="entry">Entry</option>
-                <option value="mid">Mid</option>
-                <option value="senior">Senior</option>
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="target-region" className="block text-sm font-medium text-ink">
-                Region or remote
-              </label>
-              <input
-                id="target-region"
-                type="text"
-                value={region}
-                onChange={(e) => setRegion(e.target.value)}
-                placeholder="e.g. India, UK, US remote"
-                className="mt-1.5 w-full min-w-0 rounded-[8px] border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="hours-per-week" className="block text-sm font-medium text-ink">
-                Hours per week
-              </label>
-              <input
-                id="hours-per-week"
-                type="number"
-                min={1}
-                max={60}
-                step={0.5}
-                required
-                value={hoursPerWeek}
-                onChange={(e) => setHoursPerWeek(e.target.value)}
-                className="mt-1.5 w-full min-w-0 rounded-[8px] border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
-              />
-              <p className="mt-1 text-xs text-ink-faint">
-                6 h/week is about 1 block a day on weekdays.
-              </p>
-            </div>
-
-            <div>
-              <label htmlFor="target-deadline" className="block text-sm font-medium text-ink">
-                Deadline <span className="font-normal text-ink-faint">(optional)</span>
-              </label>
-              <input
-                id="target-deadline"
-                type="date"
-                value={deadline}
-                onChange={(e) => setDeadline(e.target.value)}
-                className="mt-1.5 w-full min-w-0 rounded-[8px] border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
-              />
-              <p className="mt-1 text-xs text-ink-faint">Defaults to 12 weeks if left blank.</p>
-            </div>
-          </div>
-
-          <div className="space-y-4 rounded-[12px] border border-line bg-surface p-5">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div className="min-w-0 flex-1 space-y-0.5">
-                <h2 className="text-base font-medium text-ink">Target job postings (1–5)</h2>
-                <p className="text-xs text-ink-muted">
-                  No posting yet? Copy one from a company careers page; 1 is enough, 3 is better.
-                </p>
-              </div>
-              {postings.length < MAX_POSTINGS && (
-                <button
-                  type="button"
-                  onClick={addPosting}
-                  className="shrink-0 rounded-[8px] border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-raised"
-                >
-                  + Add posting
-                </button>
-              )}
-            </div>
-
-            <div className="space-y-4">
-              {postings.map((posting, index) => (
-                <div
-                  key={posting.id}
-                  className="space-y-3 rounded-[8px] bg-raised p-3.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-ink-muted">
-                      Posting {index + 1}
-                    </span>
-                    {postings.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => removePosting(posting.id)}
-                        className="text-xs text-ink-faint underline hover:text-ink"
-                      >
-                        Remove
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Paste text first */}
-                  <div>
-                    <label
-                      htmlFor={`posting-text-${posting.id}`}
-                      className="block text-xs font-medium text-ink"
-                    >
-                      Paste job description
-                    </label>
-                    <textarea
-                      id={`posting-text-${posting.id}`}
-                      rows={5}
-                      value={posting.text}
-                      onChange={(e) => updatePosting(posting.id, 'text', e.target.value)}
-                      placeholder="Paste the job description, requirements, and any named certifications or licenses."
-                      className="mt-1 w-full min-w-0 rounded-[8px] border border-line bg-surface px-3 py-2 text-sm leading-relaxed text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
-                    />
-                  </div>
-
-                  {/* Optional public URL second */}
-                  <div>
-                    <label
-                      htmlFor={`posting-url-${posting.id}`}
-                      className="block text-xs text-ink-muted"
-                    >
-                      Or public posting URL <span className="text-ink-faint">(optional)</span>
-                    </label>
-                    <input
-                      id={`posting-url-${posting.id}`}
-                      type="url"
-                      value={posting.url}
-                      onChange={(e) => updatePosting(posting.id, 'url', e.target.value)}
-                      placeholder="https://company.com/careers/role"
-                      className="mt-1 w-full min-w-0 rounded-[8px] border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
-                    />
-                    <p className="mt-1 text-xs text-ink-faint">
-                      Not LinkedIn, Naukri or Indeed; paste the text instead.
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {step1Error && <Banner tone="error">{step1Error}</Banner>}
-
-          <div className="flex items-center justify-end">
-            <button
-              type="submit"
-              disabled={submittingStep1}
-              className="rounded-[8px] bg-accent px-4 py-2 text-[14px] font-medium text-on-accent hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              {submittingStep1 ? 'Starting...' : 'Analyze background and postings'}
-            </button>
-          </div>
-        </form>
-      )}
-
-      {/* Step 2: Waiting card replaces Step 2 content while plan builds */}
+      {/* Step 2: Plan Waiting Card */}
       {step === 2 && planJobId && (
         <WaitingChecklistCard
           jobId={planJobId}
-          title="Building your plan"
+          title="Building your trail."
           steps={PLAN_CHECKLIST}
           resolveStage={planStageIndex}
           onDone={handlePlanDone}
@@ -1218,9 +845,455 @@ export function OnboardingView({
         />
       )}
 
-      {/* Step 2: Decoded postings + 3-way segmented skill controls */}
+      {/* Step 1: Form Area */}
+      {step === 1 && !onboardJobId && !exploreJobId && (
+        <div className="max-w-[1080px] mx-auto px-5 lg:px-8 py-7 space-y-6 anim-poster-enter">
+          {/* Mode switch (job in mind vs explore) */}
+          <div className="flex items-center gap-2">
+            <div
+              role="radiogroup"
+              aria-label="How would you like to start?"
+              className="inline-flex rounded-[var(--radius-md)] border border-border bg-surface-muted p-1"
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={mode === 'job'}
+                onClick={() => {
+                  setMode('job');
+                  setStep1Error(null);
+                }}
+                className={`px-3.5 py-1.5 text-[14px] font-medium rounded-[var(--radius-sm)] transition-colors ${
+                  mode === 'job'
+                    ? 'bg-field-pine text-on-pine'
+                    : 'text-ink-muted hover:text-ink'
+                }`}
+              >
+                I have a job in mind
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={mode === 'explore'}
+                onClick={() => {
+                  setMode('explore');
+                  setStep1Error(null);
+                  if (directions === null && !loadingDirections) {
+                    void loadDirections();
+                  }
+                }}
+                className={`px-3.5 py-1.5 text-[14px] font-medium rounded-[var(--radius-sm)] transition-colors ${
+                  mode === 'explore'
+                    ? 'bg-field-pine text-on-pine'
+                    : 'text-ink-muted hover:text-ink'
+                }`}
+              >
+                Not sure yet: show me directions
+              </button>
+            </div>
+          </div>
+
+          {step1Error && <Banner tone="error">{step1Error}</Banner>}
+          {directionsError && <Banner tone="error">{directionsError}</Banner>}
+
+          {/* Mode: Explore Directions Display */}
+          {isExplore && hasDirections && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="type-h2 text-ink">
+                  Directions that fit your background ({directionList.length})
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => void loadDirections()}
+                  className="btn-secondary !min-h-[34px] !text-xs !py-0 !px-3"
+                >
+                  Refresh directions
+                </button>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                {directionList.map((direction) => (
+                  <DirectionCard
+                    key={`${direction.role}-${direction.seniority}`}
+                    direction={direction}
+                    disabled={submittingStep1}
+                    onChoose={(d) => void handleChooseDirection(d)}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Mode: Explore Loading or Form */}
+          {isExplore && !hasDirections && (
+            <form onSubmit={(e) => void handleExploreSubmit(e)} className="space-y-6">
+              {loadingFirstDirections ? (
+                <div className="card-paper p-8 text-center text-ink-muted">
+                  Checking for directions matching your profile...
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  {/* Card 1: Where you are */}
+                  <div className="card-paper p-6 space-y-4">
+                    <h2 className="type-h3 text-ink">Where you are</h2>
+                    <label className="flex flex-col items-center justify-center border-2 border-dashed border-border-strong rounded-[var(--radius-md)] p-5 cursor-pointer hover:bg-surface-muted transition-colors text-center">
+                      <span className="text-sm font-semibold text-ink">
+                        {uploadingPdf ? 'Extracting PDF...' : 'Upload PDF resume'}
+                      </span>
+                      <span className="text-xs text-ink-muted mt-0.5">Click to upload your resume</span>
+                      <input
+                        type="file"
+                        accept="application/pdf,.pdf"
+                        onChange={(e) => void handleResumeUpload(e)}
+                        disabled={uploadingPdf}
+                        className="sr-only"
+                      />
+                    </label>
+                    {pdfNotice && <Banner tone="success">{pdfNotice}</Banner>}
+                    <div>
+                      <label htmlFor="explore-bg" className="block text-xs font-medium text-ink mb-1">
+                        Or paste background summary
+                      </label>
+                      <textarea
+                        id="explore-bg"
+                        rows={6}
+                        required
+                        value={backgroundText}
+                        onChange={(e) => setBackgroundText(e.target.value)}
+                        placeholder="Paste your resume or a short summary of projects, degrees, and tools you already know."
+                        className="w-full rounded-[var(--radius-md)] border border-border bg-surface p-3 text-[15px] text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Card 2: Explore Options */}
+                  <div className="card-paper p-6 space-y-4 flex flex-col justify-between">
+                    <div className="space-y-4">
+                      <h2 className="type-h3 text-ink">What interests you</h2>
+                      <div>
+                        <label htmlFor="explore-interests" className="block text-xs font-medium text-ink mb-1">
+                          Interests & target topics <span className="font-normal text-ink-muted">(optional)</span>
+                        </label>
+                        <textarea
+                          id="explore-interests"
+                          rows={4}
+                          value={interests}
+                          onChange={(e) => setInterests(e.target.value)}
+                          placeholder="e.g. Distributed systems, product analytics, medical devices, edge computing..."
+                          className="w-full rounded-[var(--radius-md)] border border-border bg-surface p-3 text-[15px] text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label htmlFor="explore-hours" className="block text-xs font-medium text-ink mb-1">
+                          Weekly hours to explore
+                        </label>
+                        <input
+                          id="explore-hours"
+                          type="number"
+                          min={1}
+                          max={40}
+                          value={exploreHours}
+                          onChange={(e) => setExploreHours(e.target.value)}
+                          className="w-full rounded-[var(--radius-md)] border border-border bg-surface p-2.5 text-[15px] text-ink focus:border-accent focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="pt-4 flex items-center justify-between border-t border-border">
+                      <button
+                        type="button"
+                        onClick={onSwitchProvider}
+                        className="text-sm font-medium text-ink-muted hover:text-ink underline underline-offset-2"
+                      >
+                        Switch provider
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={submittingStep1}
+                        className="btn-primary"
+                      >
+                        {submittingStep1 ? 'Finding...' : 'Show directions'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </form>
+          )}
+
+          {/* Mode: Job In Mind Form */}
+          {!isExplore && (
+            <form onSubmit={(e) => void handleStep1Submit(e)} className="space-y-6">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* Card 1: Where you are */}
+                <div className="card-paper p-6 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h2 className="type-h3 text-ink">Where you are</h2>
+                    <span className="text-xs text-ink-muted">Step 1 of 2</span>
+                  </div>
+
+                  {/* PDF resume dropzone */}
+                  <label className="group flex flex-col items-center justify-center border-2 border-dashed border-border-strong rounded-[var(--radius-md)] p-6 cursor-pointer hover:bg-surface-muted transition-all active:scale-[0.99] text-center">
+                    <svg
+                      viewBox="0 0 32 32"
+                      width="32"
+                      height="32"
+                      fill="none"
+                      className="mb-2 text-ink-muted group-hover:text-ink transition-colors"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M7 4h12l6 6v18H7V4z"
+                        fill="var(--color-surface-muted)"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinejoin="round"
+                      />
+                      <path
+                        d="M19 4v6h6"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      <line
+                        x1="11"
+                        y1="16"
+                        x2="21"
+                        y2="16"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                      />
+                      <line
+                        x1="11"
+                        y1="21"
+                        x2="18"
+                        y2="21"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                      />
+                      <circle cx="21" cy="21" r="1.5" fill="var(--color-accent)" />
+                    </svg>
+                    <span className="text-sm font-semibold text-ink">
+                      {uploadingPdf ? 'Extracting PDF...' : 'Upload PDF resume'}
+                    </span>
+                    <span className="text-xs text-ink-muted mt-1">
+                      Click to upload your resume (parsed 100% locally)
+                    </span>
+                    <input
+                      type="file"
+                      accept="application/pdf,.pdf"
+                      onChange={(e) => void handleResumeUpload(e)}
+                      disabled={uploadingPdf}
+                      className="sr-only"
+                    />
+                  </label>
+
+                  {pdfNotice && <Banner tone="success">{pdfNotice}</Banner>}
+
+                  <div>
+                    <label htmlFor="resume-paste" className="block text-xs font-medium text-ink mb-1">
+                      Or paste background & experience
+                    </label>
+                    <textarea
+                      id="resume-paste"
+                      rows={8}
+                      required
+                      value={backgroundText}
+                      onChange={(e) => setBackgroundText(e.target.value)}
+                      placeholder="Paste your resume or a short summary of your experience, projects, degrees, and tools you already use."
+                      className="w-full rounded-[var(--radius-md)] border border-border bg-surface p-3 text-[15px] leading-relaxed text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {/* Card 2: Where you want to go */}
+                <div className="card-paper p-6 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h2 className="type-h3 text-ink">Where you want to go</h2>
+                    <span className="text-xs text-ink-muted">Target postings</span>
+                  </div>
+
+                  <div>
+                    <label htmlFor="target-role" className="block text-xs font-medium text-ink mb-1">
+                      Target role title
+                    </label>
+                    <input
+                      id="target-role"
+                      type="text"
+                      required
+                      value={role}
+                      onChange={(e) => setRole(e.target.value)}
+                      placeholder="e.g. Data Analyst, Backend Engineer, Product Manager"
+                      className="w-full rounded-[var(--radius-md)] border border-border bg-surface px-3 py-2 text-[15px] text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor="target-seniority" className="block text-xs font-medium text-ink mb-1">
+                        Seniority
+                      </label>
+                      <select
+                        id="target-seniority"
+                        value={seniority}
+                        onChange={(e) => setSeniority(e.target.value as Seniority)}
+                        className="w-full rounded-[var(--radius-md)] border border-border bg-surface px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
+                      >
+                        <option value="entry">Entry</option>
+                        <option value="mid">Mid</option>
+                        <option value="senior">Senior</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label htmlFor="target-region" className="block text-xs font-medium text-ink mb-1">
+                        Region / Remote
+                      </label>
+                      <input
+                        id="target-region"
+                        type="text"
+                        value={region}
+                        onChange={(e) => setRegion(e.target.value)}
+                        placeholder="e.g. India, US remote"
+                        className="w-full rounded-[var(--radius-md)] border border-border bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Weekly hours pill selector */}
+                  <div>
+                    <label className="block text-xs font-medium text-ink mb-1.5">
+                      Weekly study hours
+                    </label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {HOUR_PRESETS.map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setHoursPerWeek(preset)}
+                          className={`num-ui px-3.5 py-1.5 text-sm rounded-[var(--radius-sm)] border transition-colors ${
+                            hoursPerWeek === preset
+                              ? 'bg-field-pine text-on-pine border-field-pine font-semibold'
+                              : 'bg-surface border-border text-ink hover:border-border-strong'
+                          }`}
+                        >
+                          {preset}h
+                        </button>
+                      ))}
+                      <div className="flex items-center gap-1.5 ml-2">
+                        <input
+                          id="hours-per-week"
+                          type="number"
+                          min={1}
+                          max={60}
+                          step={0.5}
+                          required
+                          value={hoursPerWeek}
+                          onChange={(e) => setHoursPerWeek(e.target.value)}
+                          className="w-16 rounded-[var(--radius-sm)] border border-border bg-surface px-2 py-1 text-sm num-ui text-ink focus:border-accent focus:outline-none"
+                        />
+                        <span className="text-xs text-ink-muted">h/wk</span>
+                      </div>
+                    </div>
+                    <p className="text-[12px] text-ink-muted mt-1">6h/week is about 1 block a day on weekdays.</p>
+                  </div>
+
+                  {/* Deadline input */}
+                  <div>
+                    <label htmlFor="target-deadline" className="block text-xs font-medium text-ink mb-1">
+                      Target deadline <span className="font-normal text-ink-muted">(optional)</span>
+                    </label>
+                    <input
+                      id="target-deadline"
+                      type="date"
+                      value={deadline}
+                      onChange={(e) => setDeadline(e.target.value)}
+                      className="w-full rounded-[var(--radius-md)] border border-border bg-surface px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
+                    />
+                  </div>
+
+                  {/* Postings */}
+                  <div className="space-y-3 pt-2 border-t border-border">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-medium text-ink">Job postings ({postings.length}/{MAX_POSTINGS})</span>
+                      {postings.length < MAX_POSTINGS && (
+                        <button
+                          type="button"
+                          onClick={addPosting}
+                          className="text-xs font-semibold text-accent hover:underline"
+                        >
+                          + Add posting
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="space-y-3">
+                      {postings.map((p, idx) => (
+                        <div key={p.id} className="rounded-[var(--radius-md)] border border-border bg-surface-muted p-3 space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[12px] font-semibold text-ink">Posting {idx + 1}</span>
+                            {postings.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => removePosting(p.id)}
+                                className="text-[11px] text-danger hover:underline"
+                              >
+                                Remove
+                              </button>
+                            )}
+                          </div>
+                          <textarea
+                            rows={3}
+                            value={p.text}
+                            onChange={(e) => updatePosting(p.id, 'text', e.target.value)}
+                            placeholder="Paste job description text & requirements..."
+                            className="w-full rounded-[var(--radius-sm)] border border-border bg-surface p-2 text-[13px] text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+                          />
+                          <input
+                            type="url"
+                            value={p.url}
+                            onChange={(e) => updatePosting(p.id, 'url', e.target.value)}
+                            placeholder="Optional public posting URL"
+                            className="w-full rounded-[var(--radius-sm)] border border-border bg-surface px-2.5 py-1 text-[12px] text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Bottom bar */}
+              <div className="flex items-center justify-between pt-4 border-t border-border">
+                <button
+                  type="button"
+                  onClick={onSwitchProvider}
+                  className="btn-secondary"
+                >
+                  Switch provider
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingStep1}
+                  className="btn-primary"
+                >
+                  {submittingStep1 ? 'Analyzing route...' : 'Map my skill gaps'}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      )}
+
+      {/* Step 2: Skills Review Area */}
       {step === 2 && !planJobId && (
-        <div className="space-y-5">
+        <>
+          <div className="max-w-[1080px] mx-auto px-5 lg:px-8 py-7 space-y-6 anim-poster-enter">
           {step2Error && (
             <Banner
               tone="error"
@@ -1228,7 +1301,7 @@ export function OnboardingView({
                 <button
                   type="button"
                   onClick={() => void loadStep2Data()}
-                  className="rounded-[8px] border border-danger bg-surface px-3 py-1 text-[12px] font-medium text-danger hover:bg-danger-soft transition-colors"
+                  className="btn-secondary !min-h-[28px] !text-xs !py-0 !px-2"
                 >
                   Retry
                 </button>
@@ -1239,29 +1312,18 @@ export function OnboardingView({
           )}
 
           {loadingStep2 && !hasLoadedStep2 ? (
-            <div className="rounded-[12px] border border-line bg-surface p-6 text-sm text-ink-muted">
+            <div className="card-paper p-8 text-center text-ink-muted">
               Loading extracted requirements and skills…
             </div>
           ) : (
             <>
               <MarketNote />
 
-              {/* What your target jobs ask for */}
+              {/* Decoded postings cards */}
               {decodedPostings.length > 0 && (
-                <section
-                  aria-labelledby="target-jobs-heading"
-                  className="space-y-3 rounded-[12px] border border-line bg-surface p-5"
-                >
-                  <div className="space-y-0.5">
-                    <h2 id="target-jobs-heading" className="text-base font-medium text-ink">
-                      What your target jobs ask for
-                    </h2>
-                    <p className="text-xs text-ink-muted">
-                      Extracted directly from the postings you shared.
-                    </p>
-                  </div>
-
-                  <div className="space-y-3">
+                <div className="space-y-3">
+                  <h2 className="type-h3 text-ink">What your target jobs ask for</h2>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {decodedPostings.map((posting, idx) => {
                       const mustItems = posting.items.filter(
                         (it) => it.requirement.kind === 'must',
@@ -1281,139 +1343,112 @@ export function OnboardingView({
                       return (
                         <div
                           key={posting.posting_id || idx}
-                          className="space-y-3 rounded-[8px] bg-raised p-3.5"
+                          className="card-paper p-5 space-y-3"
                         >
                           <div>
-                            <h3 className="font-sans text-sm font-semibold text-ink">
+                            <h3 className="text-base font-semibold text-ink">
                               {posting.title || `Posting ${idx + 1}`}
-                              {posting.company ? (
-                                <span className="font-normal text-ink-muted">
-                                  {' '}
-                                  · {posting.company}
-                                </span>
-                              ) : null}
+                              {posting.company && (
+                                <span className="font-normal text-ink-muted"> · {posting.company}</span>
+                              )}
                             </h3>
                           </div>
 
                           {gateNames.length > 0 && (
                             <Banner tone="warning">
-                              <span className="font-medium">{GAP_LABEL.gate}: </span>
+                              <span className="font-semibold">{GAP_LABEL.gate}: </span>
                               {gateNames.join(', ')}
                             </Banner>
                           )}
 
-                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                            <div className="space-y-1.5">
-                              <p className="text-[12px] font-medium text-ink-muted">
-                                Must-haves ({mustItems.length})
-                              </p>
-                              {mustItems.length === 0 ? (
-                                <p className="text-[12px] text-ink-muted">None listed.</p>
-                              ) : (
-                                <ul className="space-y-1 text-xs text-ink">
-                                  {mustItems.map((it, itemIdx) => (
-                                    <li
-                                      key={`${it.requirement.skill_id}-${itemIdx}`}
-                                      className="flex flex-wrap items-center gap-1.5"
-                                    >
-                                      <span>{it.requirement.name}</span>
-                                      {it.gap_type === 'gate' && (
-                                        <Tag tone="rose">{GAP_LABEL.gate}</Tag>
-                                      )}
-                                    </li>
-                                  ))}
-                                </ul>
-                              )}
+                          <div className="space-y-2 text-xs">
+                            <p className="font-semibold text-ink-muted">Must-haves ({mustItems.length})</p>
+                            <div className="flex flex-wrap gap-1.5">
+                              {mustItems.map((it, itemIdx) => (
+                                <span key={`${it.requirement.skill_id}-${itemIdx}`} className="bg-surface-muted text-ink border border-border rounded-[var(--radius-sm)] px-2 py-0.5">
+                                  {it.requirement.name}
+                                </span>
+                              ))}
                             </div>
-
-                            <div className="space-y-1.5">
-                              <p className="text-[12px] font-medium text-ink-muted">
-                                Nice-to-haves ({niceItems.length})
-                              </p>
-                              {niceItems.length === 0 ? (
-                                <p className="text-[12px] text-ink-muted">None listed.</p>
-                              ) : (
-                                <ul className="space-y-1 text-xs text-ink-muted">
+                            {niceItems.length > 0 && (
+                              <>
+                                <p className="font-semibold text-ink-muted pt-1">Nice-to-haves ({niceItems.length})</p>
+                                <div className="flex flex-wrap gap-1.5">
                                   {niceItems.map((it, itemIdx) => (
-                                    <li
-                                      key={`${it.requirement.skill_id}-${itemIdx}`}
-                                      className="flex flex-wrap items-center gap-1.5"
-                                    >
-                                      <span>{it.requirement.name}</span>
-                                      {it.gap_type === 'gate' && (
-                                        <Tag tone="rose">{GAP_LABEL.gate}</Tag>
-                                      )}
-                                    </li>
+                                    <span key={`${it.requirement.skill_id}-${itemIdx}`} className="bg-surface-muted text-ink-muted border border-border rounded-[var(--radius-sm)] px-2 py-0.5">
+                                      {it.requirement.name}
+                                    </span>
                                   ))}
-                                </ul>
-                              )}
-                            </div>
+                                </div>
+                              </>
+                            )}
                           </div>
                         </div>
                       );
                     })}
                   </div>
-                </section>
+                </div>
               )}
 
-              {/* Skills grouped with 3-way segmented control */}
-              <section
-                aria-labelledby="skills-group-heading"
-                className="space-y-4 rounded-[12px] border border-line bg-surface p-5"
-              >
-                <div className="space-y-1">
-                  <h2 id="skills-group-heading" className="font-serif text-[18px] font-medium text-ink">
-                    Asked by your target jobs ({askedSkills.length})
+              {/* Skills Grid */}
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h2 className="type-h2 text-ink">
+                    Target skills ({askedSkills.length})
                   </h2>
-                  <p className="text-[13px] leading-relaxed text-ink-secondary">
-                    Mark what you already know. Your plan skips what you&apos;re confident in; you
-                    can prove it later with Test out.
+                  <p className="text-[13px] text-ink-muted">
+                    Toggle your current level for each skill
                   </p>
                 </div>
 
                 {skills.length === 0 && !step2Error ? (
-                  <p className="py-3 text-[14px] text-ink-muted">
+                  <p className="card-paper p-6 text-center text-ink-muted">
                     No skills extracted yet. Go back to Step 1 to add your background and postings.
                   </p>
                 ) : askedSkills.length > 0 ? (
-                  <div className="divide-y divide-line">
-                    {askedSkills.map((skill) => renderSkillRow(skill))}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {askedSkills.map(renderSkillCard)}
                   </div>
                 ) : null}
 
                 {otherSkills.length > 0 && (
-                  <div className="space-y-2 border-t border-line pt-4">
-                    <h3 className="font-sans text-[12px] font-medium text-ink-muted">
+                  <div className="space-y-3 pt-6 border-t border-border">
+                    <h3 className="type-h3 text-ink-muted">
                       Also from your background ({otherSkills.length})
                     </h3>
-                    <div className="divide-y divide-line">
-                      {otherSkills.map((skill) => renderSkillRow(skill))}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {otherSkills.map(renderSkillCard)}
                     </div>
                   </div>
                 )}
-              </section>
+              </div>
             </>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={() => setStep(1)}
-              className="rounded-[8px] border border-line bg-surface px-3.5 py-2 text-sm font-medium text-ink hover:bg-raised"
-            >
-              Back to Step 1
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleBuildPlan()}
-              disabled={buildingPlan || (loadingStep2 && !hasLoadedStep2)}
-              className="rounded-[8px] bg-accent px-4 py-2 text-[14px] font-medium text-on-accent hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              {buildingPlan ? 'Starting...' : 'Build my plan'}
-            </button>
           </div>
-        </div>
+
+          {/* Full-bleed sticky bottom action bar */}
+          <div className="sticky bottom-0 z-20 bg-surface border-t border-border">
+            <div className="max-w-[1080px] mx-auto px-5 lg:px-8 py-4 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => setStep(1)}
+                className="btn-secondary"
+              >
+                Back to inputs
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleBuildPlan()}
+                disabled={buildingPlan || (loadingStep2 && !hasLoadedStep2)}
+                className="btn-primary"
+              >
+                {buildingPlan ? 'Building...' : 'Build my learning trail'}
+              </button>
+            </div>
+          </div>
+        </>
       )}
-    </section>
+    </div>
   );
 }

@@ -20,15 +20,14 @@ import {
   type TargetJob,
 } from '../api/types';
 import { Banner } from '../components/Banner';
-import { JobProgress } from '../components/JobProgress';
-import { Modal } from '../components/Modal';
+import { TrailPattern } from '../components/brand/TrailPattern';
 import { FitMeter } from '../components/FitMeter';
-import { Tag } from '../components/Tag';
-import {
-  applicationStatusTone,
-  gapTypeTone,
-} from '../components/tagTones';
-import { GAP_LABEL, PROOF_LABEL, formatDay } from '../lib/labels';
+import { JobProgress } from '../components/JobProgress';
+import { MarketNote } from '../components/MarketNote';
+import { Modal } from '../components/Modal';
+import { ProofStamp, Tag } from '../components/Tag';
+import { applicationStatusTone, gapTypeTone } from '../components/tagTones';
+import { GAP_LABEL, formatDay } from '../lib/labels';
 import { loadDraft, navigate, saveDraft } from '../lib/router';
 
 interface JobsViewProps {
@@ -61,12 +60,19 @@ interface TargetJobCardProps {
   onSwitchProvider: () => void;
 }
 
-function TargetJobCard({ target, onRefresh, onSwitchProvider, defaultExpanded = false }: TargetJobCardProps) {
+function TargetJobCard({
+  target,
+  onRefresh,
+  onSwitchProvider,
+  defaultExpanded = false,
+}: TargetJobCardProps) {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [showApplicationForm, setShowApplicationForm] = useState(Boolean(target.application));
 
   // Application form state
-  const [status, setStatus] = useState<ApplicationStatus>(target.application?.status ?? 'saved');
+  const [status, setStatus] = useState<ApplicationStatus>(
+    target.application?.status ?? 'saved',
+  );
   const [appliedOn, setAppliedOn] = useState(target.application?.applied_on ?? '');
   const [notes, setNotes] = useState(target.application?.notes ?? '');
   const [topics, setTopics] = useState<string[]>(target.application?.topics ?? []);
@@ -211,424 +217,434 @@ function TargetJobCard({ target, onRefresh, onSwitchProvider, defaultExpanded = 
   );
 
   const unprovenMustHaves = (decoded?.items ?? [])
-    .filter((it) => it.requirement.kind === 'must' && (it.gap_type !== 'met' || it.proof === 'self_assessed'))
+    .filter(
+      (it) =>
+        it.requirement.kind === 'must' &&
+        (it.gap_type !== 'met' || it.proof === 'self_assessed'),
+    )
     .map((it) => it.requirement.name);
 
   return (
-    <article className="space-y-4 rounded-[12px] border border-line bg-surface p-5 text-ink">
-      {/* Top summary row: Title, company, stage pill, match line, fit bar */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-serif text-[22px] font-normal leading-tight text-ink">
-              {target.title || 'Saved posting'}
-              {target.company ? ` · ${target.company}` : ''}
-            </h3>
-            {target.application ? (
-              <Tag tone={applicationStatusTone(target.application.status)}>
-                {APPLICATION_STATUS_LABELS[target.application.status]}
-              </Tag>
-            ) : null}
+    <article className="card-paper overflow-hidden text-ink">
+      {/* Bold FitMeter Field Header */}
+      {mustTotal > 0 ? (
+        <FitMeter
+          fitPercent={fitPct}
+          provenCount={mustDefended}
+          totalMust={mustTotal}
+          missingSkills={unprovenMustHaves}
+        />
+      ) : (
+        <div className="flex min-h-[44px] items-center justify-between border-b border-border bg-surface-muted px-5 py-2 text-[13px] font-medium text-ink-muted">
+          <span>
+            {target.status === 'decoding'
+              ? 'Decoding requirements…'
+              : 'No must-have requirements parsed yet'}
+          </span>
+        </div>
+      )}
+
+      <div className="space-y-4 p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="type-h3 text-ink">
+                {target.title || 'Saved posting'}
+                {target.company ? ` · ${target.company}` : ''}
+              </h3>
+              {target.application ? (
+                <Tag tone={applicationStatusTone(target.application.status)}>
+                  {APPLICATION_STATUS_LABELS[target.application.status]}
+                </Tag>
+              ) : null}
+            </div>
+
+            {decoded?.match_line && (
+              <p className="text-[14px] text-ink-muted">{decoded.match_line}</p>
+            )}
           </div>
 
-          {decoded?.match_line && (
-            <p className="text-xs text-ink-muted">{decoded.match_line}</p>
-          )}
-        </div>
-
-        <div className="flex w-full flex-col items-stretch gap-3 sm:w-[380px] sm:shrink-0">
-          {mustTotal > 0 && (
-            <FitMeter
-              fitPercent={fitPct}
-              provenCount={mustDefended}
-              totalMust={mustTotal}
-              missingSkills={unprovenMustHaves}
-            />
-          )}
           <button
             type="button"
             onClick={() => setExpanded((v) => !v)}
-            className="self-end text-xs font-medium text-ink-muted hover:text-ink"
+            className="btn-secondary min-h-[36px] shrink-0 px-3 text-[13px]"
           >
             {expanded ? 'Hide details' : 'Show details'}
           </button>
         </div>
-      </div>
 
-      {cardError && <Banner tone="error">{cardError}</Banner>}
+        {cardError && <Banner tone="error">{cardError}</Banner>}
 
-      {/* Expandable content: What they ask for / Resume & interview kit / Application */}
-      {expanded && (
-        <div className="space-y-4 border-t border-line pt-4">
-          {/* Section 1: What they ask for */}
-          <section aria-label="What they ask for" className="space-y-3">
-            <h4 className="font-serif text-sm font-medium text-ink">What they ask for</h4>
+        {/* Expandable content */}
+        {expanded && (
+          <div className="space-y-5 border-t border-border pt-4">
+            {/* Section 1: What they ask for */}
+            <section aria-label="What they ask for" className="space-y-3">
+              <h4 className="type-h3 text-ink">What they ask for</h4>
 
-            {decoded && decoded.items.length > 0 ? (
-              <div className="space-y-2 rounded-[8px] bg-raised p-3">
-                <ul className="divide-y divide-line">
-                  {decoded.items.map((item, idx) => (
-                    <li key={idx} className="space-y-1.5 py-2.5 first:pt-0 last:pb-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-sm font-medium text-ink">
-                          {item.requirement.name}
-                        </span>
-                        <Tag tone={item.requirement.kind === 'must' ? 'stone' : 'amber'}>
-                          {item.requirement.kind === 'must' ? 'Must' : 'Nice'}
-                        </Tag>
-                        <Tag tone={gapTypeTone(item.gap_type)}>
-                          {GAP_LABEL[item.gap_type]}
-                        </Tag>
-                        <Tag proofStatus={item.proof}>
-                          {PROOF_LABEL[item.proof]}
-                        </Tag>
-                      </div>
-
-                      {!item.requirement.quote && (
-                        <p className="text-[12px] text-ink-muted">
-                          Inferred from the role; not quoted in the posting.
-                        </p>
-                      )}
-
-                      {item.requirement.quote && (
-                        <p className="text-[13px] leading-relaxed text-ink-secondary">
-                          “{item.requirement.quote}”{' '}
-                          <span className="text-[11px] text-ink-muted">
-                            {item.quote_verified ? '(verified quote)' : '(paraphrased)'}
+              {decoded && decoded.items.length > 0 ? (
+                <div className="space-y-3 rounded-[var(--radius-md)] border border-border bg-surface-muted p-4">
+                  <ul className="divide-y divide-border">
+                    {decoded.items.map((item, idx) => (
+                      <li key={idx} className="space-y-2 py-3 first:pt-0 last:pb-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[14px] font-semibold text-ink">
+                            {item.requirement.name}
                           </span>
-                        </p>
-                      )}
-
-                      {item.gap_type === 'unproven_claim' && (!item.module_ids || item.module_ids.length === 0) && (
-                        <div className="text-[12px] text-ink-muted">
-                          <button
-                            type="button"
-                            onClick={() => navigate('plan')}
-                            className="font-medium text-ink underline decoration-line underline-offset-2 hover:text-ink-secondary"
-                          >
-                            Prove it with a quick Test out →
-                          </button>
+                          <Tag tone={item.requirement.kind === 'must' ? 'stone' : 'amber'}>
+                            {item.requirement.kind === 'must' ? 'Must' : 'Nice'}
+                          </Tag>
+                          <Tag tone={gapTypeTone(item.gap_type)}>
+                            {GAP_LABEL[item.gap_type]}
+                          </Tag>
+                          <ProofStamp status={item.proof} size="sm" />
                         </div>
-                      )}
 
-                      {item.module_ids && item.module_ids.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-1 text-[12px] text-ink-muted">
-                          <span>In your plan:</span>
-                          <button
-                            type="button"
-                            onClick={() => navigate('plan')}
-                            className="font-medium text-ink underline decoration-line underline-offset-2 hover:text-ink-secondary"
-                          >
-                            View module in plan →
-                          </button>
-                        </div>
-                      )}
-                    </li>
-                  ))}
-                </ul>
+                        {!item.requirement.quote && (
+                          <p className="text-[12px] text-ink-muted">
+                            Inferred from the role; not quoted in the posting.
+                          </p>
+                        )}
 
-                {decoded.gates && decoded.gates.length > 0 && (
-                  <div className="mt-2 rounded-[8px] border-l-2 border-warn bg-warn-soft p-3 text-[13px] text-warn">
-                    <span className="font-medium">Hard requirements (license or years of experience): </span>
-                    {decoded.gates.join(', ')}
-                  </div>
-                )}
+                        {item.requirement.quote && (
+                          <p className="text-[13px] leading-relaxed text-ink">
+                            “{item.requirement.quote}”{' '}
+                            <span className="text-[12px] text-ink-muted">
+                              {item.quote_verified ? '(verified quote)' : '(paraphrased)'}
+                            </span>
+                          </p>
+                        )}
 
-                {wordsToUse.length > 0 && (
-                  <div className="space-y-1 border-t border-line pt-2">
-                    <p className="text-[12px] font-medium text-ink-muted">
-                      Words to use
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {wordsToUse.map((phrase) => (
-                        <Tag key={phrase} tone="stone">
-                          {phrase}
-                        </Tag>
-                      ))}
+                        {item.gap_type === 'unproven_claim' &&
+                          (!item.module_ids || item.module_ids.length === 0) && (
+                            <div className="text-[13px]">
+                              <button
+                                type="button"
+                                onClick={() => navigate('plan')}
+                                className="cursor-pointer font-medium text-accent underline underline-offset-2 hover:text-accent-hover"
+                              >
+                                Prove it with a quick Test out →
+                              </button>
+                            </div>
+                          )}
+
+                        {item.module_ids && item.module_ids.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5 text-[13px] text-ink-muted">
+                            <span>In your plan:</span>
+                            <button
+                              type="button"
+                              onClick={() => navigate('plan')}
+                              className="cursor-pointer font-medium text-ink underline decoration-border-strong underline-offset-2 hover:text-accent"
+                            >
+                              View module in plan →
+                            </button>
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+
+                  {decoded.gates && decoded.gates.length > 0 && (
+                    <div className="rounded-[var(--radius-sm)] border-l-4 border-warning bg-warning-bg p-3 text-[13px] text-warning-ink">
+                      <span className="font-semibold">
+                        Hard requirements (license or years of experience):{' '}
+                      </span>
+                      {decoded.gates.join(', ')}
                     </div>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <p className="text-xs text-ink-muted">No decoded requirements available yet.</p>
-            )}
-          </section>
+                  )}
 
-          {/* Section 2: Resume & interview kit */}
-          <section
-            aria-label="Resume and interview kit"
-            className="space-y-3 rounded-[8px] bg-raised p-3"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h4 className="font-serif text-sm font-medium text-ink">
-                  Resume & interview kit
-                </h4>
-                <p className="text-xs text-ink-muted">
-                  Grounded strictly in your Defended and Artifact-backed proof.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => void handleGenerateKit()}
-                disabled={generatingKit || Boolean(kitJobId)}
-                className="rounded-[8px] bg-accent px-3 py-1.5 text-[13px] font-medium text-on-accent hover:opacity-90 disabled:opacity-45"
-              >
-                {generatingKit
-                  ? 'Starting...'
-                  : kit
-                    ? 'Regenerate kit'
-                    : 'Generate positioning kit'}
-              </button>
-            </div>
-
-            {kitJobId && (
-              <JobProgress
-                jobId={kitJobId}
-                title="Drafting resume bullets and talking points"
-                onDone={(job) => void handleKitJobDone(job)}
-                onSwitchProvider={onSwitchProvider}
-              />
-            )}
-
-            {kitLoading && !kit && (
-              <p className="text-xs text-ink-muted">Checking for positioning kit...</p>
-            )}
-
-            {!kitLoading && !kit && !kitJobId && (
-              <div className="space-y-2 text-xs text-ink-muted">
-                <p>
-                  No positioning kit generated yet. Generate evidence-backed talking points and
-                  tailored resume bullets.
-                </p>
-                {unprovenMustHaves.length > 0 && (
-                  <div className="rounded-[8px] bg-raised p-2.5 text-ink-muted">
-                    <p className="font-medium text-ink">
-                      Must-haves still unproven for this posting:
-                    </p>
-                    <p className="mt-0.5">{unprovenMustHaves.join(', ')}</p>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {kit && (
-              <div className="space-y-3 border-t border-line pt-3">
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-[12px] font-medium text-ink-muted">
-                      Resume bullets
-                    </p>
-                    {kit.resume_bullets.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyBullets()}
-                        className="text-[12px] text-ink-muted underline hover:text-ink"
-                      >
-                        {copiedBullets ? 'Copied' : 'Copy bullets'}
-                      </button>
-                    )}
-                  </div>
-                  {kit.resume_bullets.length > 0 ? (
-                    <ul className="list-disc space-y-1 pl-4 text-[13px] leading-relaxed text-ink">
-                      {kit.resume_bullets.map((bullet, idx) => (
-                        <li key={idx}>{bullet}</li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="text-[12px] text-ink-muted">
-                      Defend more blocks to unlock evidence-backed resume bullets.
-                    </p>
+                  {wordsToUse.length > 0 && (
+                    <div className="space-y-1.5 border-t border-border pt-3">
+                      <p className="text-[12px] font-medium text-ink-muted">Words to use</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {wordsToUse.map((phrase) => (
+                          <Tag key={phrase} tone="stone">
+                            {phrase}
+                          </Tag>
+                        ))}
+                      </div>
+                    </div>
                   )}
                 </div>
+              ) : (
+                <p className="text-[13px] text-ink-muted">
+                  No decoded requirements available yet.
+                </p>
+              )}
+            </section>
 
-                <div className="space-y-1.5 border-t border-line pt-2">
-                  <p className="text-[12px] font-medium text-ink-muted">
-                    Talking points
+            {/* Section 2: Resume & interview kit */}
+            <section
+              aria-label="Resume and interview kit"
+              className="space-y-3 rounded-[var(--radius-md)] border border-border bg-surface-muted p-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="type-h3 text-ink">Resume &amp; interview kit</h4>
+                  <p className="text-[13px] text-ink-muted">
+                    Grounded strictly in your Defended and Artifact-backed proof.
                   </p>
-                  {kit.talking_points.length > 0 ? (
-                    <ul className="list-disc space-y-1 pl-4 text-[13px] leading-relaxed text-ink">
-                      {kit.talking_points.map((point, idx) => (
-                        <li key={idx}>{point}</li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="text-[12px] text-ink-muted">No talking points generated yet.</p>
-                  )}
                 </div>
 
-                {kit.words_to_use.length > 0 && (
-                  <div className="space-y-1 border-t border-line pt-2">
-                    <p className="text-[12px] font-medium text-ink-muted">
-                      Words to use
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {kit.words_to_use.map((phrase) => (
-                        <Tag key={phrase} tone="stone">
-                          {phrase}
-                        </Tag>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-          </section>
-
-          {/* Section 3: Application (collapsed until Track application) */}
-          <section aria-label="Application tracking" className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h4 className="font-serif text-sm font-medium text-ink">Application</h4>
-              {!showApplicationForm && (
                 <button
                   type="button"
-                  onClick={() => setShowApplicationForm(true)}
-                  className="rounded-[8px] border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:bg-raised"
+                  onClick={() => void handleGenerateKit()}
+                  disabled={generatingKit || Boolean(kitJobId)}
+                  className="btn-primary min-h-[38px] px-3.5 text-[13px]"
                 >
-                  Track application
+                  {generatingKit
+                    ? 'Starting...'
+                    : kit
+                      ? 'Regenerate kit'
+                      : 'Generate positioning kit'}
                 </button>
+              </div>
+
+              {kitJobId && (
+                <JobProgress
+                  jobId={kitJobId}
+                  title="Drafting resume bullets and talking points"
+                  onDone={(job) => void handleKitJobDone(job)}
+                  onSwitchProvider={onSwitchProvider}
+                />
               )}
-            </div>
 
-            {appMessage && <Banner tone="success">{appMessage}</Banner>}
+              {kitLoading && !kit && (
+                <p className="text-[13px] text-ink-muted">Checking for positioning kit...</p>
+              )}
 
-            {showApplicationForm && (
-              <form
-                onSubmit={(e) => void handleTrackOrSave(e)}
-                className="space-y-3 rounded-[8px] bg-raised p-3"
-              >
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div>
-                    <label
-                      htmlFor={`app-status-${target.posting_id}`}
-                      className="block text-xs font-medium text-ink-muted"
-                    >
-                      Pipeline stage
-                    </label>
-                    <select
-                      id={`app-status-${target.posting_id}`}
-                      value={status}
-                      onChange={(e) => setStatus(e.target.value as ApplicationStatus)}
-                      className="mt-1 w-full rounded-[8px] border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
-                    >
-                      {PIPELINE_STATUSES.map((st) => (
-                        <option key={st} value={st}>
-                          {APPLICATION_STATUS_LABELS[st]}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor={`app-date-${target.posting_id}`}
-                      className="block text-xs font-medium text-ink-muted"
-                    >
-                      Applied on
-                    </label>
-                    <input
-                      id={`app-date-${target.posting_id}`}
-                      type="date"
-                      value={appliedOn}
-                      onChange={(e) => setAppliedOn(e.target.value)}
-                      className="mt-1 w-full rounded-[8px] border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor={`app-topic-${target.posting_id}`}
-                    className="block text-xs font-medium text-ink-muted"
-                  >
-                    Topics that came up (screens / interviews)
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      id={`app-topic-${target.posting_id}`}
-                      type="text"
-                      value={topicInput}
-                      onChange={(e) => setTopicInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          handleAddTopic();
-                        }
-                      }}
-                      placeholder="e.g. system design, SQL joins"
-                      className="min-w-0 flex-1 rounded-[8px] border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleAddTopic}
-                      className="rounded-[8px] border border-line bg-surface px-3 py-2 text-xs font-medium text-ink hover:bg-raised"
-                    >
-                      Add
-                    </button>
-                  </div>
-                  {topics.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {topics.map((topic) => (
-                        <span
-                          key={topic}
-                          className="inline-flex items-center gap-1 rounded-[4px] border border-line bg-surface px-2 py-0.5 text-[12px] text-ink"
-                        >
-                          {topic}
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveTopic(topic)}
-                            aria-label={`Remove topic ${topic}`}
-                            className="ml-0.5 text-ink-faint hover:text-ink"
-                          >
-                            ×
-                          </button>
-                        </span>
-                      ))}
+              {!kitLoading && !kit && !kitJobId && (
+                <div className="space-y-2 text-[13px] text-ink-muted">
+                  <p>
+                    No positioning kit generated yet. Generate evidence-backed talking points and
+                    tailored resume bullets.
+                  </p>
+                  {unprovenMustHaves.length > 0 && (
+                    <div className="rounded-[var(--radius-sm)] border border-border bg-surface p-3 text-ink-muted">
+                      <p className="font-semibold text-ink">
+                        Must-haves still unproven for this posting:
+                      </p>
+                      <p className="mt-0.5">{unprovenMustHaves.join(', ')}</p>
                     </div>
                   )}
                 </div>
+              )}
 
-                <div>
-                  <label
-                    htmlFor={`app-notes-${target.posting_id}`}
-                    className="block text-xs font-medium text-ink-muted"
-                  >
-                    Notes
-                  </label>
-                  <textarea
-                    id={`app-notes-${target.posting_id}`}
-                    rows={2}
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Recruiter feedback, interview timeline, or prep notes."
-                    className="mt-1 w-full rounded-[8px] border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
-                  />
+              {kit && (
+                <div className="space-y-3 border-t border-border pt-3">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[13px] font-semibold text-ink-muted">Resume bullets</p>
+                      {kit.resume_bullets.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyBullets()}
+                          className="cursor-pointer text-[13px] font-medium text-accent underline underline-offset-2 hover:text-accent-hover"
+                        >
+                          {copiedBullets ? 'Copied' : 'Copy bullets'}
+                        </button>
+                      )}
+                    </div>
+                    {kit.resume_bullets.length > 0 ? (
+                      <ul className="list-disc space-y-1 pl-4 text-[14px] leading-relaxed text-ink">
+                        {kit.resume_bullets.map((bullet, idx) => (
+                          <li key={idx}>{bullet}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-[13px] text-ink-muted">
+                        Defend more blocks to unlock evidence-backed resume bullets.
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5 border-t border-border pt-3">
+                    <p className="text-[13px] font-semibold text-ink-muted">Talking points</p>
+                    {kit.talking_points.length > 0 ? (
+                      <ul className="list-disc space-y-1 pl-4 text-[14px] leading-relaxed text-ink">
+                        {kit.talking_points.map((point, idx) => (
+                          <li key={idx}>{point}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-[13px] text-ink-muted">No talking points generated yet.</p>
+                    )}
+                  </div>
+
+                  {kit.words_to_use.length > 0 && (
+                    <div className="space-y-1.5 border-t border-border pt-3">
+                      <p className="text-[13px] font-semibold text-ink-muted">Words to use</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {kit.words_to_use.map((phrase) => (
+                          <Tag key={phrase} tone="stone">
+                            {phrase}
+                          </Tag>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
+              )}
+            </section>
 
-                <div className="flex justify-end gap-2">
+            {/* Section 3: Application */}
+            <section aria-label="Application tracking" className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="type-h3 text-ink">Application</h4>
+                {!showApplicationForm && (
                   <button
-                    type="submit"
-                    disabled={savingApp}
-                    className="rounded-[8px] bg-accent px-3.5 py-1.5 text-xs font-medium text-on-accent hover:opacity-90 disabled:opacity-45"
+                    type="button"
+                    onClick={() => setShowApplicationForm(true)}
+                    className="btn-secondary min-h-[34px] px-3 text-[13px]"
                   >
-                    {savingApp
-                      ? 'Saving...'
-                      : target.application
-                        ? 'Save application'
-                        : 'Track application'}
+                    Track application
                   </button>
-                </div>
-              </form>
-            )}
-          </section>
-        </div>
-      )}
+                )}
+              </div>
+
+              {appMessage && <Banner tone="success">{appMessage}</Banner>}
+
+              {showApplicationForm && (
+                <form
+                  onSubmit={(e) => void handleTrackOrSave(e)}
+                  className="space-y-3 rounded-[var(--radius-md)] border border-border bg-surface-muted p-4"
+                >
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor={`app-status-${target.posting_id}`}
+                        className="block text-[13px] font-medium text-ink-muted"
+                      >
+                        Pipeline stage
+                      </label>
+                      <select
+                        id={`app-status-${target.posting_id}`}
+                        value={status}
+                        onChange={(e) => setStatus(e.target.value as ApplicationStatus)}
+                        className="mt-1 w-full rounded-[var(--radius-md)] border border-border-strong bg-surface px-3 py-2 text-[14px] text-ink focus:border-accent focus:outline-none"
+                      >
+                        {PIPELINE_STATUSES.map((st) => (
+                          <option key={st} value={st}>
+                            {APPLICATION_STATUS_LABELS[st]}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor={`app-date-${target.posting_id}`}
+                        className="block text-[13px] font-medium text-ink-muted"
+                      >
+                        Applied on
+                      </label>
+                      <input
+                        id={`app-date-${target.posting_id}`}
+                        type="date"
+                        value={appliedOn}
+                        onChange={(e) => setAppliedOn(e.target.value)}
+                        className="mt-1 w-full rounded-[var(--radius-md)] border border-border-strong bg-surface px-3 py-2 text-[14px] text-ink focus:border-accent focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor={`app-topic-${target.posting_id}`}
+                      className="block text-[13px] font-medium text-ink-muted"
+                    >
+                      Topics that came up (screens / interviews)
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        id={`app-topic-${target.posting_id}`}
+                        type="text"
+                        value={topicInput}
+                        onChange={(e) => setTopicInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddTopic();
+                          }
+                        }}
+                        placeholder="e.g. system design, SQL joins"
+                        className="min-w-0 flex-1 rounded-[var(--radius-md)] border border-border-strong bg-surface px-3 py-2 text-[14px] text-ink placeholder:text-ink-muted/70 focus:border-accent focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddTopic}
+                        className="btn-secondary min-h-[38px] px-3.5 text-[13px]"
+                      >
+                        Add
+                      </button>
+                    </div>
+                    {topics.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {topics.map((topic) => (
+                          <span
+                            key={topic}
+                            className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-border bg-surface px-2.5 py-0.5 text-[12px] text-ink"
+                          >
+                            {topic}
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveTopic(topic)}
+                              aria-label={`Remove topic ${topic}`}
+                              className="ml-0.5 cursor-pointer text-ink-muted hover:text-ink"
+                            >
+                              ×
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor={`app-notes-${target.posting_id}`}
+                      className="block text-[13px] font-medium text-ink-muted"
+                    >
+                      Notes
+                    </label>
+                    <textarea
+                      id={`app-notes-${target.posting_id}`}
+                      rows={2}
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      placeholder="Recruiter feedback, interview timeline, or prep notes."
+                      className="mt-1 w-full rounded-[var(--radius-md)] border border-border-strong bg-surface px-3 py-2 text-[14px] text-ink placeholder:text-ink-muted/70 focus:border-accent focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="submit"
+                      disabled={savingApp}
+                      className="btn-primary min-h-[38px] px-4 text-[13px]"
+                    >
+                      {savingApp
+                        ? 'Saving...'
+                        : target.application
+                          ? 'Save application'
+                          : 'Track application'}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </section>
+          </div>
+        )}
+      </div>
     </article>
   );
 }
 
-export function JobsView({ planVersion, onOpenUpdates, onSwitchProvider }: JobsViewProps) {
+export function JobsView({
+  planVersion,
+  onOpenUpdates,
+  onSwitchProvider,
+}: JobsViewProps) {
   const [targets, setTargets] = useState<TargetJob[]>([]);
   const [advisories, setAdvisories] = useState<Advisory[]>([]);
   const [loading, setLoading] = useState(true);
@@ -639,15 +655,15 @@ export function JobsView({ planVersion, onOpenUpdates, onSwitchProvider }: JobsV
   const [statusFilter, setStatusFilter] = useState<ApplicationStatus | 'all'>('all');
   const [dismissingId, setDismissingId] = useState<string | null>(null);
 
-  // Add target job modal state & drafts
   const [showAddModal, setShowAddModal] = useState(false);
   const [newTitle, setNewTitle] = useState(() => loadDraft('jobs_new_posting_title', ''));
-  const [newCompany, setNewCompany] = useState(() => loadDraft('jobs_new_posting_company', ''));
+  const [newCompany, setNewCompany] = useState(() =>
+    loadDraft('jobs_new_posting_company', ''),
+  );
   const [newUrl, setNewUrl] = useState(() => loadDraft('jobs_new_posting_url', ''));
   const [newText, setNewText] = useState(() => loadDraft('jobs_new_posting_text', ''));
   const [addingPosting, setAddingPosting] = useState(false);
 
-  // JobProgress state for newly added posting
   const [readingJobId, setReadingJobId] = useState<string | null>(null);
 
   const loadJobs = useCallback(async () => {
@@ -704,7 +720,6 @@ export function JobsView({ planVersion, onOpenUpdates, onSwitchProvider }: JobsV
         text: newText.trim() || undefined,
       });
 
-      // Clear form and drafts
       setNewTitle('');
       setNewCompany('');
       setNewUrl('');
@@ -715,7 +730,6 @@ export function JobsView({ planVersion, onOpenUpdates, onSwitchProvider }: JobsV
       saveDraft('jobs_new_posting_text', '');
       setShowAddModal(false);
 
-      // Start Reading… progress
       setReadingJobId(job.id);
     } catch (err) {
       setError(getErrorMessage(err));
@@ -729,7 +743,6 @@ export function JobsView({ planVersion, onOpenUpdates, onSwitchProvider }: JobsV
       setReadingJobId(null);
       void loadJobs();
 
-      // Check if job created proposals / new skills
       const newSkills = Array.isArray(job.result?.new_skills)
         ? (job.result.new_skills as unknown[])
         : [];
@@ -748,216 +761,268 @@ export function JobsView({ planVersion, onOpenUpdates, onSwitchProvider }: JobsV
 
   const openAdvisories = advisories.filter((a) => !a.dismissed);
 
-  // Filter targets by application status if selected
   const filteredTargets =
     statusFilter === 'all'
       ? targets
       : targets.filter((t) => t.application?.status === statusFilter);
 
+  const decodedTargets = targets.filter(
+    (t) => t.decoded && t.decoded.must_total > 0,
+  );
+  const avgFit =
+    decodedTargets.length > 0
+      ? Math.round(
+          decodedTargets.reduce((sum, t) => {
+            const d = t.decoded!;
+            return sum + (d.must_defended / d.must_total) * 100;
+          }, 0) / decodedTargets.length,
+        )
+      : 0;
+
   return (
-    <section aria-labelledby="jobs-heading" className="space-y-6 text-ink">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <h1 id="jobs-heading" className="font-serif text-2xl font-medium text-ink">
-            Jobs
-          </h1>
-          <p className="text-sm text-ink-muted">
-            Target postings, decoded requirements, interview kit, and application pipeline.
-          </p>
-        </div>
+    <section aria-labelledby="jobs-heading" className="min-h-screen bg-ground text-ink">
+      {/* Hero Moment — Full-bleed Atlas Cobalt Header */}
+      <header className="relative overflow-hidden bg-field-cobalt px-5 py-6 text-on-cobalt lg:px-8 lg:py-7">
+        <TrailPattern
+          variant="contours"
+          tone="cobalt"
+          className="pointer-events-none absolute right-0 bottom-0 h-[210px] w-[300px] opacity-80"
+        />
 
-        <button
-          type="button"
-          onClick={() => setShowAddModal(true)}
-          className="rounded-[8px] bg-accent px-4 py-2 text-[14px] font-medium text-on-accent hover:opacity-90"
-        >
-          + Add target job
-        </button>
-      </header>
+        <div className="relative z-10 mx-auto max-w-[1080px] space-y-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="space-y-1.5">
+              <h1 id="jobs-heading" className="type-h1 text-on-cobalt">
+                Target roles.
+              </h1>
+              <p className="text-[15px] text-on-cobalt-muted">
+                Decoded requirements, resume kits, and your live application pipeline.
+              </p>
+            </div>
 
-      {/* Errors with Retry (no silent empty state) */}
-      {error && (
-        <Banner
-          tone="error"
-          action={
             <button
               type="button"
-              onClick={() => void loadJobs()}
-              className="rounded-[8px] border border-danger bg-surface px-3 py-1 text-[12px] font-medium text-danger hover:bg-danger-soft transition-colors"
+              onClick={() => setShowAddModal(true)}
+              className="btn-primary"
             >
-              Retry
+              + Add target job
             </button>
-          }
-        >
-          {error}
-        </Banner>
-      )}
-
-      {notice && <Banner tone="success">{notice}</Banner>}
-
-      {/* New skills from added posting banner with button calling onOpenUpdates */}
-      {updatesNotice && (
-        <Banner
-          tone="info"
-          action={
-            onOpenUpdates && (
-              <button
-                type="button"
-                onClick={onOpenUpdates}
-                className="rounded-[8px] border border-accent bg-surface px-3 py-1 text-[12px] font-medium text-accent hover:bg-accent-soft transition-colors"
-              >
-                Review in Updates
-              </button>
-            )
-          }
-        >
-          {updatesNotice}
-        </Banner>
-      )}
-
-      {/* Reading… card while addPosting job runs */}
-      {readingJobId && (
-        <div className="space-y-2 rounded-[12px] border border-line bg-surface p-4">
-          <div className="flex items-center gap-2">
-            <span className="font-medium text-ink">Reading…</span>
-            <Tag tone="sky">Adding target job</Tag>
           </div>
-          <JobProgress
-            jobId={readingJobId}
-            title="Analyzing target job requirements"
-            onDone={handlePostingJobDone}
-            onSwitchProvider={onSwitchProvider}
-          />
-        </div>
-      )}
 
-      {/* Advisories with plain action links (navigate) and Dismiss */}
-      {openAdvisories.length > 0 && (
-        <section aria-label="Outcome advisories" className="space-y-2.5">
-          {openAdvisories.map((adv) => (
-            <div
-              key={adv.id}
-              className="flex flex-wrap items-start justify-between gap-3 rounded-[8px] border-l-2 border-warn bg-warn-soft p-4 text-warn"
-            >
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Tag tone="amber">{ADVISORY_ACTION_LABELS[adv.action]}</Tag>
-                  <span className="text-[11px] text-warn">
-                    {formatDay(adv.created_at)}
-                  </span>
-                </div>
-                <p className="text-[13px] leading-relaxed text-ink">{adv.text}</p>
-                {adv.action === 'review_targets' && (
-                  <button
-                    type="button"
-                    onClick={() => navigate('jobs')}
-                    className="text-[12px] font-medium underline text-ink hover:text-ink-secondary"
-                  >
-                    Review target jobs →
-                  </button>
-                )}
-                {(adv.action === 'swap_blocks_to_positioning' ||
-                  adv.action === 'add_interview_prep') && (
-                  <button
-                    type="button"
-                    onClick={() => navigate('plan')}
-                    className="text-[12px] font-medium underline text-ink hover:text-ink-secondary"
-                  >
-                    Review schedule & interview prep in Plan →
-                  </button>
-                )}
+          <div className="flex flex-wrap items-end gap-8 border-t border-field-cobalt-line pt-5">
+            <div>
+              <div className="num-display text-on-cobalt">{avgFit}%</div>
+              <div className="mt-1 text-[13px] text-on-cobalt-muted">
+                average must-have fit
               </div>
-
-              <button
-                type="button"
-                disabled={dismissingId === adv.id}
-                onClick={() => void handleDismissAdvisory(adv.id)}
-                className="shrink-0 rounded-[8px] border border-warn bg-surface px-2.5 py-1 text-[12px] font-medium text-warn hover:bg-warn-soft disabled:opacity-40 transition-colors"
-              >
-                Dismiss
-              </button>
             </div>
-          ))}
-        </section>
-      )}
+            <div>
+              <div className="num-display text-on-cobalt">{targets.length}</div>
+              <div className="mt-1 text-[13px] text-on-cobalt-muted">
+                {targets.length === 1 ? 'tracked role' : 'tracked roles'}
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
 
-      {/* Pipeline stage filter strip */}
-      {targets.length > 0 && (
-        <div
-          className="flex flex-wrap items-center gap-1.5"
-          role="group"
-          aria-label="Filter target jobs by stage"
-        >
-          <button
-            type="button"
-            aria-pressed={statusFilter === 'all'}
-            onClick={() => setStatusFilter('all')}
-            className={`rounded-[4px] border px-2.5 py-1 text-[12px] font-medium transition-colors ${
-              statusFilter === 'all'
-                ? 'border-accent bg-accent text-on-accent'
-                : 'border-line bg-surface text-ink-muted hover:bg-raised hover:text-ink'
-            }`}
-          >
-            All ({targets.length})
-          </button>
-          {PIPELINE_STATUSES.map((st) => {
-            const count = targets.filter((t) => t.application?.status === st).length;
-            if (count === 0 && statusFilter !== st) return null;
-            return (
+      <div className="mx-auto max-w-[1080px] space-y-6 px-5 py-7 lg:px-8">
+        {error && (
+          <Banner
+            tone="error"
+            action={
               <button
-                key={st}
                 type="button"
-                aria-pressed={statusFilter === st}
-                onClick={() => setStatusFilter(st)}
-                className={`rounded-[4px] border px-2.5 py-1 text-[12px] font-medium transition-colors ${
-                  statusFilter === st
-                    ? 'border-accent bg-accent text-on-accent'
-                    : 'border-line bg-surface text-ink-muted hover:bg-raised hover:text-ink'
-                }`}
+                onClick={() => void loadJobs()}
+                className="btn-secondary min-h-[34px] border-danger px-3 text-[12px] text-danger"
               >
-                {APPLICATION_STATUS_LABELS[st]} ({count})
+                Retry
               </button>
-            );
-          })}
-        </div>
-      )}
+            }
+          >
+            {error}
+          </Banner>
+        )}
 
-      {/* Targets list */}
-      {loading && targets.length === 0 ? (
-        <div className="rounded-[12px] border border-line bg-surface p-6 text-sm text-ink-muted">
-          Loading target jobs...
-        </div>
-      ) : filteredTargets.length === 0 ? (
-        <div className="rounded-[12px] border border-line bg-surface p-6 text-sm text-ink-muted">
-          {targets.length === 0
-            ? 'No target jobs saved yet. Click "+ Add target job" to add a posting by text or URL.'
-            : 'No applications in this pipeline stage.'}
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {filteredTargets.map((target) => (
-            <TargetJobCard
-              key={target.posting_id}
-              target={target}
-              defaultExpanded={targets.length === 1}
-              onRefresh={loadJobs}
+        {notice && <Banner tone="success">{notice}</Banner>}
+
+        {updatesNotice && (
+          <Banner
+            tone="info"
+            action={
+              onOpenUpdates && (
+                <button
+                  type="button"
+                  onClick={onOpenUpdates}
+                  className="btn-secondary min-h-[34px] px-3 text-[12px]"
+                >
+                  Review in Updates
+                </button>
+              )
+            }
+          >
+            {updatesNotice}
+          </Banner>
+        )}
+
+        <MarketNote />
+
+        {readingJobId && (
+          <div className="card-paper space-y-2 p-5">
+            <div className="flex items-center gap-2">
+              <span className="font-semibold text-ink">Reading…</span>
+              <Tag tone="sky">Adding target job</Tag>
+            </div>
+            <JobProgress
+              jobId={readingJobId}
+              title="Analyzing target job requirements"
+              onDone={handlePostingJobDone}
               onSwitchProvider={onSwitchProvider}
             />
-          ))}
-        </div>
-      )}
+          </div>
+        )}
 
-      {/* '+ Add target job' Modal (paste first, URL second with note, draft persisted) */}
+        {openAdvisories.length > 0 && (
+          <section aria-label="Outcome advisories" className="space-y-3">
+            {openAdvisories.map((adv) => (
+              <div
+                key={adv.id}
+                className="flex flex-wrap items-start justify-between gap-3 rounded-[var(--radius-md)] border border-warning/30 border-l-4 border-l-warning bg-warning-bg p-4 text-warning-ink"
+              >
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Tag tone="amber">{ADVISORY_ACTION_LABELS[adv.action]}</Tag>
+                    <span className="num-ui text-[12px] text-warning-ink">
+                      {formatDay(adv.created_at)}
+                    </span>
+                  </div>
+                  <p className="text-[14px] leading-relaxed text-ink">{adv.text}</p>
+                  {adv.action === 'review_targets' && (
+                    <button
+                      type="button"
+                      onClick={() => navigate('jobs')}
+                      className="cursor-pointer text-[13px] font-medium text-ink underline hover:text-accent"
+                    >
+                      Review target jobs →
+                    </button>
+                  )}
+                  {(adv.action === 'swap_blocks_to_positioning' ||
+                    adv.action === 'add_interview_prep') && (
+                    <button
+                      type="button"
+                      onClick={() => navigate('plan')}
+                      className="cursor-pointer text-[13px] font-medium text-ink underline hover:text-accent"
+                    >
+                      Review schedule &amp; interview prep in Plan →
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  disabled={dismissingId === adv.id}
+                  onClick={() => void handleDismissAdvisory(adv.id)}
+                  className="btn-secondary min-h-[34px] shrink-0 border-warning px-3 text-[12px] text-warning-ink"
+                >
+                  Dismiss
+                </button>
+              </div>
+            ))}
+          </section>
+        )}
+
+        {/* Pipeline stage filter strip */}
+        {targets.length > 0 && (
+          <div
+            className="flex flex-wrap items-center gap-2"
+            role="group"
+            aria-label="Filter target jobs by stage"
+          >
+            <button
+              type="button"
+              aria-pressed={statusFilter === 'all'}
+              onClick={() => setStatusFilter('all')}
+              className={`num-ui min-h-[34px] cursor-pointer rounded-[var(--radius-sm)] border px-3 text-[13px] transition-colors ${
+                statusFilter === 'all'
+                  ? 'border-border-strong bg-field-pine text-on-pine'
+                  : 'border-border bg-surface text-ink-muted hover:bg-surface-muted hover:text-ink'
+              }`}
+            >
+              All ({targets.length})
+            </button>
+            {PIPELINE_STATUSES.map((st) => {
+              const count = targets.filter((t) => t.application?.status === st).length;
+              if (count === 0 && statusFilter !== st) return null;
+              return (
+                <button
+                  key={st}
+                  type="button"
+                  aria-pressed={statusFilter === st}
+                  onClick={() => setStatusFilter(st)}
+                  className={`num-ui min-h-[34px] cursor-pointer rounded-[var(--radius-sm)] border px-3 text-[13px] transition-colors ${
+                    statusFilter === st
+                      ? 'border-border-strong bg-field-pine text-on-pine'
+                      : 'border-border bg-surface text-ink-muted hover:bg-surface-muted hover:text-ink'
+                  }`}
+                >
+                  {APPLICATION_STATUS_LABELS[st]} ({count})
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Targets list */}
+        {loading && targets.length === 0 ? (
+          <div className="card-paper p-6 text-[15px] text-ink-muted">
+            Loading target jobs...
+          </div>
+        ) : filteredTargets.length === 0 ? (
+          <div className="card-paper space-y-3 p-6 text-[15px] text-ink-muted">
+            <p>
+              {targets.length === 0
+                ? 'No target jobs saved yet. Click "+ Add target job" to add a posting by text or URL.'
+                : 'No applications in this pipeline stage.'}
+            </p>
+            {targets.length === 0 && (
+              <button
+                type="button"
+                onClick={() => setShowAddModal(true)}
+                className="btn-primary"
+              >
+                + Add target job
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
+            {filteredTargets.map((target) => (
+              <TargetJobCard
+                key={target.posting_id}
+                target={target}
+                defaultExpanded={targets.length === 1}
+                onRefresh={loadJobs}
+                onSwitchProvider={onSwitchProvider}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Add target job Modal */}
       <Modal
         open={showAddModal}
-        title="+ Add target job"
+        title="Add target job"
         onClose={() => setShowAddModal(false)}
       >
         <form onSubmit={(e) => void handleAddPosting(e)} className="space-y-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label htmlFor="modal-job-title" className="block text-[12px] font-medium text-ink-muted">
-                Role title <span className="font-normal text-ink-faint">(optional)</span>
+              <label
+                htmlFor="modal-job-title"
+                className="block text-[13px] font-medium text-ink-muted"
+              >
+                Role title <span className="font-normal">(optional)</span>
               </label>
               <input
                 id="modal-job-title"
@@ -968,12 +1033,15 @@ export function JobsView({ planVersion, onOpenUpdates, onSwitchProvider }: JobsV
                   saveDraft('jobs_new_posting_title', e.target.value);
                 }}
                 placeholder="e.g. Staff Platform Engineer"
-                className="mt-1 w-full rounded-[8px] border border-line bg-surface px-3 py-2 text-[14px] text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
+                className="mt-1 w-full rounded-[var(--radius-md)] border border-border-strong bg-surface px-3 py-2 text-[14px] text-ink placeholder:text-ink-muted/70 focus:border-accent focus:outline-none"
               />
             </div>
             <div>
-              <label htmlFor="modal-job-company" className="block text-[12px] font-medium text-ink-muted">
-                Company <span className="font-normal text-ink-faint">(optional)</span>
+              <label
+                htmlFor="modal-job-company"
+                className="block text-[13px] font-medium text-ink-muted"
+              >
+                Company <span className="font-normal">(optional)</span>
               </label>
               <input
                 id="modal-job-company"
@@ -984,14 +1052,16 @@ export function JobsView({ planVersion, onOpenUpdates, onSwitchProvider }: JobsV
                   saveDraft('jobs_new_posting_company', e.target.value);
                 }}
                 placeholder="e.g. Acme Cloud"
-                className="mt-1 w-full rounded-[8px] border border-line bg-surface px-3 py-2 text-[14px] text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
+                className="mt-1 w-full rounded-[var(--radius-md)] border border-border-strong bg-surface px-3 py-2 text-[14px] text-ink placeholder:text-ink-muted/70 focus:border-accent focus:outline-none"
               />
             </div>
           </div>
 
-          {/* Paste text FIRST (big textarea) */}
           <div>
-            <label htmlFor="modal-job-text" className="block text-[12px] font-medium text-ink-muted">
+            <label
+              htmlFor="modal-job-text"
+              className="block text-[13px] font-medium text-ink-muted"
+            >
               Posting text
             </label>
             <textarea
@@ -1003,14 +1073,16 @@ export function JobsView({ planVersion, onOpenUpdates, onSwitchProvider }: JobsV
                 saveDraft('jobs_new_posting_text', e.target.value);
               }}
               placeholder="Paste the full job description here (responsibilities, requirements, qualifications)..."
-              className="mt-1 w-full rounded-[8px] border border-line bg-surface px-3 py-2 text-[14px] leading-relaxed text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
+              className="mt-1 w-full rounded-[var(--radius-md)] border border-border-strong bg-surface px-3 py-2 text-[14px] leading-relaxed text-ink placeholder:text-ink-muted/70 focus:border-accent focus:outline-none"
             />
           </div>
 
-          {/* Optional URL SECOND with note */}
           <div>
-            <label htmlFor="modal-job-url" className="block text-[12px] font-medium text-ink-muted">
-              Posting URL <span className="font-normal text-ink-faint">(optional)</span>
+            <label
+              htmlFor="modal-job-url"
+              className="block text-[13px] font-medium text-ink-muted"
+            >
+              Posting URL <span className="font-normal">(optional)</span>
             </label>
             <input
               id="modal-job-url"
@@ -1021,9 +1093,9 @@ export function JobsView({ planVersion, onOpenUpdates, onSwitchProvider }: JobsV
                 saveDraft('jobs_new_posting_url', e.target.value);
               }}
               placeholder="https://company.com/careers/role"
-              className="mt-1 w-full rounded-[8px] border border-line bg-surface px-3 py-2 text-[14px] text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
+              className="mt-1 w-full rounded-[var(--radius-md)] border border-border-strong bg-surface px-3 py-2 text-[14px] text-ink placeholder:text-ink-muted/70 focus:border-accent focus:outline-none"
             />
-            <p className="mt-1 text-[11px] text-ink-muted">
+            <p className="mt-1 text-[12px] text-ink-muted">
               Not LinkedIn, Naukri or Indeed; paste the text instead.
             </p>
           </div>
@@ -1032,15 +1104,11 @@ export function JobsView({ planVersion, onOpenUpdates, onSwitchProvider }: JobsV
             <button
               type="button"
               onClick={() => setShowAddModal(false)}
-              className="rounded-[8px] border border-line bg-surface px-3.5 py-1.5 text-[13px] font-medium text-ink hover:bg-raised transition-colors"
+              className="btn-secondary"
             >
               Cancel
             </button>
-            <button
-              type="submit"
-              disabled={addingPosting}
-              className="rounded-[8px] bg-accent px-4 py-1.5 text-[13px] font-medium text-on-accent hover:opacity-90 disabled:opacity-40 transition-opacity"
-            >
+            <button type="submit" disabled={addingPosting} className="btn-primary">
               {addingPosting ? 'Adding job...' : 'Save target job'}
             </button>
           </div>

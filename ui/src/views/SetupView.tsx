@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   getErrorMessage,
   getOllamaModels,
@@ -13,6 +13,7 @@ import type {
   ProviderName,
 } from '../api/types';
 import { Banner } from '../components/Banner';
+import { Logo, ProofStamp, TrailPattern } from '../components/brand';
 import { Tag } from '../components/Tag';
 import type { TagTone } from '../components/tagTones';
 
@@ -160,6 +161,7 @@ export function SetupView({
   const [ollamaReachable, setOllamaReachable] = useState(false);
   const [loadingModels, setLoadingModels] = useState(false);
   const [customModelMode, setCustomModelMode] = useState(false);
+  const [showAdvancedOllama, setShowAdvancedOllama] = useState(false);
 
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -222,6 +224,7 @@ export function SetupView({
     setApiKeyEnv('');
     setBaseUrl(DEFAULT_OLLAMA_URL);
     setCustomModelMode(false);
+    setShowAdvancedOllama(false);
     setKeyNotice(null);
     setSaveError(null);
   };
@@ -256,15 +259,6 @@ export function SetupView({
   const selectedProbe = displayProbes.find((p) => p.name === selected);
   const canSave = isProbeSaveReady(selectedProbe);
   const isApiKeyProvider = API_KEY_PROVIDERS.has(selected);
-  const selectedIsOther = otherProbes.some((p) => p.name === selected);
-
-  const isDirty =
-    !canLeave ||
-    !currentProvider ||
-    selected !== currentProvider.name ||
-    model.trim() !== (currentProvider.model ?? '').trim() ||
-    (selected === 'openai_compat' && baseUrl.trim() !== (currentProvider.base_url ?? '').trim()) ||
-    (selected === 'openai_compat' && apiKeyEnv.trim() !== (currentProvider.api_key_env ?? '').trim());
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -272,7 +266,7 @@ export function SetupView({
     setSaveError(null);
 
     if (selected === 'openai_compat' && !baseUrl.trim()) {
-      setSaveError('Enter a base URL under Advanced (for example http://127.0.0.1:11434/v1).');
+      setSaveError('Enter a base URL (for example http://127.0.0.1:11434/v1).');
       return;
     }
 
@@ -299,7 +293,14 @@ export function SetupView({
     }
   };
 
-  const renderProviderCard = (probe: ProbeResult) => {
+  const showModelDropdown =
+    selected === 'openai_compat' &&
+    ollamaReachable &&
+    ollamaModels.length > 0 &&
+    !customModelMode &&
+    (!model || ollamaModels.includes(model));
+
+  const renderProviderRow = (probe: ProbeResult) => {
     const meta = PROVIDER_META[probe.name] || {
       label: probe.name,
       hint: '',
@@ -315,13 +316,13 @@ export function SetupView({
     return (
       <div
         key={probe.name}
-        className={`rounded-[8px] border p-4 transition-colors ${
+        className={`card-paper p-3 transition-colors ${
           isSelected
-            ? 'border-line border-l-2 border-l-accent bg-surface'
-            : 'border-line bg-surface hover:border-line-strong hover:bg-raised/40'
+            ? 'border-2 border-border-strong bg-surface'
+            : 'border border-border bg-surface hover:border-border-strong'
         }`}
       >
-        <div className="flex items-start gap-3">
+        <div className="flex items-start gap-2.5">
           <input
             id={radioId}
             type="radio"
@@ -329,30 +330,178 @@ export function SetupView({
             value={probe.name}
             checked={isSelected}
             onChange={() => handleSelectProvider(probe.name)}
-            className="mt-1 h-4 w-4 shrink-0 accent-accent"
+            className="mt-1 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
           />
-          <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="min-w-0 flex-1">
             <label
               htmlFor={radioId}
-              className="flex cursor-pointer flex-wrap items-center gap-2"
+              className="flex cursor-pointer flex-wrap items-center gap-1.5"
             >
               <span className="font-medium text-[15px] text-ink">{label}</span>
               <Tag tone={badge.tone}>{badge.label}</Tag>
               {currentProvider?.name === probe.name && <Tag tone="stone">Active</Tag>}
             </label>
+            <p className="text-[13px] text-ink-muted mt-0.5 leading-snug">{hint}</p>
 
-            <p className="text-[13px] text-ink-secondary">{hint}</p>
+            {/* Inline key / URL / model inputs rendered ONLY inside selected row */}
+            {isSelected && (
+              <div className="mt-2.5 pt-2.5 border-t border-border space-y-2.5">
+                {isApiKeyProvider && (
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="provider-api-key"
+                      className="block text-[12px] font-medium text-ink"
+                    >
+                      API key{' '}
+                      <span className="font-normal text-ink-muted">
+                        {selected === 'openai_compat'
+                          ? '(optional for local Ollama)'
+                          : '(stored locally on this machine)'}
+                      </span>
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        id="provider-api-key"
+                        type="password"
+                        value={apiKeyInput}
+                        onChange={(e) => setApiKeyInput(e.target.value)}
+                        placeholder="Paste API key"
+                        autoComplete="off"
+                        className="min-w-0 flex-1 rounded-[var(--radius-sm)] border border-border bg-surface px-2.5 py-1.5 text-[13px] text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void handleSaveKey()}
+                        disabled={savingKey || !apiKeyInput.trim()}
+                        className="btn-secondary !min-h-[32px] !py-0 !px-2.5 !text-[12px] shrink-0"
+                      >
+                        {savingKey ? 'Saving...' : 'Save key'}
+                      </button>
+                    </div>
+                    {keyNotice && (
+                      <p className="text-[12px] text-success mt-1">{keyNotice}</p>
+                    )}
+                  </div>
+                )}
 
-            {(probe.detail || probe.version) && (
-              <details className="pt-0.5 text-[12px] text-ink-muted">
-                <summary className="cursor-pointer select-none hover:text-ink">
-                  Technical details
-                </summary>
-                <div className="mt-1.5 space-y-0.5 rounded-[8px] bg-raised px-3 py-2 text-ink-muted">
-                  {probe.version && <p>Version: {probe.version}</p>}
-                  {probe.detail && <p className="break-words">{probe.detail}</p>}
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="provider-model"
+                      className="block text-[12px] font-medium text-ink"
+                    >
+                      Model{' '}
+                      <span className="font-normal text-ink-muted">
+                        {selected === 'openai_compat' ? '(recommended)' : '(optional)'}
+                      </span>
+                    </label>
+                    {selected === 'openai_compat' && ollamaReachable && ollamaModels.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setCustomModelMode((prev) => !prev)}
+                        className="text-[11px] text-ink-muted underline hover:text-ink"
+                      >
+                        {showModelDropdown ? 'Custom name' : 'Pick from Ollama'}
+                      </button>
+                    )}
+                  </div>
+
+                  {showModelDropdown ? (
+                    <select
+                      id="provider-model"
+                      value={model}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === '__custom__') {
+                          setCustomModelMode(true);
+                          setModel('');
+                        } else {
+                          setModel(val);
+                        }
+                      }}
+                      className="mt-1 w-full rounded-[var(--radius-sm)] border border-border bg-surface px-2.5 py-1.5 text-[13px] text-ink focus:border-accent focus:outline-none"
+                    >
+                      <option value="">Select an Ollama model...</option>
+                      {ollamaModels.map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
+                      <option value="__custom__">Other (enter model name)...</option>
+                    </select>
+                  ) : (
+                    <input
+                      id="provider-model"
+                      type="text"
+                      value={model}
+                      onChange={(e) => setModel(e.target.value)}
+                      placeholder={meta.modelPlaceholder}
+                      className="mt-1 w-full rounded-[var(--radius-sm)] border border-border bg-surface px-2.5 py-1.5 text-[13px] text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+                    />
+                  )}
+
+                  {selected === 'openai_compat' && loadingModels && (
+                    <p className="mt-1 text-[11px] text-ink-muted">
+                      Checking local Ollama models...
+                    </p>
+                  )}
                 </div>
-              </details>
+
+                {selected === 'openai_compat' && (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => setShowAdvancedOllama((prev) => !prev)}
+                      className="text-[11px] text-ink-muted underline hover:text-ink flex items-center gap-1"
+                    >
+                      {showAdvancedOllama ? 'Hide advanced URL' : 'Advanced (base URL)'}
+                    </button>
+                    {showAdvancedOllama && (
+                      <div className="mt-1.5 space-y-1.5 rounded-[var(--radius-sm)] bg-surface-muted p-2 border border-border">
+                        <div>
+                          <label
+                            htmlFor="provider-base-url"
+                            className="block text-[11px] font-medium text-ink"
+                          >
+                            Base URL
+                          </label>
+                          <input
+                            id="provider-base-url"
+                            type="url"
+                            value={baseUrl}
+                            onChange={(e) => setBaseUrl(e.target.value)}
+                            placeholder={DEFAULT_OLLAMA_URL}
+                            className="mt-0.5 w-full rounded-[var(--radius-sm)] border border-border bg-surface px-2 py-1 text-[12px] text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label
+                            htmlFor="provider-key-env"
+                            className="block text-[11px] font-medium text-ink"
+                          >
+                            API key env var name
+                          </label>
+                          <input
+                            id="provider-key-env"
+                            type="text"
+                            value={apiKeyEnv}
+                            onChange={(e) => setApiKeyEnv(e.target.value)}
+                            placeholder="Optional, e.g. OPENAI_API_KEY"
+                            className="mt-0.5 w-full rounded-[var(--radius-sm)] border border-border bg-surface px-2 py-1 text-[12px] text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {(probe.detail || probe.version) && (
+                  <div className="text-[11px] text-ink-muted pt-1">
+                    {probe.version && <span>Version: {probe.version}{probe.detail ? ' · ' : ''}</span>}
+                    {probe.detail && <span className="break-words">{probe.detail}</span>}
+                  </div>
+                )}
+              </div>
             )}
           </div>
         </div>
@@ -360,265 +509,181 @@ export function SetupView({
     );
   };
 
-  const showModelDropdown =
-    selected === 'openai_compat' &&
-    ollamaReachable &&
-    ollamaModels.length > 0 &&
-    !customModelMode &&
-    (!model || ollamaModels.includes(model));
-
-  return (
-    <section aria-labelledby="setup-heading" className="space-y-5">
-      <header className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="setup-heading" className="font-serif text-[20px] font-medium text-ink">
-            AI provider
-          </h2>
-          <button
-            type="button"
-            onClick={() => void loadProbes(false, true)}
-            disabled={loading}
-            className="rounded-[8px] border border-line bg-surface px-3 py-1.5 text-[12px] font-medium text-ink hover:bg-raised disabled:opacity-40 transition-colors"
-          >
-            {loading ? 'Checking...' : 'Re-check'}
-          </button>
-        </div>
-        <p className="text-[14px] leading-relaxed text-ink-secondary">
-          Sidequest runs on your machine using your own AI subscription, local Ollama, or API key.
-        </p>
-      </header>
-
-      <details className="rounded-[8px] bg-raised p-3.5 text-[12px] text-ink-secondary">
-        <summary className="cursor-pointer font-medium text-ink">
-          How Sidequest keeps your files private
-        </summary>
-        <p className="mt-2 leading-relaxed">
-          Your resume, job postings, and notes stay on this computer. When using a local CLI tool,
-          Sidequest starts it inside an empty temporary folder with file and command tools turned
-          off so untrusted job postings cannot read your files. Direct HTTP APIs and local Ollama
-          have no tools enabled.
-        </p>
-      </details>
+  // Provider Form Content (used in both full-screen setup and in-settings view)
+  const providerForm = (
+    <form onSubmit={(e) => void handleSubmit(e)} className="w-full">
+      <div className="flex items-baseline justify-between gap-3 mb-1">
+        <h2 id="setup-provider-heading" className="type-h2 text-ink">
+          Pick your AI provider
+        </h2>
+        <button
+          type="button"
+          onClick={() => void loadProbes(false, true)}
+          disabled={loading}
+          className="text-[12px] text-ink-muted hover:text-ink font-medium underline underline-offset-2 disabled:opacity-40"
+        >
+          {loading ? 'Checking...' : 'Re-check'}
+        </button>
+      </div>
+      <p className="text-[15px] text-ink-muted mb-4 leading-normal">
+        Choose a local or API model to build and grade your trail.
+      </p>
 
       {loadError && (
-        <Banner
-          tone="error"
-          action={
-            <button
-              type="button"
-              onClick={() => void loadProbes(false, true)}
-              className="rounded-[8px] border border-danger bg-surface px-2.5 py-1 text-[12px] font-medium text-danger hover:bg-danger-soft"
-            >
-              Retry
-            </button>
-          }
-        >
-          {loadError}
-        </Banner>
+        <div className="mb-3">
+          <Banner
+            tone="error"
+            action={
+              <button
+                type="button"
+                onClick={() => void loadProbes(false, true)}
+                className="btn-secondary !min-h-[28px] !py-0 !px-2 !text-[12px]"
+              >
+                Retry
+              </button>
+            }
+          >
+            {loadError}
+          </Banner>
+        </div>
       )}
 
-      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5">
-        <fieldset className="space-y-3">
-          <legend className="text-[14px] font-medium text-ink">Choose a provider</legend>
-
-          {loading && probes.length === 0 ? (
-            <div className="rounded-[12px] border border-line bg-surface p-4 text-[14px] text-ink-muted">
-              Checking available AI providers...
-            </div>
-          ) : (
-            <>
-              {primaryProbes.length > 0 && (
-                <div className="space-y-2.5" role="radiogroup" aria-label="Available AI providers">
-                  {primaryProbes.map(renderProviderCard)}
-                </div>
-              )}
-
-              {otherProbes.length > 0 && (
-                <details
-                  open={primaryProbes.length === 0 || selectedIsOther}
-                  className="rounded-[8px] border border-line bg-surface p-3.5"
-                >
-                  <summary className="cursor-pointer text-[13px] font-medium text-ink">
-                    Other options ({otherProbes.length})
-                  </summary>
-                  <div className="mt-3 space-y-2.5" role="radiogroup" aria-label="Other AI providers">
-                    {otherProbes.map(renderProviderCard)}
-                  </div>
-                </details>
-              )}
-            </>
-          )}
-        </fieldset>
-
-        {probes.length > 0 && (
-        <div className="space-y-4 rounded-[12px] border border-line bg-surface p-5">
-          <h3 className="font-serif text-[18px] font-medium text-ink">
-            {selectedProbe?.label?.trim() || PROVIDER_META[selected]?.label || selected} settings
-          </h3>
-
-          {isApiKeyProvider && (
-            <div className="space-y-2">
-              <label htmlFor="provider-api-key" className="block text-[13px] font-medium text-ink">
-                API key{' '}
-                <span className="font-normal text-ink-muted">
-                  {selected === 'openai_compat'
-                    ? '(optional for local Ollama)'
-                    : '(stored only on this machine)'}
-                </span>
-              </label>
-              <div className="flex flex-wrap gap-2">
-                <input
-                  id="provider-api-key"
-                  type="password"
-                  value={apiKeyInput}
-                  onChange={(e) => setApiKeyInput(e.target.value)}
-                  placeholder="Paste your API key"
-                  autoComplete="off"
-                  className="min-w-0 flex-1 rounded-[8px] border border-line bg-surface px-3 py-2 text-[14px] text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => void handleSaveKey()}
-                  disabled={savingKey || !apiKeyInput.trim()}
-                  className="rounded-[8px] border border-line bg-surface px-3.5 py-2 text-[13px] font-medium text-ink hover:bg-raised disabled:opacity-40 transition-colors"
-                >
-                  {savingKey ? 'Saving key...' : 'Save key'}
-                </button>
-              </div>
-              {keyNotice && <Banner tone="success">{keyNotice}</Banner>}
-            </div>
-          )}
-
-          <div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label htmlFor="provider-model" className="block text-[13px] font-medium text-ink">
-                Model{' '}
-                <span className="font-normal text-ink-muted">
-                  {selected === 'openai_compat' ? '(recommended)' : '(optional)'}
-                </span>
-              </label>
-              {selected === 'openai_compat' && ollamaReachable && ollamaModels.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setCustomModelMode((prev) => !prev)}
-                  className="text-[12px] text-ink-muted underline underline-offset-2 hover:text-ink"
-                >
-                  {showModelDropdown ? 'Type model name instead' : 'Pick from Ollama list'}
-                </button>
-              )}
-            </div>
-
-            {showModelDropdown ? (
-              <select
-                id="provider-model"
-                value={model}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (val === '__custom__') {
-                    setCustomModelMode(true);
-                    setModel('');
-                  } else {
-                    setModel(val);
-                  }
-                }}
-                className="mt-1.5 w-full rounded-[8px] border border-line bg-surface px-3 py-2 text-[14px] text-ink focus:border-accent focus:outline-none"
-              >
-                <option value="">Select an Ollama model...</option>
-                {ollamaModels.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-                <option value="__custom__">Other (enter model name)...</option>
-              </select>
-            ) : (
-              <input
-                id="provider-model"
-                type="text"
-                value={model}
-                onChange={(e) => setModel(e.target.value)}
-                placeholder={PROVIDER_META[selected].modelPlaceholder}
-                className="mt-1.5 w-full rounded-[8px] border border-line bg-surface px-3 py-2 text-[14px] text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
-              />
-            )}
-
-            {selected === 'openai_compat' && loadingModels && (
-              <p className="mt-1 text-[12px] text-ink-faint">Checking local Ollama models...</p>
-            )}
-          </div>
-
-          {selected === 'openai_compat' && (
-            <details className="rounded-[8px] bg-raised p-3 text-[12px]">
-              <summary className="cursor-pointer font-medium text-ink">Advanced</summary>
-              <div className="mt-3 space-y-3">
-                <div>
-                  <label htmlFor="provider-base-url" className="block font-medium text-ink">
-                    Base URL
-                  </label>
-                  <input
-                    id="provider-base-url"
-                    type="url"
-                    value={baseUrl}
-                    onChange={(e) => setBaseUrl(e.target.value)}
-                    placeholder={DEFAULT_OLLAMA_URL}
-                    className="mt-1 w-full rounded-[8px] border border-line bg-surface px-3 py-1.5 text-[13px] text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
-                  />
-                  <p className="mt-1 text-ink-muted">
-                    Default for Ollama: <code>{DEFAULT_OLLAMA_URL}</code>
-                  </p>
-                </div>
-
-                <div>
-                  <label htmlFor="provider-key-env" className="block font-medium text-ink">
-                    API key environment variable name
-                  </label>
-                  <input
-                    id="provider-key-env"
-                    type="text"
-                    value={apiKeyEnv}
-                    onChange={(e) => setApiKeyEnv(e.target.value)}
-                    placeholder="Optional, e.g. OPENAI_API_KEY"
-                    className="mt-1 w-full rounded-[8px] border border-line bg-surface px-3 py-1.5 text-[13px] text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
-                  />
-                </div>
+      {loading && probes.length === 0 ? (
+        <div className="card-paper p-4 text-[14px] text-ink-muted text-center">
+          Checking available AI providers on your machine...
+        </div>
+      ) : (
+        <div className="space-y-2" role="radiogroup" aria-labelledby="setup-provider-heading">
+          {primaryProbes.map(renderProviderRow)}
+          {otherProbes.length > 0 && (
+            <details
+              open={primaryProbes.length === 0 || otherProbes.some((p) => p.name === selected)}
+              className="rounded-[var(--radius-md)] border border-border bg-surface-muted p-2.5"
+            >
+              <summary className="cursor-pointer text-[13px] font-medium text-ink select-none">
+                Other options ({otherProbes.length})
+              </summary>
+              <div className="mt-2 space-y-2">
+                {otherProbes.map(renderProviderRow)}
               </div>
             </details>
           )}
         </div>
-        )}
+      )}
 
-        {saveError && <Banner tone="error">{saveError}</Banner>}
+      {saveError && (
+        <div className="mt-3">
+          <Banner tone="error">{saveError}</Banner>
+        </div>
+      )}
 
-        {!canSave && selectedProbe && (
+      {!canSave && selectedProbe && (
+        <div className="mt-3">
           <Banner tone="warning">
             {selectedProbe.hint?.trim() ||
-              'Finish setting up this provider and click Re-check before saving.'}
+              'Finish setting up this provider and click Re-check before connecting.'}
           </Banner>
-        )}
-
-        <div className="flex flex-wrap items-center justify-end gap-2.5">
-          {canLeave && onCancel && (
-            <button
-              type="button"
-              onClick={onCancel}
-              className="rounded-[8px] border border-line bg-surface px-4 py-2 text-[14px] font-medium text-ink hover:bg-raised transition-colors"
-            >
-              Cancel
-            </button>
-          )}
-          <button
-            type="submit"
-            disabled={saving || !canSave}
-            className={`rounded-[8px] px-4 py-2 text-[14px] font-medium transition-colors ${
-              isDirty
-                ? 'bg-accent text-on-accent hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40'
-                : 'border border-line bg-surface text-ink-muted hover:bg-raised hover:text-ink disabled:opacity-40'
-            }`}
-          >
-            {saving ? 'Saving...' : canLeave ? 'Save provider' : 'Save and continue'}
-          </button>
         </div>
-      </form>
+      )}
+
+      <div className={`mt-5 flex flex-col gap-2 ${canLeave ? 'sm:flex-row sm:items-center sm:justify-end' : ''}`}>
+        {canLeave && onCancel && (
+          <button
+            type="button"
+            onClick={onCancel}
+            className="btn-secondary w-full sm:w-auto"
+          >
+            Cancel
+          </button>
+        )}
+        <button
+          type="submit"
+          disabled={saving || !canSave}
+          className={`btn-primary ${canLeave ? 'w-full sm:w-auto' : 'w-full'}`}
+        >
+          {saving ? 'Connecting...' : canLeave ? 'Save provider' : 'Connect and start trail'}
+        </button>
+      </div>
+
+      <details className="mt-4 text-[12px] text-ink-muted">
+        <summary className="cursor-pointer hover:text-ink select-none">
+          How Sidequest keeps your data local
+        </summary>
+        <p className="mt-1.5 leading-relaxed bg-surface-muted p-2.5 rounded-[var(--radius-sm)] border border-border">
+          Your resume, target postings, and skill proofs stay strictly on this machine.
+          Local CLI and Ollama calls execute in isolated sandboxes with zero external uploads.
+        </p>
+      </details>
+    </form>
+  );
+
+  // When canLeave === true (in SettingsView flow)
+  if (canLeave) {
+    return (
+      <section aria-labelledby="setup-provider-heading" className="max-w-[680px]">
+        {providerForm}
+      </section>
+    );
+  }
+
+  // When canLeave === false (Welcome & Setup screen)
+  return (
+    <section
+      aria-label="Welcome to Sidequest"
+      className="fixed inset-0 z-30 overflow-y-auto bg-ground flex flex-col lg:grid lg:grid-cols-[1.12fr_1fr] min-h-screen"
+    >
+      {/* Left stage (Desktop) / Top hero band (Mobile) */}
+      <div className="bg-field-pine text-on-pine relative overflow-hidden px-5 pt-6 pb-7 lg:p-10 flex flex-col justify-between shrink-0">
+        {/* Background contour pattern anchored bottom-right, clear of headline bounding box */}
+        <div className="absolute -bottom-4 -right-4 pointer-events-none select-none opacity-40 lg:opacity-60">
+          <TrailPattern
+            variant="contours"
+            tone="pine"
+            className="w-[180px] h-[130px] sm:w-[380px] sm:h-[280px]"
+          />
+        </div>
+
+        {/* Top: Logo */}
+        <div className="relative z-10">
+          <Logo size={28} withWordmark tone="on-dark" className="lg:hidden" />
+          <Logo size={36} withWordmark tone="on-dark" className="hidden lg:inline-flex" />
+        </div>
+
+        {/* Middle: Hero Headline + Subcopy */}
+        <div className="relative z-10 max-w-[520px] my-5 lg:my-auto">
+          <h1 className="type-hero text-on-pine">
+            Turn job gaps into proof.
+          </h1>
+          <p className="type-lead text-on-pine-muted mt-3 sm:mt-5 max-w-[44ch]">
+            Drop your resume and target roles. Sidequest maps a weekly reading trail, grades applied answers, and stamps the skills you defend.
+          </p>
+        </div>
+
+        {/* Bottom strip: Horizontal passport preview bar */}
+        <div className="relative z-10 pt-4 border-t border-[#1E5446]/60">
+          <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+            <ProofStamp tier="self-check" size="sm" />
+            <span className="w-3 sm:w-4 h-[2px] bg-[#2B6A5A]" aria-hidden="true" />
+            <ProofStamp tier="defended" size="sm" />
+            <span className="w-3 sm:w-4 h-[2px] bg-[#2B6A5A]" aria-hidden="true" />
+            <ProofStamp
+              tier="artifact-backed"
+              size="sm"
+              className="!border-[#2B6A5A] !bg-[#1A4D40]"
+            />
+          </div>
+          <p className="text-[13px] sm:text-[14px] text-on-pine-muted mt-2.5 sm:mt-3">
+            Runs 100% locally on your machine
+          </p>
+        </div>
+      </div>
+
+      {/* Right panel: Provider Selection */}
+      <div className="bg-ground px-5 py-6 lg:p-10 flex flex-col justify-start lg:justify-center">
+        <div className="max-w-[460px] w-full mx-auto">
+          {providerForm}
+        </div>
+      </div>
     </section>
   );
 }

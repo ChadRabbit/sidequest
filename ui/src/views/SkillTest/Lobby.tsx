@@ -23,9 +23,8 @@ import {
 } from '../../api/types';
 import { Banner } from '../../components/Banner';
 import { JobProgress } from '../../components/JobProgress';
-import { Tag } from '../../components/Tag';
-import { levelTone, proofStatusTone } from '../../components/tagTones';
-import { PROOF_LABEL } from '../../lib/labels';
+import { ProofStamp, Tag } from '../../components/Tag';
+import { levelTone } from '../../components/tagTones';
 import { navigate } from '../../lib/router';
 import { formatShortDate } from '../../utils/url';
 
@@ -62,7 +61,6 @@ export function Lobby({
     initialSkillId ?? null,
   );
 
-  // Pre-flight start / conflict / loading state
   const [starting, setStarting] = useState(false);
   const [startJobId, setStartJobId] = useState<string | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
@@ -211,9 +209,7 @@ export function Lobby({
       setStartJobId(job.id);
     } catch (err) {
       if (isConflictError(err)) {
-        setConflictMessage(
-          'You already have an unfinished test for this skill.',
-        );
+        setConflictMessage('You already have an unfinished test for this skill.');
         try {
           const latest = await listSkillTests(skillId);
           setTestsBySkill((prev) => ({
@@ -281,15 +277,15 @@ export function Lobby({
 
   if (loading && skills.length === 0) {
     return (
-      <div className="mx-auto max-w-[1040px]">
-        <div className="rounded-[12px] border border-line bg-surface p-6 text-[14px] text-ink-muted">
+      <div className="mx-auto max-w-[1080px] px-5 py-8 lg:px-8">
+        <div className="card-paper p-6 text-[15px] text-ink-muted">
           Loading skill tests...
         </div>
       </div>
     );
   }
 
-  // Pre-flight screen for a selected skill
+  // Pre-flight screen for a selected skill (calm neutral ground)
   if (selectedSkill) {
     const info = testsBySkill[selectedSkill.skill_id];
     const activeTest = conflictActiveTest ?? info?.active ?? null;
@@ -311,14 +307,12 @@ export function Lobby({
             ? hasReadableSource
             : null;
 
-    const resumeQuestionNum = activeTest
-      ? getSkillTestQuestionNumber(activeTest)
-      : null;
+    const resumeQuestionNum = activeTest ? getSkillTestQuestionNumber(activeTest) : null;
     const resumeTotal = activeTest ? getSkillTestTotal(activeTest) : 20;
 
     return (
-      <div className="mx-auto max-w-[1040px] space-y-6">
-        <div className="mx-auto max-w-[680px] space-y-6">
+      <div className="min-h-screen bg-ground px-5 py-7 lg:px-8">
+        <div className="mx-auto max-w-[740px] space-y-6">
           <div className="flex items-center justify-between gap-3">
             <button
               type="button"
@@ -330,80 +324,69 @@ export function Lobby({
                 setConflictActiveTest(null);
                 setConflictMessage(null);
               }}
-              className="h-9 rounded-[8px] px-3 text-[14px] font-medium text-ink-secondary transition-colors hover:bg-raised hover:text-ink"
+              className="btn-secondary min-h-[38px] px-3.5 text-[14px]"
             >
               Back to all skills
             </button>
-            {refreshing && (
-              <span className="text-[12px] text-ink-muted">Updating...</span>
-            )}
+            {refreshing && <span className="text-[13px] text-ink-muted">Updating...</span>}
           </div>
 
           <section
             aria-label={`Pre-flight check for ${selectedSkill.name}`}
-            className="rise rounded-[12px] border border-line bg-surface p-5 space-y-5"
+            className="card-paper space-y-5 p-6"
           >
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="space-y-1.5">
-                <p className="text-[13px] text-ink-muted">20-question adaptive check</p>
-                <h1 className="font-serif text-[28px] leading-tight text-ink">
-                  {selectedSkill.name}
-                </h1>
+              <div className="space-y-1">
+                <p className="num-ui text-[13px] text-ink-muted">20-question adaptive check</p>
+                <h1 className="type-h1 text-ink">{selectedSkill.name}</h1>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <Tag tone={levelTone(selectedSkill.level)}>
                   {LEVEL_LABELS[selectedSkill.level]}
                 </Tag>
-                <Tag tone={proofStatusTone(selectedSkill.status)}>
-                  {PROOF_LABEL[selectedSkill.status]}
-                </Tag>
+                <ProofStamp status={selectedSkill.status} size="md" />
               </div>
             </div>
 
-            {/* Grounded status */}
             {knownGrounded === true && (
-              <div className="rounded-[8px] border-l-2 border-success bg-success-soft p-3 space-y-1">
-                <div className="flex items-center gap-2">
-                  <Tag tone="sage">Defended-eligible</Tag>
-                </div>
-                <p className="text-[13px] leading-relaxed text-ink">
-                  Grounded in your reading sources. Scoring 80% or higher updates this skill to Defended.
+              <Banner tone="success">
+                <p className="font-semibold">Defended-eligible</p>
+                <p className="mt-0.5 text-[13px]">
+                  Grounded in your reading sources. Scoring 80% or higher updates this skill to
+                  Defended.
                 </p>
-              </div>
+              </Banner>
             )}
 
             {knownGrounded === false && (
               <Banner tone="warning">
-                <p className="font-medium">Topic check</p>
-                <p className="mt-1">
-                  No readable source is linked to this skill yet. Questions check general topic mastery and proof caps at Self-check until a grounded reading source is attached.
+                <p className="font-semibold">Topic check</p>
+                <p className="mt-0.5 text-[13px]">
+                  No readable source is linked to this skill yet. Questions check general topic
+                  mastery and proof caps at Self-check until a grounded reading source is attached.
                 </p>
               </Banner>
             )}
 
             {knownGrounded === null && (
-              <div className="rounded-[8px] bg-raised p-3 text-[13px] leading-relaxed text-ink-secondary">
-                Questions are anchored to your reading sources when available. Scoring 80% or higher earns Defended on grounded skills, or Self-check for ungrounded topic checks.
+              <div className="rounded-[var(--radius-md)] border border-border bg-surface-muted p-4 text-[14px] leading-relaxed text-ink-muted">
+                Questions are anchored to your reading sources when available. Scoring 80% or higher
+                earns Defended on grounded skills, or Self-check for ungrounded topic checks.
               </div>
             )}
 
-            {/* Syllabus / test structure */}
-            <div className="rounded-[8px] bg-raised p-3 space-y-2.5">
-              <h2 className="text-[13px] font-medium text-ink">
-                What this test covers
-              </h2>
-              <ul className="space-y-1.5 text-[13px] text-ink-secondary">
+            <div className="space-y-2.5 rounded-[var(--radius-md)] border border-border bg-surface-muted p-4">
+              <h2 className="type-h3 text-ink">What this test covers</h2>
+              <ul className="list-disc space-y-1.5 pl-4 text-[14px] text-ink">
                 <li>20 adaptive questions across levels 1 to 3</li>
                 <li>Reasoning follow-ups when an answer misses a concept</li>
                 <li>Score 50% or higher for Familiar, 80% or higher for Confident</li>
               </ul>
 
               {linkedResources.length > 0 && (
-                <div className="border-t border-line pt-2.5 space-y-1">
-                  <p className="text-[12px] font-medium text-ink-muted">
-                    Linked sources
-                  </p>
-                  <ul className="space-y-1 text-[13px] text-ink-secondary">
+                <div className="space-y-1 border-t border-border pt-3">
+                  <p className="text-[12px] font-medium text-ink-muted">Linked sources</p>
+                  <ul className="space-y-1 text-[13px] text-ink-muted">
                     {linkedResources.slice(0, 4).map((res) => (
                       <li key={res.id} className="truncate">
                         {res.title}
@@ -423,7 +406,7 @@ export function Lobby({
                     <button
                       type="button"
                       onClick={retryStartAction}
-                      className="rounded-[8px] border border-danger bg-surface px-3 py-1 text-[12px] font-medium text-danger hover:bg-danger-soft"
+                      className="btn-secondary min-h-[34px] border-danger px-3 text-[12px] text-danger"
                     >
                       Retry
                     </button>
@@ -443,10 +426,8 @@ export function Lobby({
                       <button
                         type="button"
                         disabled={openingTestId !== null}
-                        onClick={() =>
-                          void handleOpenExistingTest(activeTest, 'runner')
-                        }
-                        className="h-8 rounded-[8px] bg-accent px-3 text-[12px] font-medium text-on-accent hover:opacity-90 disabled:opacity-50"
+                        onClick={() => void handleOpenExistingTest(activeTest, 'runner')}
+                        className="btn-primary min-h-[34px] px-3 text-[12px]"
                       >
                         Resume your test
                       </button>
@@ -455,7 +436,7 @@ export function Lobby({
                       type="button"
                       disabled={starting}
                       onClick={() => void handleStartTest(selectedSkill.skill_id, true)}
-                      className="h-8 rounded-[8px] border border-line bg-surface px-3 text-[12px] font-medium text-ink hover:bg-raised disabled:opacity-50"
+                      className="btn-secondary min-h-[34px] px-3 text-[12px]"
                     >
                       Start a fresh test
                     </button>
@@ -475,14 +456,14 @@ export function Lobby({
                 onSwitchProvider={onSwitchProvider}
               />
             ) : (
-              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
                 {activeTest ? (
                   <>
                     <button
                       type="button"
                       disabled={starting || openingTestId !== null}
                       onClick={() => void handleStartTest(selectedSkill.skill_id, true)}
-                      className="h-9 rounded-[8px] border border-line bg-surface px-4 text-[14px] font-medium text-ink transition-colors hover:bg-raised disabled:opacity-50"
+                      className="btn-secondary"
                     >
                       Start a fresh test
                     </button>
@@ -490,7 +471,7 @@ export function Lobby({
                       type="button"
                       disabled={starting || openingTestId !== null}
                       onClick={() => void handleOpenExistingTest(activeTest, 'runner')}
-                      className="h-9 rounded-[8px] bg-accent px-4 text-[14px] font-medium text-on-accent transition-opacity hover:opacity-90 disabled:opacity-50"
+                      className="btn-primary"
                     >
                       {openingTestId === activeTest.id
                         ? 'Opening...'
@@ -502,7 +483,7 @@ export function Lobby({
                     type="button"
                     disabled={starting}
                     onClick={() => void handleStartTest(selectedSkill.skill_id, false)}
-                    className="h-9 rounded-[8px] bg-accent px-4 text-[14px] font-medium text-on-accent transition-opacity hover:opacity-90 disabled:opacity-50"
+                    className="btn-primary"
                   >
                     {starting ? 'Starting...' : 'Start 20-question test'}
                   </button>
@@ -514,15 +495,12 @@ export function Lobby({
           {completedHistory.length > 0 && (
             <section
               aria-labelledby="skill-history-heading"
-              className="rounded-[12px] border border-line bg-surface p-5 space-y-3"
+              className="card-paper space-y-3 p-6"
             >
-              <h2
-                id="skill-history-heading"
-                className="font-serif text-[18px] text-ink"
-              >
+              <h2 id="skill-history-heading" className="type-h3 text-ink">
                 Past attempts
               </h2>
-              <ul className="divide-y divide-line">
+              <ul className="divide-y divide-border">
                 {completedHistory.map((item) => {
                   const score = getSummaryScore(item);
                   return (
@@ -530,10 +508,10 @@ export function Lobby({
                       key={item.id}
                       className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-1 last:pb-0"
                     >
-                      <div className="space-y-0.5">
-                        <div className="flex flex-wrap items-center gap-2">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2.5">
                           {score !== null && (
-                            <span className="tabular text-[15px] font-medium text-ink">
+                            <span className="num-ui text-[16px] text-ink">
                               {formatScore(score)}
                             </span>
                           )}
@@ -550,7 +528,7 @@ export function Lobby({
                         type="button"
                         disabled={openingTestId !== null}
                         onClick={() => void handleOpenExistingTest(item.id, 'report')}
-                        className="h-8 rounded-[8px] border border-line bg-surface px-3 text-[13px] font-medium text-ink hover:bg-raised disabled:opacity-50"
+                        className="btn-secondary min-h-[36px] px-3 text-[13px]"
                       >
                         {openingTestId === item.id ? 'Loading...' : 'View report'}
                       </button>
@@ -565,230 +543,221 @@ export function Lobby({
     );
   }
 
-  // Main Lobby view
+  // Main Lobby view (calm neutral ground)
   return (
-    <div className="mx-auto max-w-[1040px] space-y-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="space-y-1.5">
-          <h1 className="font-serif text-[28px] leading-tight text-ink">
-            Skill tests
-          </h1>
-          <p className="text-[14px] text-ink-secondary">
-            20-question adaptive checks that verify what you know and pinpoint gaps to review.
-          </p>
-        </div>
-        {refreshing && (
-          <span className="text-[12px] text-ink-muted">Updating...</span>
-        )}
-      </div>
+    <div className="min-h-screen bg-ground px-5 py-7 lg:px-8">
+      <div className="mx-auto max-w-[1080px] space-y-7">
+        <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-5">
+          <div className="space-y-1.5">
+            <h1 className="type-h1 text-ink">Skill tests</h1>
+            <p className="type-lead text-ink-muted">
+              20-question adaptive checks that verify what you know and pinpoint gaps to review.
+            </p>
+          </div>
+          {refreshing && <span className="text-[13px] text-ink-muted">Updating...</span>}
+        </header>
 
-      {error && (
-        <Banner
-          tone="error"
-          action={
-            <button
-              type="button"
-              onClick={() => void loadLobby()}
-              className="rounded-[8px] border border-danger bg-surface px-3 py-1 text-[12px] font-medium text-danger hover:bg-danger-soft"
-            >
-              Retry
-            </button>
-          }
-        >
-          {error}
-        </Banner>
-      )}
-
-      {startError && (
-        <Banner
-          tone="error"
-          action={
-            retryStartAction ? (
+        {error && (
+          <Banner
+            tone="error"
+            action={
               <button
                 type="button"
-                onClick={retryStartAction}
-                className="rounded-[8px] border border-danger bg-surface px-3 py-1 text-[12px] font-medium text-danger hover:bg-danger-soft"
+                onClick={() => void loadLobby()}
+                className="btn-secondary min-h-[34px] border-danger px-3 text-[12px] text-danger"
               >
                 Retry
               </button>
-            ) : undefined
-          }
-        >
-          {startError}
-        </Banner>
-      )}
+            }
+          >
+            {error}
+          </Banner>
+        )}
 
-      {skills.length === 0 ? (
-        <section className="rounded-[12px] border border-line bg-surface p-6 space-y-3">
-          <h2 className="font-serif text-[20px] text-ink">No skills in your plan yet</h2>
-          <p className="text-[14px] text-ink-secondary">
-            Finish building your study plan to unlock 20-question skill tests for your target skills.
-          </p>
-          <div>
-            <button
-              type="button"
-              onClick={() => navigate('plan')}
-              className="h-9 rounded-[8px] bg-accent px-4 text-[14px] font-medium text-on-accent hover:opacity-90"
-            >
-              Go to plan
-            </button>
-          </div>
-        </section>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {skills.map((skill) => {
-            const info = testsBySkill[skill.skill_id];
-            const active = info?.active ?? null;
-            const history = info?.history ?? [];
-            const latestCompleted = history.find(
-              (h) => h.status === 'completed' || getSummaryScore(h) !== null,
-            );
-            const lastScore = latestCompleted
-              ? getSummaryScore(latestCompleted)
-              : null;
+        {startError && (
+          <Banner
+            tone="error"
+            action={
+              retryStartAction ? (
+                <button
+                  type="button"
+                  onClick={retryStartAction}
+                  className="btn-secondary min-h-[34px] border-danger px-3 text-[12px] text-danger"
+                >
+                  Retry
+                </button>
+              ) : undefined
+            }
+          >
+            {startError}
+          </Banner>
+        )}
 
-            const linkedResources = getSkillResources(skill.skill_id);
-            const hasReadable = linkedResources.some(
-              (r) => r.readable && (r.sections?.length ?? 0) > 0,
-            );
-            const activeQNum = active ? getSkillTestQuestionNumber(active) : null;
-            const activeTotal = active ? getSkillTestTotal(active) : 20;
-            const summaryResumeQNum =
-              !active && history[0]?.status === 'active'
-                ? getSummaryQuestionNumber(history[0])
-                : null;
-
-            return (
-              <article
-                key={skill.skill_id}
-                className="flex flex-col justify-between gap-4 rounded-[12px] border border-line bg-surface p-5"
+        {skills.length === 0 ? (
+          <section className="card-paper space-y-3 p-6">
+            <h2 className="type-h2 text-ink">No skills in your plan yet</h2>
+            <p className="text-[15px] text-ink-muted">
+              Finish building your study plan to unlock 20-question skill tests for your target
+              skills.
+            </p>
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={() => navigate('plan')}
+                className="btn-primary"
               >
-                <div className="space-y-3">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <h2 className="font-serif text-[20px] leading-snug text-ink">
-                      {skill.name}
-                    </h2>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Tag tone={levelTone(skill.level)}>
-                        {LEVEL_LABELS[skill.level]}
-                      </Tag>
-                      <Tag tone={proofStatusTone(skill.status)}>
-                        {PROOF_LABEL[skill.status]}
-                      </Tag>
+                Go to plan
+              </button>
+            </div>
+          </section>
+        ) : (
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+            {skills.map((skill) => {
+              const info = testsBySkill[skill.skill_id];
+              const active = info?.active ?? null;
+              const history = info?.history ?? [];
+              const latestCompleted = history.find(
+                (h) => h.status === 'completed' || getSummaryScore(h) !== null,
+              );
+              const lastScore = latestCompleted ? getSummaryScore(latestCompleted) : null;
+
+              const linkedResources = getSkillResources(skill.skill_id);
+              const hasReadable = linkedResources.some(
+                (r) => r.readable && (r.sections?.length ?? 0) > 0,
+              );
+              const activeQNum = active ? getSkillTestQuestionNumber(active) : null;
+              const activeTotal = active ? getSkillTestTotal(active) : 20;
+              const summaryResumeQNum =
+                !active && history[0]?.status === 'active'
+                  ? getSummaryQuestionNumber(history[0])
+                  : null;
+
+              return (
+                <article
+                  key={skill.skill_id}
+                  className="card-paper flex flex-col justify-between gap-4 p-5"
+                >
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <h2 className="type-h3 text-ink">{skill.name}</h2>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Tag tone={levelTone(skill.level)}>
+                          {LEVEL_LABELS[skill.level]}
+                        </Tag>
+                        <ProofStamp status={skill.status} size="sm" />
+                      </div>
                     </div>
-                  </div>
 
-                  {/* Status / score / resume badge row */}
-                  <div className="flex flex-wrap items-center gap-2 text-[13px]">
-                    {active && activeQNum !== null && (
-                      <Tag tone="sky">
-                        Resume Q{activeQNum}/{activeTotal}
-                      </Tag>
-                    )}
-                    {!active && summaryResumeQNum !== null && (
-                      <Tag tone="sky">
-                        Resume Q{summaryResumeQNum}/20
-                      </Tag>
-                    )}
-                    {lastScore !== null && (
-                      <span className="tabular text-ink-secondary">
-                        Last score: {formatScore(lastScore)}
-                      </span>
-                    )}
-                    {lastScore === null && !active && (
-                      <span className="text-ink-muted">Not tested yet</span>
-                    )}
-                  </div>
+                    <div className="flex flex-wrap items-center gap-2 text-[13px]">
+                      {active && activeQNum !== null && (
+                        <Tag tone="sky">
+                          <span className="num-ui">
+                            Resume Q{activeQNum}/{activeTotal}
+                          </span>
+                        </Tag>
+                      )}
+                      {!active && summaryResumeQNum !== null && (
+                        <Tag tone="sky">
+                          <span className="num-ui">Resume Q{summaryResumeQNum}/20</span>
+                        </Tag>
+                      )}
+                      {lastScore !== null && (
+                        <span className="num-ui text-ink">
+                          Last score: {formatScore(lastScore)}
+                        </span>
+                      )}
+                      {lastScore === null && !active && (
+                        <span className="text-ink-muted">Not tested yet</span>
+                      )}
+                    </div>
 
-                  {/* Syllabus / source snippet in bg-raised */}
-                  <div className="rounded-[8px] bg-raised p-3 space-y-1">
-                    {linkedResources.length > 0 ? (
-                      <>
-                        <p className="text-[12px] font-medium text-ink-secondary">
-                          {hasReadable ? 'Grounded syllabus' : 'Topic syllabus'}
+                    <div className="space-y-1 rounded-[var(--radius-md)] bg-surface-muted p-3.5">
+                      {linkedResources.length > 0 ? (
+                        <>
+                          <p className="text-[12px] font-semibold text-ink">
+                            {hasReadable ? 'Grounded syllabus' : 'Topic syllabus'}
+                          </p>
+                          <p className="truncate text-[13px] text-ink-muted">
+                            {linkedResources.map((r) => r.title).join(' · ')}
+                          </p>
+                        </>
+                      ) : (
+                        <p className="text-[13px] text-ink-muted">
+                          Topic check across 20 adaptive questions (levels 1 to 3).
                         </p>
-                        <p className="truncate text-[13px] text-ink-muted">
-                          {linkedResources.map((r) => r.title).join(' · ')}
-                        </p>
-                      </>
-                    ) : (
-                      <p className="text-[13px] text-ink-muted">
-                        Topic check across 20 adaptive questions (levels 1 to 3).
-                      </p>
-                    )}
-                  </div>
+                      )}
+                    </div>
 
-                  {info?.error && (
-                    <Banner
-                      tone="error"
-                      action={
-                        <button
-                          type="button"
-                          onClick={() => void retrySkillInfo(skill.skill_id)}
-                          className="rounded-[8px] border border-danger bg-surface px-2.5 py-1 text-[12px] font-medium text-danger hover:bg-danger-soft"
-                        >
-                          Retry
-                        </button>
-                      }
-                    >
-                      <span className="text-[12px]">
-                        Could not check test history for this skill.
-                      </span>
-                    </Banner>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                  {latestCompleted && (
-                    <button
-                      type="button"
-                      disabled={openingTestId !== null}
-                      onClick={() =>
-                        void handleOpenExistingTest(latestCompleted.id, 'report')
-                      }
-                      className="h-9 rounded-[8px] px-3 text-[14px] font-medium text-ink-secondary transition-colors hover:bg-raised hover:text-ink disabled:opacity-50"
-                    >
-                      {openingTestId === latestCompleted.id
-                        ? 'Opening...'
-                        : 'Last report'}
-                    </button>
-                  )}
-
-                  {active && activeQNum !== null ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => openPreflight(skill.skill_id)}
-                        className="h-9 rounded-[8px] border border-line bg-surface px-3.5 text-[14px] font-medium text-ink transition-colors hover:bg-raised"
+                    {info?.error && (
+                      <Banner
+                        tone="error"
+                        action={
+                          <button
+                            type="button"
+                            onClick={() => void retrySkillInfo(skill.skill_id)}
+                            className="btn-secondary min-h-[30px] border-danger px-2.5 text-[12px] text-danger"
+                          >
+                            Retry
+                          </button>
+                        }
                       >
-                        Options
-                      </button>
+                        <span className="text-[12px]">
+                          Could not check test history for this skill.
+                        </span>
+                      </Banner>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                    {latestCompleted && (
                       <button
                         type="button"
                         disabled={openingTestId !== null}
-                        onClick={() => void handleOpenExistingTest(active, 'runner')}
-                        className="h-9 rounded-[8px] bg-accent px-4 text-[14px] font-medium text-on-accent transition-opacity hover:opacity-90 disabled:opacity-50"
+                        onClick={() =>
+                          void handleOpenExistingTest(latestCompleted.id, 'report')
+                        }
+                        className="btn-secondary min-h-[38px] px-3.5 text-[13px]"
                       >
-                        {openingTestId === active.id
-                          ? 'Opening...'
-                          : `Resume Q${activeQNum}/${activeTotal}`}
+                        {openingTestId === latestCompleted.id ? 'Opening...' : 'Last report'}
                       </button>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => openPreflight(skill.skill_id)}
-                      className="h-9 rounded-[8px] bg-accent px-4 text-[14px] font-medium text-on-accent transition-opacity hover:opacity-90"
-                    >
-                      {lastScore !== null ? 'Retake test' : 'Start test'}
-                    </button>
-                  )}
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      )}
+                    )}
+
+                    {active && activeQNum !== null ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openPreflight(skill.skill_id)}
+                          className="btn-secondary min-h-[38px] px-3.5 text-[13px]"
+                        >
+                          Options
+                        </button>
+                        <button
+                          type="button"
+                          disabled={openingTestId !== null}
+                          onClick={() => void handleOpenExistingTest(active, 'runner')}
+                          className="btn-primary min-h-[38px] px-4 text-[13px]"
+                        >
+                          {openingTestId === active.id
+                            ? 'Opening...'
+                            : `Resume Q${activeQNum}/${activeTotal}`}
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => openPreflight(skill.skill_id)}
+                        className="btn-primary min-h-[38px] px-4 text-[13px]"
+                      >
+                        {lastScore !== null ? 'Retake test' : 'Start test'}
+                      </button>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

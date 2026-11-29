@@ -11,7 +11,7 @@ import {
 } from '../api/client';
 import type { SourceKind, WatchSetupStatus, WatchSource, WatchTier } from '../api/types';
 import { Banner } from '../components/Banner';
-import { JobProgress } from './../components/JobProgress';
+import { JobProgress } from '../components/JobProgress';
 import { Tag } from '../components/Tag';
 import { sourceTierTone } from '../components/tagTones';
 import { formatDay } from '../lib/labels';
@@ -127,7 +127,6 @@ function normalizeSourceTarget(kind: SourceKind, rawTarget: string): string {
     return trimmed;
   }
 
-  // Normalise YouTube URLs / @handles where possible client-side.
   if (trimmed.startsWith('@')) {
     return `@${trimmed.slice(1).split(/[/?#]/)[0]}`;
   }
@@ -173,7 +172,6 @@ export function SourcesView({ onBack, onSwitchProvider }: SourcesViewProps) {
   const [suggesting, setSuggesting] = useState(false);
   const [suggestJobId, setSuggestJobId] = useState<string | null>(null);
 
-  // Add source form (collapsed by default)
   const [kind, setKind] = useState<SourceKind>('rss');
   const [target, setTarget] = useState('');
   const [label, setLabel] = useState('');
@@ -304,18 +302,18 @@ export function SourcesView({ onBack, onSwitchProvider }: SourcesViewProps) {
   const redditAppsUrl = safeExternalUrl('https://www.reddit.com/prefs/apps');
 
   const renderSourceGroup = (title: string, description: string, list: WatchSource[]) => (
-    <div className="space-y-3 rounded-[12px] border border-line bg-surface p-5">
+    <div className="card-paper space-y-3 p-5">
       <div>
-        <h3 className="font-serif text-[18px] font-medium text-ink">
-          {title} ({list.length})
+        <h3 className="type-h3 text-ink">
+          {title} (<span className="num-ui">{list.length}</span>)
         </h3>
-        <p className="text-[12px] text-ink-muted">{description}</p>
+        <p className="mt-0.5 text-[13px] text-ink-muted">{description}</p>
       </div>
 
       {list.length === 0 ? (
-        <p className="text-[13px] text-ink-muted">None added yet.</p>
+        <p className="text-[14px] text-ink-muted">None added yet.</p>
       ) : (
-        <ul className="divide-y divide-line">
+        <ul className="divide-y divide-border">
           {list.map((src) => (
             <li
               key={src.id}
@@ -323,15 +321,15 @@ export function SourcesView({ onBack, onSwitchProvider }: SourcesViewProps) {
             >
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[14px] font-medium text-ink">
+                  <span className="text-[14px] font-semibold text-ink">
                     {src.label || src.target}
                   </span>
                   <Tag tone={sourceTierTone(src.tier)}>{KIND_LABELS[src.kind]}</Tag>
                   {src.proposed_by === 'system' && <Tag tone="stone">Suggested</Tag>}
                 </div>
-                <p className="break-all text-[12px] text-ink-secondary">{src.target}</p>
+                <p className="break-all text-[12px] text-ink-muted">{src.target}</p>
                 {src.last_checked && (
-                  <p className="text-[11px] text-ink-faint">
+                  <p className="text-[12px] text-ink-muted">
                     Last checked {formatDay(src.last_checked)}
                   </p>
                 )}
@@ -344,7 +342,7 @@ export function SourcesView({ onBack, onSwitchProvider }: SourcesViewProps) {
                     disabled={deletingId === src.id}
                     onClick={() => void handleDelete(src)}
                     aria-label={`Remove ${src.label || src.target}`}
-                    className="rounded-[8px] border border-line bg-surface px-2.5 py-1 text-[12px] font-medium text-ink-muted hover:bg-raised hover:text-ink disabled:opacity-40 transition-colors"
+                    className="btn-secondary min-h-[32px] px-2.5 text-[12px]"
                   >
                     {deletingId === src.id ? 'Removing...' : 'Remove'}
                   </button>
@@ -356,10 +354,10 @@ export function SourcesView({ onBack, onSwitchProvider }: SourcesViewProps) {
                   aria-label={`${src.enabled ? 'Disable' : 'Enable'} ${src.label || src.target}`}
                   disabled={togglingId === src.id}
                   onClick={() => void handleToggle(src)}
-                  className={`rounded-[8px] px-3 py-1 text-[12px] font-medium transition-colors disabled:opacity-40 ${
+                  className={`min-h-[32px] cursor-pointer rounded-[var(--radius-sm)] px-3 text-[12px] font-semibold transition-colors disabled:opacity-40 ${
                     src.enabled
-                      ? 'bg-accent text-on-accent'
-                      : 'border border-line bg-surface text-ink-muted hover:bg-raised hover:text-ink'
+                      ? 'bg-field-pine text-on-pine'
+                      : 'border border-border bg-surface text-ink-muted hover:bg-surface-muted hover:text-ink'
                   }`}
                 >
                   {src.enabled ? 'On' : 'Off'}
@@ -376,7 +374,7 @@ export function SourcesView({ onBack, onSwitchProvider }: SourcesViewProps) {
     <section aria-labelledby="sources-heading" className="space-y-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
-          <h2 id="sources-heading" className="font-serif text-[20px] font-medium text-ink">
+          <h2 id="sources-heading" className="type-h2 text-ink">
             Field watch sources
           </h2>
           <p className="text-[14px] text-ink-muted">
@@ -389,7 +387,7 @@ export function SourcesView({ onBack, onSwitchProvider }: SourcesViewProps) {
             type="button"
             onClick={() => void handleSuggest()}
             disabled={suggesting || Boolean(suggestJobId)}
-            className="rounded-[8px] bg-accent px-4 py-2 text-[13px] font-medium text-on-accent hover:opacity-90 disabled:opacity-40 transition-opacity"
+            className="btn-primary min-h-[40px] px-4 text-[13px]"
           >
             {suggesting ? 'Suggesting...' : 'Suggest sources for my plan'}
           </button>
@@ -397,7 +395,7 @@ export function SourcesView({ onBack, onSwitchProvider }: SourcesViewProps) {
             <button
               type="button"
               onClick={onBack}
-              className="rounded-[8px] border border-line bg-surface px-3.5 py-2 text-[13px] font-medium text-ink hover:bg-raised transition-colors"
+              className="btn-secondary min-h-[40px] px-3.5 text-[13px]"
             >
               Back
             </button>
@@ -422,7 +420,7 @@ export function SourcesView({ onBack, onSwitchProvider }: SourcesViewProps) {
             <button
               type="button"
               onClick={() => void loadAll()}
-              className="rounded-[8px] border border-danger bg-surface px-2.5 py-1 text-[12px] font-medium text-danger hover:bg-danger-soft"
+              className="btn-secondary min-h-[34px] border-danger px-2.5 text-[12px] text-danger"
             >
               Retry
             </button>
@@ -435,7 +433,7 @@ export function SourcesView({ onBack, onSwitchProvider }: SourcesViewProps) {
       {notice && <Banner tone="success">{notice}</Banner>}
 
       {loading && sources.length === 0 ? (
-        <div className="rounded-[12px] border border-line bg-surface p-5 text-[14px] text-ink-muted">
+        <div className="card-paper p-5 text-[14px] text-ink-muted">
           Loading watch sources...
         </div>
       ) : (
@@ -453,21 +451,21 @@ export function SourcesView({ onBack, onSwitchProvider }: SourcesViewProps) {
         </div>
       )}
 
-      <details className="rounded-[12px] border border-line bg-surface p-4">
-        <summary className="cursor-pointer text-[15px] font-medium text-ink">
+      <details className="card-paper p-5">
+        <summary className="cursor-pointer text-[15px] font-semibold text-ink">
           Add a source
         </summary>
-        <form onSubmit={(e) => void handleAddSource(e)} className="mt-3 space-y-3">
+        <form onSubmit={(e) => void handleAddSource(e)} className="mt-4 space-y-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label htmlFor="source-kind" className="block text-[12px] font-medium text-ink-muted">
+              <label htmlFor="source-kind" className="block text-[13px] font-medium text-ink-muted">
                 Source type
               </label>
               <select
                 id="source-kind"
                 value={kind}
                 onChange={(e) => setKind(e.target.value as SourceKind)}
-                className="mt-1 w-full rounded-[8px] border border-line bg-surface px-3 py-2 text-[14px] text-ink focus:border-accent focus:outline-none"
+                className="mt-1 w-full rounded-[var(--radius-md)] border border-border-strong bg-surface px-3 py-2 text-[14px] text-ink focus:border-accent focus:outline-none"
               >
                 {SOURCE_KIND_OPTIONS.map((opt) => (
                   <option key={opt.kind} value={opt.kind}>
@@ -477,8 +475,8 @@ export function SourcesView({ onBack, onSwitchProvider }: SourcesViewProps) {
               </select>
             </div>
             <div>
-              <label htmlFor="source-label" className="block text-[12px] font-medium text-ink-muted">
-                Label <span className="font-normal text-ink-faint">(optional)</span>
+              <label htmlFor="source-label" className="block text-[13px] font-medium text-ink-muted">
+                Label <span className="font-normal">(optional)</span>
               </label>
               <input
                 id="source-label"
@@ -486,13 +484,13 @@ export function SourcesView({ onBack, onSwitchProvider }: SourcesViewProps) {
                 value={label}
                 onChange={(e) => setLabel(e.target.value)}
                 placeholder="e.g. Data Engineering subreddit"
-                className="mt-1 w-full rounded-[8px] border border-line bg-surface px-3 py-2 text-[14px] text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
+                className="mt-1 w-full rounded-[var(--radius-md)] border border-border-strong bg-surface px-3 py-2 text-[14px] text-ink placeholder:text-ink-muted/70 focus:border-accent focus:outline-none"
               />
             </div>
           </div>
 
           <div>
-            <label htmlFor="source-target" className="block text-[12px] font-medium text-ink-muted">
+            <label htmlFor="source-target" className="block text-[13px] font-medium text-ink-muted">
               Target
             </label>
             <input
@@ -502,32 +500,28 @@ export function SourcesView({ onBack, onSwitchProvider }: SourcesViewProps) {
               value={target}
               onChange={(e) => setTarget(e.target.value)}
               placeholder={selectedOption.placeholder}
-              className="mt-1 w-full rounded-[8px] border border-line bg-surface px-3 py-2 text-[14px] text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
+              className="mt-1 w-full rounded-[var(--radius-md)] border border-border-strong bg-surface px-3 py-2 text-[14px] text-ink placeholder:text-ink-muted/70 focus:border-accent focus:outline-none"
             />
             <p className="mt-1 text-[12px] text-ink-muted">{selectedOption.help}</p>
           </div>
 
           <div className="flex justify-end">
-            <button
-              type="submit"
-              disabled={adding}
-              className="rounded-[8px] bg-accent px-4 py-2 text-[13px] font-medium text-on-accent hover:opacity-90 disabled:opacity-40 transition-opacity"
-            >
+            <button type="submit" disabled={adding} className="btn-primary min-h-[40px] px-4 text-[13px]">
               {adding ? 'Adding...' : 'Add source'}
             </button>
           </div>
         </form>
       </details>
 
-      <details className="rounded-[12px] border border-line bg-surface p-4">
-        <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-[15px] font-medium text-ink">
+      <details className="card-paper p-5">
+        <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-[15px] font-semibold text-ink">
           <span>Connect Reddit (optional)</span>
           <Tag tone={setup?.reddit_configured ? 'sage' : 'stone'}>
             {setup?.reddit_configured ? 'Configured' : 'Not configured'}
           </Tag>
         </summary>
         <div className="mt-3 space-y-3">
-          <ol className="list-decimal space-y-1.5 pl-4 text-[13px] leading-relaxed text-ink-secondary">
+          <ol className="list-decimal space-y-1.5 pl-4 text-[13px] leading-relaxed text-ink-muted">
             <li>
               Visit{' '}
               {redditAppsUrl ? (
@@ -535,7 +529,7 @@ export function SourcesView({ onBack, onSwitchProvider }: SourcesViewProps) {
                   href={redditAppsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="font-medium text-ink underline decoration-line underline-offset-2"
+                  className="font-medium text-ink underline decoration-border-strong underline-offset-2"
                 >
                   reddit.com/prefs/apps ↗
                 </a>
@@ -543,17 +537,25 @@ export function SourcesView({ onBack, onSwitchProvider }: SourcesViewProps) {
                 'reddit.com/prefs/apps'
               )}{' '}
               and create a free <strong>script</strong> app (any name, redirect URI{' '}
-              <code className="rounded-[4px] bg-raised px-1 py-0.5 text-[12px]">http://127.0.0.1:4321</code>).
+              <code className="rounded-[4px] bg-surface-muted px-1 py-0.5 text-[12px]">
+                http://127.0.0.1:4321
+              </code>
+              ).
             </li>
             <li>
               Add these environment variables to{' '}
-              <code className="rounded-[4px] bg-raised px-1 py-0.5 text-[12px]">SIDEQUEST_HOME/.env</code>{' '}
-              (default <code className="rounded-[4px] bg-raised px-1 py-0.5 text-[12px]">~/.sidequest/.env</code>)
-              and restart Sidequest:
+              <code className="rounded-[4px] bg-surface-muted px-1 py-0.5 text-[12px]">
+                SIDEQUEST_HOME/.env
+              </code>{' '}
+              (default{' '}
+              <code className="rounded-[4px] bg-surface-muted px-1 py-0.5 text-[12px]">
+                ~/.sidequest/.env
+              </code>
+              ) and restart Sidequest:
             </li>
           </ol>
 
-          <pre className="overflow-x-auto rounded-[8px] border border-line bg-raised p-3 text-[12px] text-ink">
+          <pre className="overflow-x-auto rounded-[var(--radius-md)] border border-border bg-surface-muted p-3 text-[12px] text-ink">
             {`REDDIT_CLIENT_ID=your_client_id
 REDDIT_CLIENT_SECRET=your_client_secret
 REDDIT_USERNAME=your_reddit_username
@@ -561,16 +563,16 @@ REDDIT_PASSWORD=your_reddit_password
 REDDIT_USER_AGENT=sidequest/2.5 (by /u/your_reddit_username)`}
           </pre>
 
-          <p className="rounded-[8px] border border-line bg-raised p-3 text-[12px] leading-relaxed text-ink-secondary">
-            <span className="font-medium text-ink">Code-only rule:</span> Reddit posts are
+          <p className="rounded-[var(--radius-md)] border border-border bg-surface-muted p-3 text-[12px] leading-relaxed text-ink-muted">
+            <span className="font-semibold text-ink">Code-only rule:</span> Reddit posts are
             processed by local code only (link matching and keyword rules) and are{' '}
             <strong>never sent to any AI model</strong>.
           </p>
         </div>
       </details>
 
-      <details className="rounded-[12px] border border-line bg-surface p-4">
-        <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-[15px] font-medium text-ink">
+      <details className="card-paper p-5">
+        <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-[15px] font-semibold text-ink">
           <span>Connect Telegram (optional, advanced)</span>
           <div className="flex flex-wrap gap-1.5">
             <Tag tone="sage">Public channels ready</Tag>
@@ -586,26 +588,31 @@ REDDIT_USER_AGENT=sidequest/2.5 (by /u/your_reddit_username)`}
           </div>
         </summary>
         <div className="mt-3 space-y-3">
-          <div className="space-y-2 text-[13px] leading-relaxed text-ink-secondary">
+          <div className="space-y-2 text-[13px] leading-relaxed text-ink-muted">
             <p>
-              <strong className="font-medium text-ink">Public channels:</strong> need nothing extra.
-              Add the channel username above and Sidequest reads the public web preview when robots
-              allows.
+              <strong className="font-semibold text-ink">Public channels:</strong> need nothing
+              extra. Add the channel username above and Sidequest reads the public web preview when
+              robots allows.
             </p>
             <p>
-              <strong className="font-medium text-ink">Joined channels:</strong> set{' '}
-              <code className="rounded-[4px] bg-raised px-1 py-0.5 text-[12px]">TELEGRAM_API_ID</code> and{' '}
-              <code className="rounded-[4px] bg-raised px-1 py-0.5 text-[12px]">TELEGRAM_API_HASH</code>,
-              then run the read-only login helper once in your terminal:
+              <strong className="font-semibold text-ink">Joined channels:</strong> set{' '}
+              <code className="rounded-[4px] bg-surface-muted px-1 py-0.5 text-[12px]">
+                TELEGRAM_API_ID
+              </code>{' '}
+              and{' '}
+              <code className="rounded-[4px] bg-surface-muted px-1 py-0.5 text-[12px]">
+                TELEGRAM_API_HASH
+              </code>
+              , then run the read-only login helper once in your terminal:
             </p>
           </div>
 
-          <pre className="overflow-x-auto rounded-[8px] border border-line bg-raised p-3 text-[12px] text-ink">
+          <pre className="overflow-x-auto rounded-[var(--radius-md)] border border-border bg-surface-muted p-3 text-[12px] text-ink">
             uv run python -m sidequest.watch.telegram_login
           </pre>
 
           <Banner tone="warning">
-            <span className="font-medium">Account risk note:</span> Reading joined channels via a
+            <span className="font-semibold">Account risk note:</span> Reading joined channels via a
             personal Telegram session carries account and terms-of-service risk. Sidequest never
             sends messages, polls at most once every 6 hours, and saves the session locally with{' '}
             <code>0600</code> permissions — only enable joined-channel login if you are comfortable

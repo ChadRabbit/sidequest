@@ -117,7 +117,6 @@ export function ProviderRolesPanel({ currentProvider }: ProviderRolesPanelProps)
     setLoading(false);
   }, [currentProvider]);
 
-  // Loads without blocking the rest of the Settings view.
   useEffect(() => {
     void load();
   }, [load]);
@@ -125,7 +124,6 @@ export function ProviderRolesPanel({ currentProvider }: ProviderRolesPanelProps)
   const readyNames = new Set(probes.filter(isReady).map((p) => p.name));
   const readyProbes = probes.filter(isReady);
 
-  // Ollama model suggestions, fetched only when a row uses the Ollama provider.
   const ollamaBase =
     drafts?.research.choice === 'openai_compat'
       ? drafts.research.baseUrl.trim()
@@ -228,7 +226,7 @@ export function ProviderRolesPanel({ currentProvider }: ProviderRolesPanelProps)
           id={selectId}
           value={d.choice}
           onChange={(e) => chooseProvider(row.key, e.target.value as ProviderName | '')}
-          className="w-full rounded-[8px] border border-line bg-surface px-3 py-2 text-[14px] text-ink focus:border-accent focus:outline-none"
+          className="w-full rounded-[var(--radius-sm)] border border-border bg-surface px-3 py-2 text-[14px] text-ink focus:border-accent focus:outline-none"
         >
           <option value="">Same as above</option>
           {readyProbes.map((p) => (
@@ -242,7 +240,7 @@ export function ProviderRolesPanel({ currentProvider }: ProviderRolesPanelProps)
         </select>
 
         {needsModel(d.choice) && (
-          <div>
+          <div className="pt-1">
             <label htmlFor={modelId} className="block text-[12px] font-medium text-ink">
               Model{' '}
               <span className="font-normal text-ink-muted">
@@ -256,7 +254,7 @@ export function ProviderRolesPanel({ currentProvider }: ProviderRolesPanelProps)
               value={d.model}
               onChange={(e) => updateRole(row.key, { model: e.target.value })}
               placeholder={d.choice === 'openai_compat' ? 'e.g. qwen2.5:14b' : 'e.g. sonnet'}
-              className="mt-1 w-full rounded-[8px] border border-line bg-surface px-3 py-2 text-[14px] text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
+              className="mt-1 w-full rounded-[var(--radius-sm)] border border-border bg-surface px-3 py-1.5 text-[14px] text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
             />
             <datalist id={listId}>
               {modelOptions.map((m) => (
@@ -266,7 +264,7 @@ export function ProviderRolesPanel({ currentProvider }: ProviderRolesPanelProps)
           </div>
         )}
 
-        {problem && <p className="text-[12px] text-ink-muted">{problem}</p>}
+        {problem && <p className="text-[12px] text-danger mt-1">{problem}</p>}
       </div>
     );
   };
@@ -282,7 +280,7 @@ export function ProviderRolesPanel({ currentProvider }: ProviderRolesPanelProps)
             <button
               type="button"
               onClick={retry}
-              className="rounded-[8px] border border-danger bg-surface px-2.5 py-1 text-[12px] font-medium text-danger hover:bg-danger-soft"
+              className="btn-secondary !min-h-[28px] !text-xs !py-0 !px-2"
             >
               Retry
             </button>
@@ -298,7 +296,7 @@ export function ProviderRolesPanel({ currentProvider }: ProviderRolesPanelProps)
             <button
               type="button"
               onClick={retry}
-              className="rounded-[8px] border border-danger bg-surface px-2.5 py-1 text-[12px] font-medium text-danger hover:bg-danger-soft"
+              className="btn-secondary !min-h-[28px] !text-xs !py-0 !px-2"
             >
               Retry
             </button>
@@ -308,19 +306,21 @@ export function ProviderRolesPanel({ currentProvider }: ProviderRolesPanelProps)
         </Banner>
       )}
 
-      <details className="rounded-[12px] border border-line bg-raised p-4 text-[14px]">
-        <summary className="cursor-pointer font-medium text-ink">
-          Use a different AI for some jobs (optional)
+      <details className="card-paper p-4 text-[14px]">
+        <summary className="cursor-pointer font-semibold text-ink select-none">
+          Use a different AI for specific tasks (optional)
         </summary>
 
-        <form onSubmit={handleSave} className="mt-3 space-y-4">
-          <p className="text-[13px] leading-relaxed text-ink-secondary">
-            Quick research can use a cheaper model; assignments and grading usually deserve a
-            stronger one. Leave on &apos;Same as above&apos; to use one AI for everything.
+        <form onSubmit={handleSave} className="mt-4 space-y-4 pt-3 border-t border-border">
+          <p className="text-[13px] leading-relaxed text-ink-muted">
+            Quick research can use a faster local model; assignments and grading benefit from a
+            stronger reasoning model. Leave on &apos;Same as above&apos; to use one AI for everything.
           </p>
 
           {drafts ? (
-            ROWS.map(renderRow)
+            <div className="space-y-3">
+              {ROWS.map(renderRow)}
+            </div>
           ) : (
             <p className="text-[13px] text-ink-muted">
               {loading ? 'Loading your AI choices...' : 'Your AI choices are not loaded yet.'}
@@ -328,15 +328,15 @@ export function ProviderRolesPanel({ currentProvider }: ProviderRolesPanelProps)
           )}
 
           {saveError && <Banner tone="error">{saveError}</Banner>}
-          {showSaved && <Banner tone="success">Saved. New jobs will use these AI choices.</Banner>}
+          {showSaved && <Banner tone="success">Saved. New tasks will use these AI choices.</Banner>}
 
-          <div className="flex justify-end">
+          <div className="flex justify-end pt-2">
             <button
               type="submit"
               disabled={!canSave}
-              className="rounded-[8px] bg-accent px-4 py-2 text-[14px] font-medium text-on-accent hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 transition-opacity"
+              className="btn-primary"
             >
-              {saving ? 'Saving...' : 'Save'}
+              {saving ? 'Saving...' : 'Save role preferences'}
             </button>
           </div>
         </form>
