@@ -25,6 +25,20 @@ export function proofStatusTone(status: ProofStatus): TagTone {
   }
 }
 
+export function proofTierClasses(status: ProofStatus): string {
+  switch (status) {
+    case 'artifact_backed':
+      return 'proof-tier-artifact-backed';
+    case 'defended':
+      return 'proof-tier-defended';
+    case 'self_check':
+      return 'proof-tier-self-check';
+    case 'self_assessed':
+    default:
+      return 'proof-tier-self-assessed';
+  }
+}
+
 export function levelTone(level: Level): TagTone {
   switch (level) {
     case 2:

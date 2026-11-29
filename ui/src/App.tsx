@@ -19,18 +19,20 @@ import { BriefDrawer } from './components/BriefDrawer';
 import { JobProgress } from './components/JobProgress';
 import { navigate, useRoute } from './lib/router';
 import { JobsView } from './views/JobsView';
+import { SkillTestView } from './views/SkillTest';
 import { OnboardingView } from './views/OnboardingView';
 import { PlanView } from './views/PlanView';
 import { SettingsView } from './views/SettingsView';
 import { TodayView } from './views/TodayView';
 
-type TabRoute = 'today' | 'plan' | 'jobs';
-type VisibleScreen = 'setup' | 'onboarding' | 'today' | 'plan' | 'jobs' | 'settings';
+type TabRoute = 'today' | 'plan' | 'jobs' | 'test';
+type VisibleScreen = 'setup' | 'onboarding' | 'today' | 'plan' | 'jobs' | 'test' | 'settings';
 
 const TABS: { id: TabRoute; label: string }[] = [
   { id: 'today', label: 'Today' },
   { id: 'plan', label: 'Plan' },
   { id: 'jobs', label: 'Jobs' },
+  { id: 'test', label: 'Skill test' },
 ];
 
 const FRIENDLY_PROVIDER_NAMES: Record<ProviderName, string> = {
@@ -213,6 +215,8 @@ export default function App() {
     visibleScreen = 'plan';
   } else if (route === 'jobs') {
     visibleScreen = 'jobs';
+  } else if (route === 'test') {
+    visibleScreen = 'test';
   } else {
     visibleScreen = 'today';
   }
@@ -231,9 +235,9 @@ export default function App() {
     !isJobOwnedByScreen(activeJob, visibleScreen);
 
   return (
-    <div className={`min-h-screen bg-canvas text-ink ${showTabs ? 'lg:pl-[220px]' : ''}`}>
+    <div className={`min-h-screen bg-ground text-ink ${showTabs ? 'lg:pl-[220px]' : ''}`}>
       <header
-        className={`sticky top-0 z-30 min-h-14 border-b border-line bg-canvas lg:min-h-0 ${
+        className={`sticky top-0 z-30 min-h-14 border-b border-line bg-ground lg:min-h-0 ${
           showTabs
             ? 'lg:fixed lg:inset-y-0 lg:left-0 lg:h-auto lg:w-[220px] lg:border-b-0 lg:border-r lg:border-line'
             : ''
@@ -243,7 +247,7 @@ export default function App() {
           className={`flex h-full flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2 lg:flex-nowrap lg:py-0 ${
             showTabs
               ? 'lg:flex-col lg:items-stretch lg:justify-between lg:px-4 lg:py-6'
-              : 'mx-auto max-w-[1280px] lg:px-10'
+              : 'mx-auto max-w-[1040px] lg:px-8'
           }`}
         >
           <div className="flex min-w-0 items-center gap-3 lg:flex-col lg:items-stretch lg:gap-6">
@@ -251,12 +255,12 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => navigate('today')}
-                className="shrink-0 text-left font-serif text-xl font-medium tracking-tight text-ink lg:px-2"
+                className="shrink-0 text-left font-serif text-[22px] font-medium tracking-tight text-ink lg:px-2"
               >
                 Sidequest
               </button>
             ) : (
-              <span className="shrink-0 font-serif text-xl font-medium tracking-tight text-ink lg:px-2">
+              <span className="shrink-0 font-serif text-[22px] font-medium tracking-tight text-ink lg:px-2">
                 Sidequest
               </span>
             )}
@@ -265,7 +269,7 @@ export default function App() {
               <nav
                 aria-label="Primary"
                 role="tablist"
-                className="flex items-center gap-0.5 lg:flex-col lg:items-stretch lg:gap-1"
+                className="flex items-center gap-1 lg:flex-col lg:items-stretch lg:gap-1"
               >
                 {TABS.map((item) => {
                   const active = visibleScreen === item.id;
@@ -276,10 +280,10 @@ export default function App() {
                       role="tab"
                       aria-selected={active}
                       onClick={() => navigate(item.id)}
-                      className={`px-2 py-1 text-left text-xs font-medium transition-colors duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)] sm:px-2.5 sm:text-sm lg:px-3 lg:py-2 ${
+                      className={`px-3 py-1.5 text-left text-[14px] transition-colors duration-[140ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
                         active
-                          ? 'rule-active rounded-r-[8px] bg-raised/70 text-ink'
-                          : 'rounded-[8px] border-l-[3px] border-transparent text-ink-muted hover:bg-raised/50 hover:text-ink'
+                          ? 'rule-active rounded-r-[8px] bg-surface text-ink font-medium'
+                          : 'rounded-[8px] border-l-2 border-transparent text-ink-muted hover:bg-raised hover:text-ink'
                       }`}
                     >
                       {item.label}
@@ -296,10 +300,10 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleOpenUpdates}
-                  className={`inline-flex items-center gap-1.5 rounded-[8px] px-2 py-1 text-left text-xs font-medium transition-colors duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)] lg:px-3 lg:py-1.5 ${
+                  className={`inline-flex items-center gap-2 rounded-[8px] px-3 py-1.5 text-left text-[13px] font-medium transition-colors duration-[140ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
                     openUpdatesCount > 0
-                      ? 'text-ink hover:bg-raised/50'
-                      : 'text-ink-muted hover:bg-raised/50 hover:text-ink'
+                      ? 'text-ink hover:bg-raised'
+                      : 'text-ink-muted hover:bg-raised hover:text-ink'
                   }`}
                 >
                   {openUpdatesCount > 0 && (
@@ -325,14 +329,14 @@ export default function App() {
                       : navigate('settings', 'provider')
                   }
                   aria-label={`Settings (${providerSubtext})`}
-                  className={`flex flex-col items-start px-2 py-1 text-left transition-colors duration-[180ms] ease-[cubic-bezier(0.22,1,0.36,1)] lg:px-3 lg:py-1.5 ${
+                  className={`flex flex-col items-start px-3 py-1.5 text-left transition-colors duration-[140ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
                     visibleScreen === 'settings'
-                      ? 'rule-active rounded-r-[8px] bg-raised/70 text-ink'
-                      : 'rounded-[8px] border-l-[3px] border-transparent text-ink-muted hover:bg-raised/50 hover:text-ink'
+                      ? 'rule-active rounded-r-[8px] bg-surface text-ink font-medium'
+                      : 'rounded-[8px] border-l-2 border-transparent text-ink-muted hover:bg-raised hover:text-ink'
                   }`}
                 >
-                  <span className="text-xs font-medium leading-tight">Settings</span>
-                  <span className="hidden max-w-[120px] truncate text-[11px] leading-tight text-ink-muted sm:block lg:max-w-full">
+                  <span className="text-[13px] font-medium leading-tight">Settings</span>
+                  <span className="hidden max-w-[140px] truncate text-[11px] leading-tight text-ink-muted sm:block lg:max-w-full">
                     {providerSubtext}
                   </span>
                 </button>
@@ -342,9 +346,9 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1280px] space-y-6 px-6 py-8 lg:px-10">
+      <main className="mx-auto max-w-[1040px] space-y-8 px-6 py-8 lg:px-8">
         {loading && !appState ? (
-          <div className="rounded-lg border border-line bg-surface p-6 text-sm text-ink-muted">
+          <div className="rounded-[12px] border border-line bg-surface p-6 text-[14px] text-ink-muted">
             Connecting to Sidequest...
           </div>
         ) : error && !appState ? (
@@ -354,14 +358,14 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => void refreshAll()}
-                className="rounded-md border border-[#991b1b] bg-surface px-3 py-1.5 text-xs font-medium text-[#991b1b] hover:bg-canvas"
+                className="rounded-[8px] border border-danger bg-surface px-3 py-1.5 text-[12px] font-medium text-danger hover:bg-danger-soft"
               >
                 Retry
               </button>
             }
           >
-            <p className="font-medium">Could not load Sidequest</p>
-            <p className="mt-1">
+            <p className="font-medium text-danger">Could not load Sidequest</p>
+            <p className="mt-1 text-[13px] text-ink-secondary">
               {/authentication required/i.test(error)
                 ? 'This tab is not signed in. Open Sidequest with the link printed in your terminal (or run `uv run sidequest` again).'
                 : error}
@@ -403,6 +407,12 @@ export default function App() {
             ) : visibleScreen === 'plan' ? (
               <PlanView
                 planVersion={appState?.plan_version ?? null}
+                onSwitchProvider={() => navigate('settings', 'provider')}
+              />
+            ) : visibleScreen === 'test' ? (
+              <SkillTestView
+                planVersion={appState?.plan_version ?? null}
+                initialSkillId={section || undefined}
                 onSwitchProvider={() => navigate('settings', 'provider')}
               />
             ) : visibleScreen === 'jobs' ? (

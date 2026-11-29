@@ -258,6 +258,14 @@ export function SetupView({
   const isApiKeyProvider = API_KEY_PROVIDERS.has(selected);
   const selectedIsOther = otherProbes.some((p) => p.name === selected);
 
+  const isDirty =
+    !canLeave ||
+    !currentProvider ||
+    selected !== currentProvider.name ||
+    model.trim() !== (currentProvider.model ?? '').trim() ||
+    (selected === 'openai_compat' && baseUrl.trim() !== (currentProvider.base_url ?? '').trim()) ||
+    (selected === 'openai_compat' && apiKeyEnv.trim() !== (currentProvider.api_key_env ?? '').trim());
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canSave) return;
@@ -292,7 +300,11 @@ export function SetupView({
   };
 
   const renderProviderCard = (probe: ProbeResult) => {
-    const meta = PROVIDER_META[probe.name];
+    const meta = PROVIDER_META[probe.name] || {
+      label: probe.name,
+      hint: '',
+      modelPlaceholder: '',
+    };
     const status = resolveProbeStatus(probe);
     const badge = STATUS_BADGE[status];
     const isSelected = selected === probe.name;
@@ -303,10 +315,10 @@ export function SetupView({
     return (
       <div
         key={probe.name}
-        className={`rounded-lg border p-4 transition-colors ${
+        className={`rounded-[8px] border p-4 transition-colors ${
           isSelected
-            ? 'border-ink bg-surface'
-            : 'border-line bg-surface/75 hover:border-line-strong'
+            ? 'border-line border-l-2 border-l-accent bg-surface'
+            : 'border-line bg-surface hover:border-line-strong hover:bg-raised/40'
         }`}
       >
         <div className="flex items-start gap-3">
@@ -317,26 +329,26 @@ export function SetupView({
             value={probe.name}
             checked={isSelected}
             onChange={() => handleSelectProvider(probe.name)}
-            className="mt-1 h-4 w-4 shrink-0 accent-ink"
+            className="mt-1 h-4 w-4 shrink-0 accent-accent"
           />
           <div className="min-w-0 flex-1 space-y-1.5">
             <label
               htmlFor={radioId}
               className="flex cursor-pointer flex-wrap items-center gap-2"
             >
-              <span className="font-medium text-ink">{label}</span>
+              <span className="font-medium text-[15px] text-ink">{label}</span>
               <Tag tone={badge.tone}>{badge.label}</Tag>
               {currentProvider?.name === probe.name && <Tag tone="stone">Active</Tag>}
             </label>
 
-            <p className="text-sm text-ink-muted">{hint}</p>
+            <p className="text-[13px] text-ink-secondary">{hint}</p>
 
             {(probe.detail || probe.version) && (
-              <details className="pt-0.5 text-xs text-ink-faint">
+              <details className="pt-0.5 text-[12px] text-ink-muted">
                 <summary className="cursor-pointer select-none hover:text-ink">
                   Technical details
                 </summary>
-                <div className="mt-1.5 space-y-0.5 rounded border border-line bg-canvas px-2.5 py-2 text-ink-muted">
+                <div className="mt-1.5 space-y-0.5 rounded-[8px] bg-raised px-3 py-2 text-ink-muted">
                   {probe.version && <p>Version: {probe.version}</p>}
                   {probe.detail && <p className="break-words">{probe.detail}</p>}
                 </div>
@@ -359,24 +371,24 @@ export function SetupView({
     <section aria-labelledby="setup-heading" className="space-y-5">
       <header className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="setup-heading" className="font-serif text-xl font-medium text-ink">
+          <h2 id="setup-heading" className="font-serif text-[20px] font-medium text-ink">
             AI provider
           </h2>
           <button
             type="button"
             onClick={() => void loadProbes(false, true)}
             disabled={loading}
-            className="rounded-md border border-line-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-subtle disabled:opacity-50"
+            className="rounded-[8px] border border-line bg-surface px-3 py-1.5 text-[12px] font-medium text-ink hover:bg-raised disabled:opacity-40 transition-colors"
           >
             {loading ? 'Checking...' : 'Re-check'}
           </button>
         </div>
-        <p className="text-sm leading-relaxed text-ink-muted">
+        <p className="text-[14px] leading-relaxed text-ink-secondary">
           Sidequest runs on your machine using your own AI subscription, local Ollama, or API key.
         </p>
       </header>
 
-      <details className="rounded-lg border border-line bg-subtle/60 px-3.5 py-2.5 text-xs text-ink-muted">
+      <details className="rounded-[8px] bg-raised p-3.5 text-[12px] text-ink-secondary">
         <summary className="cursor-pointer font-medium text-ink">
           How Sidequest keeps your files private
         </summary>
@@ -395,7 +407,7 @@ export function SetupView({
             <button
               type="button"
               onClick={() => void loadProbes(false, true)}
-              className="rounded border border-[#991b1b] bg-surface px-2.5 py-1 text-xs font-medium text-[#991b1b] hover:bg-canvas"
+              className="rounded-[8px] border border-danger bg-surface px-2.5 py-1 text-[12px] font-medium text-danger hover:bg-danger-soft"
             >
               Retry
             </button>
@@ -407,10 +419,10 @@ export function SetupView({
 
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5">
         <fieldset className="space-y-3">
-          <legend className="text-sm font-medium text-ink">Choose a provider</legend>
+          <legend className="text-[14px] font-medium text-ink">Choose a provider</legend>
 
           {loading && probes.length === 0 ? (
-            <div className="rounded-lg border border-line bg-surface p-4 text-sm text-ink-muted">
+            <div className="rounded-[12px] border border-line bg-surface p-4 text-[14px] text-ink-muted">
               Checking available AI providers...
             </div>
           ) : (
@@ -424,9 +436,9 @@ export function SetupView({
               {otherProbes.length > 0 && (
                 <details
                   open={primaryProbes.length === 0 || selectedIsOther}
-                  className="rounded-lg border border-line bg-surface/60 p-3.5"
+                  className="rounded-[8px] border border-line bg-surface p-3.5"
                 >
-                  <summary className="cursor-pointer text-sm font-medium text-ink">
+                  <summary className="cursor-pointer text-[13px] font-medium text-ink">
                     Other options ({otherProbes.length})
                   </summary>
                   <div className="mt-3 space-y-2.5" role="radiogroup" aria-label="Other AI providers">
@@ -439,16 +451,16 @@ export function SetupView({
         </fieldset>
 
         {probes.length > 0 && (
-        <div className="space-y-4 rounded-lg border border-line bg-surface p-4">
-          <h3 className="text-base font-medium text-ink">
-            {selectedProbe?.label?.trim() || PROVIDER_META[selected].label} settings
+        <div className="space-y-4 rounded-[12px] border border-line bg-surface p-5">
+          <h3 className="font-serif text-[18px] font-medium text-ink">
+            {selectedProbe?.label?.trim() || PROVIDER_META[selected]?.label || selected} settings
           </h3>
 
           {isApiKeyProvider && (
             <div className="space-y-2">
-              <label htmlFor="provider-api-key" className="block text-sm font-medium text-ink">
+              <label htmlFor="provider-api-key" className="block text-[13px] font-medium text-ink">
                 API key{' '}
-                <span className="font-normal text-ink-faint">
+                <span className="font-normal text-ink-muted">
                   {selected === 'openai_compat'
                     ? '(optional for local Ollama)'
                     : '(stored only on this machine)'}
@@ -462,13 +474,13 @@ export function SetupView({
                   onChange={(e) => setApiKeyInput(e.target.value)}
                   placeholder="Paste your API key"
                   autoComplete="off"
-                  className="min-w-0 flex-1 rounded-md border border-line-strong bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-faint"
+                  className="min-w-0 flex-1 rounded-[8px] border border-line bg-surface px-3 py-2 text-[14px] text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => void handleSaveKey()}
                   disabled={savingKey || !apiKeyInput.trim()}
-                  className="rounded-md border border-line-strong bg-surface px-3 py-2 text-xs font-medium text-ink hover:bg-subtle disabled:opacity-45"
+                  className="rounded-[8px] border border-line bg-surface px-3.5 py-2 text-[13px] font-medium text-ink hover:bg-raised disabled:opacity-40 transition-colors"
                 >
                   {savingKey ? 'Saving key...' : 'Save key'}
                 </button>
@@ -479,9 +491,9 @@ export function SetupView({
 
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label htmlFor="provider-model" className="block text-sm font-medium text-ink">
+              <label htmlFor="provider-model" className="block text-[13px] font-medium text-ink">
                 Model{' '}
-                <span className="font-normal text-ink-faint">
+                <span className="font-normal text-ink-muted">
                   {selected === 'openai_compat' ? '(recommended)' : '(optional)'}
                 </span>
               </label>
@@ -489,7 +501,7 @@ export function SetupView({
                 <button
                   type="button"
                   onClick={() => setCustomModelMode((prev) => !prev)}
-                  className="text-xs text-ink-muted underline underline-offset-2 hover:text-ink"
+                  className="text-[12px] text-ink-muted underline underline-offset-2 hover:text-ink"
                 >
                   {showModelDropdown ? 'Type model name instead' : 'Pick from Ollama list'}
                 </button>
@@ -509,7 +521,7 @@ export function SetupView({
                     setModel(val);
                   }
                 }}
-                className="mt-1.5 w-full rounded-md border border-line-strong bg-canvas px-3 py-2 text-sm text-ink"
+                className="mt-1.5 w-full rounded-[8px] border border-line bg-surface px-3 py-2 text-[14px] text-ink focus:border-accent focus:outline-none"
               >
                 <option value="">Select an Ollama model...</option>
                 {ollamaModels.map((m) => (
@@ -526,17 +538,17 @@ export function SetupView({
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
                 placeholder={PROVIDER_META[selected].modelPlaceholder}
-                className="mt-1.5 w-full rounded-md border border-line-strong bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-faint"
+                className="mt-1.5 w-full rounded-[8px] border border-line bg-surface px-3 py-2 text-[14px] text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
               />
             )}
 
             {selected === 'openai_compat' && loadingModels && (
-              <p className="mt-1 text-xs text-ink-faint">Checking local Ollama models...</p>
+              <p className="mt-1 text-[12px] text-ink-faint">Checking local Ollama models...</p>
             )}
           </div>
 
           {selected === 'openai_compat' && (
-            <details className="rounded-md border border-line bg-canvas/60 px-3 py-2.5 text-xs">
+            <details className="rounded-[8px] bg-raised p-3 text-[12px]">
               <summary className="cursor-pointer font-medium text-ink">Advanced</summary>
               <div className="mt-3 space-y-3">
                 <div>
@@ -549,9 +561,9 @@ export function SetupView({
                     value={baseUrl}
                     onChange={(e) => setBaseUrl(e.target.value)}
                     placeholder={DEFAULT_OLLAMA_URL}
-                    className="mt-1 w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-sm text-ink placeholder:text-ink-faint"
+                    className="mt-1 w-full rounded-[8px] border border-line bg-surface px-3 py-1.5 text-[13px] text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
                   />
-                  <p className="mt-1 text-ink-faint">
+                  <p className="mt-1 text-ink-muted">
                     Default for Ollama: <code>{DEFAULT_OLLAMA_URL}</code>
                   </p>
                 </div>
@@ -566,7 +578,7 @@ export function SetupView({
                     value={apiKeyEnv}
                     onChange={(e) => setApiKeyEnv(e.target.value)}
                     placeholder="Optional, e.g. OPENAI_API_KEY"
-                    className="mt-1 w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-sm text-ink placeholder:text-ink-faint"
+                    className="mt-1 w-full rounded-[8px] border border-line bg-surface px-3 py-1.5 text-[13px] text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
                   />
                 </div>
               </div>
@@ -589,7 +601,7 @@ export function SetupView({
             <button
               type="button"
               onClick={onCancel}
-              className="rounded-md border border-line-strong bg-surface px-3.5 py-2 text-sm font-medium text-ink hover:bg-subtle"
+              className="rounded-[8px] border border-line bg-surface px-4 py-2 text-[14px] font-medium text-ink hover:bg-raised transition-colors"
             >
               Cancel
             </button>
@@ -597,7 +609,11 @@ export function SetupView({
           <button
             type="submit"
             disabled={saving || !canSave}
-            className="rounded-md border border-accent bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+            className={`rounded-[8px] px-4 py-2 text-[14px] font-medium transition-colors ${
+              isDirty
+                ? 'bg-accent text-on-accent hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40'
+                : 'border border-line bg-surface text-ink-muted hover:bg-raised hover:text-ink disabled:opacity-40'
+            }`}
           >
             {saving ? 'Saving...' : canLeave ? 'Save provider' : 'Save and continue'}
           </button>

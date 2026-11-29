@@ -190,13 +190,14 @@ function WaitingChecklistCard({
   const isStopped = job?.status === 'failed' || job?.status === 'cancelled';
 
   return (
-    <div className="space-y-4 rounded-lg border border-line bg-surface p-5">
+    <div className="space-y-4 rounded-[12px] border border-line bg-surface p-5">
       <JobProgress
         jobId={jobId}
         title={title}
         onDone={onDone}
         onRetried={onRetried}
         onSwitchProvider={onSwitchProvider}
+        borderless
       />
 
       <ol aria-label="Progress steps" className="space-y-2 border-t border-line pt-4">
@@ -207,12 +208,12 @@ function WaitingChecklistCard({
             <li key={label} className="flex items-center gap-2.5 text-sm">
               <span
                 aria-hidden="true"
-                className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-xs font-medium ${
+                className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] border tabular text-[12px] font-medium ${
                   completed
-                    ? 'border-[#cce4d6] bg-[#e7f3ec] text-[#1f5e3b]'
+                    ? 'border-success bg-success-soft text-success'
                     : active
-                      ? 'border-accent bg-accent text-white'
-                      : 'border-line-strong bg-canvas text-ink-faint'
+                      ? 'border-accent bg-accent text-on-accent'
+                      : 'border-line bg-raised text-ink-muted'
                 }`}
               >
                 {completed ? '✓' : idx + 1}
@@ -238,7 +239,7 @@ function WaitingChecklistCard({
           <button
             type="button"
             onClick={onBack}
-            className="rounded-md border border-line-strong bg-canvas px-3.5 py-1.5 text-xs font-medium text-ink hover:bg-subtle"
+            className="rounded-[8px] border border-line bg-surface px-3.5 py-1.5 text-[13px] font-medium text-ink hover:bg-raised transition-colors"
           >
             {backLabel}
           </button>
@@ -725,7 +726,7 @@ export function OnboardingView({
         <div
           role="radiogroup"
           aria-label={`${skill.name} level`}
-          className="inline-flex w-fit shrink-0 rounded-md border border-line-strong bg-canvas p-0.5"
+          className="inline-flex w-fit shrink-0 rounded-[8px] border border-line bg-raised p-0.5"
         >
           {LEVEL_OPTIONS.map((lvl) => {
             const selected = skill.level === lvl;
@@ -737,10 +738,10 @@ export function OnboardingView({
                 aria-checked={selected}
                 disabled={isSaving}
                 onClick={() => void handleSetSkillLevel(skill, lvl)}
-                className={`rounded px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-60 ${
+                className={`rounded-[6px] px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-60 ${
                   selected
-                    ? 'bg-ink text-canvas'
-                    : 'text-ink-muted hover:bg-subtle hover:text-ink'
+                    ? 'bg-surface text-ink shadow-sm'
+                    : 'text-ink-muted hover:bg-surface/50 hover:text-ink'
                 }`}
               >
                 {LEVEL_LABELS[lvl]}
@@ -759,12 +760,12 @@ export function OnboardingView({
 
   // Background field is shared by both modes
   const backgroundField = (
-    <div className="space-y-3 rounded-lg border border-line bg-surface p-4">
+    <div className="space-y-3 rounded-[12px] border border-line bg-surface p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <label htmlFor="background-text" className="text-sm font-medium text-ink">
           Your background
         </label>
-        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-line-strong bg-canvas px-3 py-1.5 text-xs font-medium text-ink hover:bg-subtle">
+        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-raised">
           <span>{uploadingPdf ? 'Extracting PDF...' : 'Upload PDF resume'}</span>
           <input
             type="file"
@@ -786,7 +787,7 @@ export function OnboardingView({
         value={backgroundText}
         onChange={(e) => setBackgroundText(e.target.value)}
         placeholder="Paste your resume or a short summary of your experience, projects, degrees, and tools you already use."
-        className="w-full min-w-0 rounded-md border border-line-strong bg-canvas px-3 py-2 text-sm leading-relaxed text-ink placeholder:text-ink-faint"
+        className="w-full min-w-0 rounded-[8px] border border-line bg-surface px-3 py-2 text-sm leading-relaxed text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
       />
     </div>
   );
@@ -795,21 +796,21 @@ export function OnboardingView({
     <button
       type="button"
       onClick={() => void loadDirections()}
-      className="rounded-md border border-[#991b1b] bg-surface px-3 py-1 text-xs font-medium text-[#991b1b] hover:bg-canvas"
+      className="rounded-[8px] border border-danger bg-surface px-3 py-1 text-[12px] font-medium text-danger hover:bg-danger-soft transition-colors"
     >
       Retry
     </button>
   );
 
   return (
-    <section aria-labelledby="onboarding-heading" className="mx-auto max-w-3xl space-y-6">
+    <section aria-labelledby="onboarding-heading" className="mx-auto max-w-[680px] space-y-6">
       <header className="space-y-2">
-        <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-ink-faint">
-          <Tag tone={step === 1 ? 'sky' : 'sage'}>Step 1 of 2 · Profile</Tag>
-          <span aria-hidden="true">/</span>
-          <Tag tone={step === 2 ? 'sky' : 'stone'}>Step 2 of 2 · Skills</Tag>
+        <div className="flex flex-wrap items-center gap-2 text-[12px] font-medium text-ink-muted">
+          <Tag tone="stone">Step 1 of 2 · Profile</Tag>
+          <span aria-hidden="true" className="text-ink-muted">/</span>
+          <Tag tone="stone">Step 2 of 2 · Skills</Tag>
         </div>
-        <h1 id="onboarding-heading" className="text-2xl font-medium text-ink">
+        <h1 id="onboarding-heading" className="font-serif text-[24px] font-medium leading-tight text-ink">
           {step === 1
             ? isExplore
               ? 'Tell Sidequest where you are and what kind of work might suit you'
@@ -866,7 +867,7 @@ export function OnboardingView({
         <div
           role="radiogroup"
           aria-label="How would you like to start?"
-          className="inline-flex w-fit max-w-full flex-wrap rounded-md border border-line-strong bg-canvas p-0.5"
+          className="inline-flex w-fit max-w-full flex-wrap rounded-[8px] border border-line bg-raised p-0.5"
         >
           {MODE_OPTIONS.map((option) => {
             const selected = mode === option.value;
@@ -880,10 +881,10 @@ export function OnboardingView({
                   setMode(option.value);
                   setStep1Error(null);
                 }}
-                className={`rounded px-3 py-1.5 text-sm font-medium transition-colors ${
+                className={`rounded-[6px] px-3 py-1.5 text-sm font-medium transition-colors ${
                   selected
-                    ? 'bg-ink text-canvas'
-                    : 'text-ink-muted hover:bg-subtle hover:text-ink'
+                    ? 'bg-surface text-ink shadow-sm'
+                    : 'text-ink-muted hover:bg-surface/50 hover:text-ink'
                 }`}
               >
                 {option.label}
@@ -895,7 +896,7 @@ export function OnboardingView({
 
       {/* Step 1: Explore, loading previous directions */}
       {step === 1 && !onboardJobId && !exploreJobId && isExplore && loadingFirstDirections && (
-        <div className="rounded-lg border border-line bg-surface p-6 text-sm text-ink-muted">
+        <div className="rounded-[12px] border border-line bg-surface p-6 text-sm text-ink-muted">
           Checking for directions you already have…
         </div>
       )}
@@ -951,7 +952,7 @@ export function OnboardingView({
 
           {backgroundField}
 
-          <div className="grid grid-cols-1 gap-4 rounded-lg border border-line bg-surface p-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 rounded-[12px] border border-line bg-surface p-5 sm:grid-cols-2">
             <div>
               <label htmlFor="explore-region" className="block text-sm font-medium text-ink">
                 Region or remote
@@ -962,7 +963,7 @@ export function OnboardingView({
                 value={region}
                 onChange={(e) => setRegion(e.target.value)}
                 placeholder="e.g. India, UK, US remote"
-                className="mt-1.5 w-full min-w-0 rounded-md border border-line-strong bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-faint"
+                className="mt-1.5 w-full min-w-0 rounded-[8px] border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
               />
             </div>
 
@@ -979,7 +980,7 @@ export function OnboardingView({
                 required
                 value={exploreHours}
                 onChange={(e) => setExploreHours(e.target.value)}
-                className="mt-1.5 w-full min-w-0 rounded-md border border-line-strong bg-canvas px-3 py-2 text-sm text-ink"
+                className="mt-1.5 w-full min-w-0 rounded-[8px] border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
               />
               <p className="mt-1 text-xs text-ink-faint">
                 2-3 hours a week is enough to build a learning habit.
@@ -997,7 +998,7 @@ export function OnboardingView({
                 value={interests}
                 onChange={(e) => setInterests(e.target.value)}
                 placeholder="e.g. spreadsheets, people, health, building things with code"
-                className="mt-1.5 w-full min-w-0 rounded-md border border-line-strong bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-faint"
+                className="mt-1.5 w-full min-w-0 rounded-[8px] border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
               />
             </div>
           </div>
@@ -1008,7 +1009,7 @@ export function OnboardingView({
             <button
               type="submit"
               disabled={submittingStep1}
-              className="rounded-md border border-accent bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+              className="rounded-[8px] bg-accent px-4 py-2 text-[14px] font-medium text-on-accent hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
             >
               {submittingStep1 ? 'Starting...' : 'Show me directions'}
             </button>
@@ -1021,7 +1022,7 @@ export function OnboardingView({
         <form onSubmit={(e) => void handleStep1Submit(e)} className="space-y-5">
           {backgroundField}
 
-          <div className="grid grid-cols-1 gap-4 rounded-lg border border-line bg-surface p-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 rounded-[12px] border border-line bg-surface p-5 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <label htmlFor="target-role" className="block text-sm font-medium text-ink">
                 Target role
@@ -1033,7 +1034,7 @@ export function OnboardingView({
                 value={role}
                 onChange={(e) => setRole(e.target.value)}
                 placeholder="e.g. Data Analyst, Clinical Research Coordinator, Backend Engineer"
-                className="mt-1.5 w-full min-w-0 rounded-md border border-line-strong bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-faint"
+                className="mt-1.5 w-full min-w-0 rounded-[8px] border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
               />
             </div>
 
@@ -1045,7 +1046,7 @@ export function OnboardingView({
                 id="target-seniority"
                 value={seniority}
                 onChange={(e) => setSeniority(e.target.value as Seniority)}
-                className="mt-1.5 w-full min-w-0 rounded-md border border-line-strong bg-canvas px-3 py-2 text-sm text-ink"
+                className="mt-1.5 w-full min-w-0 rounded-[8px] border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
               >
                 <option value="entry">Entry</option>
                 <option value="mid">Mid</option>
@@ -1063,7 +1064,7 @@ export function OnboardingView({
                 value={region}
                 onChange={(e) => setRegion(e.target.value)}
                 placeholder="e.g. India, UK, US remote"
-                className="mt-1.5 w-full min-w-0 rounded-md border border-line-strong bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-faint"
+                className="mt-1.5 w-full min-w-0 rounded-[8px] border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
               />
             </div>
 
@@ -1080,7 +1081,7 @@ export function OnboardingView({
                 required
                 value={hoursPerWeek}
                 onChange={(e) => setHoursPerWeek(e.target.value)}
-                className="mt-1.5 w-full min-w-0 rounded-md border border-line-strong bg-canvas px-3 py-2 text-sm text-ink"
+                className="mt-1.5 w-full min-w-0 rounded-[8px] border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
               />
               <p className="mt-1 text-xs text-ink-faint">
                 6 h/week is about 1 block a day on weekdays.
@@ -1096,13 +1097,13 @@ export function OnboardingView({
                 type="date"
                 value={deadline}
                 onChange={(e) => setDeadline(e.target.value)}
-                className="mt-1.5 w-full min-w-0 rounded-md border border-line-strong bg-canvas px-3 py-2 text-sm text-ink"
+                className="mt-1.5 w-full min-w-0 rounded-[8px] border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
               />
               <p className="mt-1 text-xs text-ink-faint">Defaults to 12 weeks if left blank.</p>
             </div>
           </div>
 
-          <div className="space-y-4 rounded-lg border border-line bg-surface p-4">
+          <div className="space-y-4 rounded-[12px] border border-line bg-surface p-5">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0 flex-1 space-y-0.5">
                 <h2 className="text-base font-medium text-ink">Target job postings (1–5)</h2>
@@ -1114,7 +1115,7 @@ export function OnboardingView({
                 <button
                   type="button"
                   onClick={addPosting}
-                  className="shrink-0 rounded-md border border-line-strong bg-canvas px-3 py-1.5 text-xs font-medium text-ink hover:bg-subtle"
+                  className="shrink-0 rounded-[8px] border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-raised"
                 >
                   + Add posting
                 </button>
@@ -1125,7 +1126,7 @@ export function OnboardingView({
               {postings.map((posting, index) => (
                 <div
                   key={posting.id}
-                  className="space-y-3 rounded-md border border-line bg-canvas/60 p-3.5"
+                  className="space-y-3 rounded-[8px] bg-raised p-3.5"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-medium text-ink-muted">
@@ -1156,7 +1157,7 @@ export function OnboardingView({
                       value={posting.text}
                       onChange={(e) => updatePosting(posting.id, 'text', e.target.value)}
                       placeholder="Paste the job description, requirements, and any named certifications or licenses."
-                      className="mt-1 w-full min-w-0 rounded-md border border-line-strong bg-surface px-3 py-2 text-sm leading-relaxed text-ink placeholder:text-ink-faint"
+                      className="mt-1 w-full min-w-0 rounded-[8px] border border-line bg-surface px-3 py-2 text-sm leading-relaxed text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
                     />
                   </div>
 
@@ -1174,7 +1175,7 @@ export function OnboardingView({
                       value={posting.url}
                       onChange={(e) => updatePosting(posting.id, 'url', e.target.value)}
                       placeholder="https://company.com/careers/role"
-                      className="mt-1 w-full min-w-0 rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-sm text-ink placeholder:text-ink-faint"
+                      className="mt-1 w-full min-w-0 rounded-[8px] border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
                     />
                     <p className="mt-1 text-xs text-ink-faint">
                       Not LinkedIn, Naukri or Indeed; paste the text instead.
@@ -1191,7 +1192,7 @@ export function OnboardingView({
             <button
               type="submit"
               disabled={submittingStep1}
-              className="rounded-md border border-accent bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+              className="rounded-[8px] bg-accent px-4 py-2 text-[14px] font-medium text-on-accent hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
             >
               {submittingStep1 ? 'Starting...' : 'Analyze background and postings'}
             </button>
@@ -1227,7 +1228,7 @@ export function OnboardingView({
                 <button
                   type="button"
                   onClick={() => void loadStep2Data()}
-                  className="rounded-md border border-[#991b1b] bg-surface px-3 py-1 text-xs font-medium text-[#991b1b] hover:bg-canvas"
+                  className="rounded-[8px] border border-danger bg-surface px-3 py-1 text-[12px] font-medium text-danger hover:bg-danger-soft transition-colors"
                 >
                   Retry
                 </button>
@@ -1238,7 +1239,7 @@ export function OnboardingView({
           )}
 
           {loadingStep2 && !hasLoadedStep2 ? (
-            <div className="rounded-lg border border-line bg-surface p-6 text-sm text-ink-muted">
+            <div className="rounded-[12px] border border-line bg-surface p-6 text-sm text-ink-muted">
               Loading extracted requirements and skills…
             </div>
           ) : (
@@ -1249,7 +1250,7 @@ export function OnboardingView({
               {decodedPostings.length > 0 && (
                 <section
                   aria-labelledby="target-jobs-heading"
-                  className="space-y-3 rounded-lg border border-line bg-surface p-4"
+                  className="space-y-3 rounded-[12px] border border-line bg-surface p-5"
                 >
                   <div className="space-y-0.5">
                     <h2 id="target-jobs-heading" className="text-base font-medium text-ink">
@@ -1280,7 +1281,7 @@ export function OnboardingView({
                       return (
                         <div
                           key={posting.posting_id || idx}
-                          className="space-y-3 rounded-md border border-line bg-canvas/70 p-3.5"
+                          className="space-y-3 rounded-[8px] bg-raised p-3.5"
                         >
                           <div>
                             <h3 className="font-sans text-sm font-semibold text-ink">
@@ -1303,11 +1304,11 @@ export function OnboardingView({
 
                           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div className="space-y-1.5">
-                              <p className="text-xs font-medium uppercase tracking-wide text-ink-faint">
+                              <p className="text-[12px] font-medium text-ink-muted">
                                 Must-haves ({mustItems.length})
                               </p>
                               {mustItems.length === 0 ? (
-                                <p className="text-xs text-ink-faint">None listed.</p>
+                                <p className="text-[12px] text-ink-muted">None listed.</p>
                               ) : (
                                 <ul className="space-y-1 text-xs text-ink">
                                   {mustItems.map((it, itemIdx) => (
@@ -1326,11 +1327,11 @@ export function OnboardingView({
                             </div>
 
                             <div className="space-y-1.5">
-                              <p className="text-xs font-medium uppercase tracking-wide text-ink-faint">
+                              <p className="text-[12px] font-medium text-ink-muted">
                                 Nice-to-haves ({niceItems.length})
                               </p>
                               {niceItems.length === 0 ? (
-                                <p className="text-xs text-ink-faint">None listed.</p>
+                                <p className="text-[12px] text-ink-muted">None listed.</p>
                               ) : (
                                 <ul className="space-y-1 text-xs text-ink-muted">
                                   {niceItems.map((it, itemIdx) => (
@@ -1358,20 +1359,20 @@ export function OnboardingView({
               {/* Skills grouped with 3-way segmented control */}
               <section
                 aria-labelledby="skills-group-heading"
-                className="space-y-4 rounded-lg border border-line bg-surface p-4"
+                className="space-y-4 rounded-[12px] border border-line bg-surface p-5"
               >
                 <div className="space-y-1">
-                  <h2 id="skills-group-heading" className="text-base font-medium text-ink">
+                  <h2 id="skills-group-heading" className="font-serif text-[18px] font-medium text-ink">
                     Asked by your target jobs ({askedSkills.length})
                   </h2>
-                  <p className="text-xs leading-relaxed text-ink-muted">
+                  <p className="text-[13px] leading-relaxed text-ink-secondary">
                     Mark what you already know. Your plan skips what you&apos;re confident in; you
                     can prove it later with Test out.
                   </p>
                 </div>
 
                 {skills.length === 0 && !step2Error ? (
-                  <p className="py-3 text-sm text-ink-muted">
+                  <p className="py-3 text-[14px] text-ink-muted">
                     No skills extracted yet. Go back to Step 1 to add your background and postings.
                   </p>
                 ) : askedSkills.length > 0 ? (
@@ -1382,7 +1383,7 @@ export function OnboardingView({
 
                 {otherSkills.length > 0 && (
                   <div className="space-y-2 border-t border-line pt-4">
-                    <h3 className="font-sans text-xs font-medium uppercase tracking-wide text-ink-faint">
+                    <h3 className="font-sans text-[12px] font-medium text-ink-muted">
                       Also from your background ({otherSkills.length})
                     </h3>
                     <div className="divide-y divide-line">
@@ -1398,7 +1399,7 @@ export function OnboardingView({
             <button
               type="button"
               onClick={() => setStep(1)}
-              className="rounded-md border border-line-strong bg-surface px-3.5 py-2 text-sm font-medium text-ink hover:bg-subtle"
+              className="rounded-[8px] border border-line bg-surface px-3.5 py-2 text-sm font-medium text-ink hover:bg-raised"
             >
               Back to Step 1
             </button>
@@ -1406,7 +1407,7 @@ export function OnboardingView({
               type="button"
               onClick={() => void handleBuildPlan()}
               disabled={buildingPlan || (loadingStep2 && !hasLoadedStep2)}
-              className="rounded-md border border-accent bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+              className="rounded-[8px] bg-accent px-4 py-2 text-[14px] font-medium text-on-accent hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
             >
               {buildingPlan ? 'Starting...' : 'Build my plan'}
             </button>

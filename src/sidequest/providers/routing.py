@@ -37,6 +37,10 @@ ROLE_TASKS: dict[str, frozenset[str]] = {
             "grade",
             "hint",
             "positioning",
+            "skill_test_plan",
+            "skill_test_next",
+            "skill_test_grade",
+            "skill_test_report",
         }
     ),
 }

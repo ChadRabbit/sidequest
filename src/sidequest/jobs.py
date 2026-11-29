@@ -38,7 +38,7 @@ def _default_llm_factory(store: Store) -> LLM:
     return get_llm(store)
 
 
-_QUICK_KINDS = frozenset({"grade", "hint"})
+_QUICK_KINDS = frozenset({"grade", "hint", "skill_test_step"})
 
 
 class JobQueue:

@@ -33,7 +33,7 @@ export interface JourneyTimelineProps {
   onAddResource?: (moduleId: string) => void;
 }
 
-export function friendlyStatus(status: string): string {
+function friendlyStatus(status: string): string {
   switch (status.toLowerCase()) {
     case 'outline':
       return 'Scheduled';
@@ -58,15 +58,16 @@ function ModuleRow({
   onTestOut?: (moduleId: string) => void;
   onAddResource?: (moduleId: string) => void;
 }) {
-  const displaySkills = module.skills.slice(0, 3);
-  const remainingCount = module.skills.length - 3;
+  const skillsList = module.skills || [];
+  const displaySkills = skillsList.slice(0, 3);
+  const remainingCount = skillsList.length - 3;
   const skillsText =
     remainingCount > 0
       ? `${displaySkills.join(', ')} +${remainingCount}`
       : displaySkills.join(', ');
 
   return (
-    <div className="flex flex-col gap-1 py-3">
+    <div className="flex flex-col gap-1 py-3 border-b border-line/60 last:border-b-0">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 min-w-0">
           {module.must && (
@@ -77,7 +78,7 @@ function ModuleRow({
           )}
           <span
             className={`text-[14px] break-words ${
-              module.must ? 'text-ink font-normal' : 'text-ink-secondary font-normal'
+              module.must ? 'text-ink font-medium' : 'text-ink-secondary font-normal'
             }`}
           >
             {module.title}
@@ -99,8 +100,8 @@ function ModuleRow({
           </span>
         </div>
       </div>
-      <div className="text-[13px] text-ink-muted flex flex-wrap items-center gap-x-2">
-        <span className={module.passed ? 'text-success' : ''}>
+      <div className="text-[12px] text-ink-muted flex flex-wrap items-center gap-x-2">
+        <span className={module.passed ? 'text-success font-medium' : ''}>
           {module.passed ? 'Passed' : friendlyStatus(module.status)}
         </span>
         {skillsText && (
@@ -116,7 +117,7 @@ function ModuleRow({
               href={module.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-ink-muted hover:underline"
+              className="text-ink-muted hover:text-ink hover:underline"
             >
               Open {module.host || 'resource'} ↗
             </a>
@@ -131,12 +132,12 @@ function ModuleRow({
         {module.examPrep && (
           <>
             <span>·</span>
-            <span>Exam prep: you sit it outside Sidequest</span>
+            <span>Exam prep: external sit</span>
           </>
         )}
       </div>
       {module.error && (
-        <div className="mt-1 rounded-lg bg-warn-soft px-3 py-2 text-[13px] text-warn">
+        <div className="mt-1 rounded-[8px] border-l-2 border-warn bg-warn-soft p-3 text-[13px] text-warn">
           <span>No good free resource found.</span>
           {onAddResource && (
             <button
@@ -163,11 +164,11 @@ export function JourneyTimeline({ weeks, onTestOut, onAddResource }: JourneyTime
           return (
             <div
               key={week.index}
-              className="bg-surface border border-line rounded-xl p-5 rule-active flex flex-col gap-4"
+              className="bg-surface border border-line rounded-[12px] p-5 rule-active flex flex-col gap-4"
             >
               <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1 border-b border-line pb-3">
                 <div className="flex items-baseline gap-3">
-                  <h3 className="font-serif text-[22px] leading-tight text-ink font-normal">
+                  <h3 className="font-serif text-[20px] leading-tight text-ink font-normal">
                     Week {week.index}
                   </h3>
                   <span className="text-[13px] text-ink-muted">
@@ -194,7 +195,7 @@ export function JourneyTimeline({ weeks, onTestOut, onAddResource }: JourneyTime
           >
             <summary className="cursor-pointer list-none flex items-center justify-between gap-4 py-1 text-[14px]">
               <div className="flex items-center gap-3 min-w-0">
-                <span className={week.isPast ? 'text-ink-muted' : 'text-ink'}>
+                <span className={week.isPast ? 'text-ink-muted' : 'text-ink-secondary'}>
                   Week {week.index}
                 </span>
                 <span className="text-[13px] text-ink-muted truncate">
@@ -206,7 +207,7 @@ export function JourneyTimeline({ weeks, onTestOut, onAddResource }: JourneyTime
                   {week.modules.length} modules · {totalHours}h
                 </span>
                 {week.isPast && (
-                  <span className="text-success">
+                  <span className="text-success font-medium">
                     {week.blocksDone}/{week.blocksTotal} done
                   </span>
                 )}

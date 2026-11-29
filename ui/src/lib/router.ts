@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 
 /** Hash routes. Back/forward and refresh keep the user where they were. */
-export type Route = 'today' | 'plan' | 'jobs' | 'settings' | 'start';
+export type Route = 'today' | 'plan' | 'jobs' | 'test' | 'settings' | 'start';
 
-const ROUTES: Route[] = ['today', 'plan', 'jobs', 'settings', 'start'];
+const ROUTES: Route[] = ['today', 'plan', 'jobs', 'test', 'settings', 'start'];
 
 export function parseRoute(hash: string): { route: Route; section: string } {
   const [head, ...rest] = hash.replace(/^#\/?/, '').split('/');

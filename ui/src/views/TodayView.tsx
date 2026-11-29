@@ -35,7 +35,7 @@ import { Disclosure } from '../components/Disclosure';
 import { PassResult } from '../components/PassResult';
 import { WeekRail } from '../components/WeekRail';
 import { Tag } from '../components/Tag';
-import { blockStatusTone, proofStatusTone } from '../components/tagTones';
+import { blockStatusTone } from '../components/tagTones';
 import { PROOF_LABEL, PROOF_MEANING, formatDay, hostOf } from '../lib/labels';
 import { loadDraft, navigate, saveDraft } from '../lib/router';
 import { formatMinutes, formatShortDate, safeExternalUrl } from '../utils/url';
@@ -110,8 +110,9 @@ function buildCardFromPlan(blockId: string, planMeta: PlanResponse | null): Toda
     bestGap && bestGap.total_postings > 0
       ? `Asked by ${bestGap.posting_count} of your ${bestGap.total_postings} target jobs`
       : '';
+  const criteria = (block.rubric && block.rubric.criteria) || [];
   const mustCount =
-    block.rubric.criteria.filter((c) => c.must).length || block.rubric.criteria.length;
+    criteria.filter((c) => c.must).length || criteria.length;
   const proofLabel: ProofStatus = block.grounded ? 'defended' : 'self_check';
   return {
     block,
@@ -128,7 +129,7 @@ function displayBlockTitle(title: string, resourceTitle?: string | null, moduleT
   const fallback = resourceTitle || moduleTitle || title;
   if (/^https?:\/\//.test(title)) return fallback;
   const capitalWords = (title.match(/\b[A-Z][a-z]+/g) ?? []).length;
-  if (title.length > 70 && capitalWords >= 6) return fallback;
+  if (title.length > 60 && capitalWords >= 4) return fallback;
   return title;
 }
 
@@ -224,8 +225,9 @@ function buildLocalHint(block: Block, latestAttempt: Attempt | null, resourceTit
     }
   }
 
-  if (block.concepts.length > 0) {
-    const sampleConcepts = block.concepts.slice(0, 3).join(', ');
+  const blockConcepts = block.concepts || [];
+  if (blockConcepts.length > 0) {
+    const sampleConcepts = blockConcepts.slice(0, 3).join(', ');
     hints.push(
       `Use concrete reasoning tied to ${sampleConcepts}${resourceTitle ? ` from ${resourceTitle}` : ''} rather than general definitions.`,
     );
@@ -504,12 +506,12 @@ function FocusBlockCard({
   };
 
   return (
-    <article className="rule-active space-y-6 rounded-xl border border-line bg-surface p-5 sm:p-8">
+    <article className="rule-active space-y-6 rounded-[12px] border border-line bg-surface p-5 sm:p-8">
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <Tag
-              tone={proofStatusTone(card.proof_label)}
+              proofStatus={card.proof_label}
               className="whitespace-normal"
             >
               <span title={PROOF_MEANING[card.proof_label]}>
@@ -525,7 +527,7 @@ function FocusBlockCard({
             <button
               type="button"
               onClick={onClearCustomFocus}
-              className="text-xs text-ink-muted underline hover:text-ink"
+              className="text-[12px] text-ink-muted underline hover:text-ink"
             >
               Back to recommended
             </button>
@@ -537,7 +539,7 @@ function FocusBlockCard({
         </h2>
 
         {card.module_title && (
-          <p className="text-xs text-ink-muted">
+          <p className="text-[13px] text-ink-secondary">
             <span className="font-medium text-ink">{card.module_title}</span>
             {card.resource_title && !sameName(card.module_title, card.resource_title)
               ? ` · ${card.resource_title}`
@@ -547,12 +549,12 @@ function FocusBlockCard({
       </div>
 
       {/* Step 1: Study */}
-      <section aria-labelledby={`step-study-${block.id}`} className="space-y-3 rounded-xl bg-raised p-5">
+      <section aria-labelledby={`step-study-${block.id}`} className="space-y-3 rounded-[8px] bg-raised p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 id={`step-study-${block.id}`} className="font-sans text-sm font-semibold text-ink">
+          <h3 id={`step-study-${block.id}`} className="font-sans text-[14px] font-semibold text-ink">
             Step 1 · Study
           </h3>
-          <span className="text-xs text-ink-faint">
+          <span className="text-[12px] tabular text-ink-muted">
             {formatMinutes(block.minutes, block.minutes_measured)}
           </span>
         </div>
@@ -564,24 +566,24 @@ function FocusBlockCard({
               target="_blank"
               rel="noopener noreferrer"
               onClick={handleOpenResource}
-              className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-md border border-accent bg-accent px-4 py-2 text-left text-sm font-medium text-white break-words hover:opacity-90"
+              className="inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-[8px] border border-line bg-surface px-4 py-2 text-left text-[14px] font-medium text-ink break-words hover:bg-raised transition-colors"
             >
               <span className="break-words">{formatOpenLabel(card.resource_title, safeUrl)}</span>
               <span aria-hidden="true">↗</span>
             </a>
           </div>
         ) : (
-          <p className="text-sm text-ink-muted">
+          <p className="text-[14px] text-ink-muted">
             Study from your own notes or resource for {card.resource_title || card.module_title}.
           </p>
         )}
 
         {card.why && <p className="text-sm leading-relaxed text-ink-muted">{card.why}</p>}
 
-        {block.concepts.length > 0 && (
-          <Disclosure label="Key points in this lesson" count={block.concepts.length}>
+        {(block.concepts || []).length > 0 && (
+          <Disclosure label="Key points in this lesson" count={(block.concepts || []).length}>
             <ul className="list-disc space-y-1 pl-5 text-sm text-ink-secondary">
-              {block.concepts.map((concept) => (
+              {(block.concepts || []).map((concept) => (
                 <li key={concept}>{concept}</li>
               ))}
             </ul>
@@ -604,8 +606,8 @@ function FocusBlockCard({
 
         <p className="text-sm leading-relaxed text-ink">{block.prompt}</p>
 
-        {block.rubric.criteria.length > 0 && (
-          <details className="rounded-md border border-line bg-canvas/70 px-3.5 py-2.5 text-xs text-ink-muted">
+        {((block.rubric && block.rubric.criteria) || []).length > 0 && (
+          <details className="rounded-[8px] bg-raised px-3.5 py-2.5 text-xs text-ink-muted">
             <summary className="cursor-pointer font-medium text-ink">
               What a good answer covers ({block.rubric.criteria.length}{' '}
               {block.rubric.criteria.length === 1 ? 'criterion' : 'criteria'})
@@ -624,21 +626,21 @@ function FocusBlockCard({
         {showHint && (
           <div
             aria-live="polite"
-            className="space-y-1.5 rounded-md border border-line-strong bg-subtle/70 p-3.5 text-sm text-ink"
+            className="space-y-1.5 rounded-[8px] border border-line bg-raised p-3.5 text-[14px] text-ink"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium uppercase tracking-wide text-ink-faint">
+              <span className="text-[12px] font-medium text-ink-muted">
                 Hint
               </span>
               <button
                 type="button"
                 onClick={() => setShowHint(false)}
-                className="text-xs text-ink-faint underline hover:text-ink"
+                className="text-[12px] text-ink-muted underline hover:text-ink"
               >
                 Hide
               </button>
             </div>
-            <ul className="list-disc space-y-1 pl-4 text-sm leading-relaxed text-ink-muted">
+            <ul className="list-disc space-y-1 pl-4 text-[13px] leading-relaxed text-ink-secondary">
               {hintLines.map((line, idx) => (
                 <li key={idx}>{line}</li>
               ))}
@@ -654,7 +656,7 @@ function FocusBlockCard({
                 type="button"
                 onClick={() => void handleLoadHelp()}
                 disabled={loadingHelp}
-                className="rounded-md border border-[#7a5410] bg-surface px-3 py-1 text-xs font-medium text-[#7a5410] hover:bg-[#fbf3e1] disabled:opacity-50"
+                className="rounded-[8px] border border-warn bg-surface px-3 py-1 text-[12px] font-medium text-warn hover:bg-warn-soft disabled:opacity-40 transition-colors"
               >
                 {loadingHelp ? 'Loading...' : 'See a worked example'}
               </button>
@@ -666,10 +668,10 @@ function FocusBlockCard({
         )}
 
         {helpData && (
-          <div className="space-y-3 rounded-md border border-line-strong bg-subtle/70 p-3.5 text-sm">
+          <div className="space-y-3 rounded-[8px] border border-line bg-raised p-4 text-[14px]">
             {helpData.worked_example && (
               <div className="space-y-1">
-                <p className="text-xs font-medium uppercase tracking-wide text-ink-faint">
+                <p className="text-[12px] font-medium text-ink-muted">
                   Worked example
                 </p>
                 <p className="whitespace-pre-wrap leading-relaxed text-ink">
@@ -687,13 +689,13 @@ function FocusBlockCard({
                       setShowDrill(true);
                       answerRef.current?.focus();
                     }}
-                    className="rounded-md border border-line-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-canvas"
+                    className="rounded-[8px] border border-line bg-surface px-3.5 py-1.5 text-[12px] font-medium text-ink hover:bg-raised transition-colors"
                   >
                     Try the smaller drill
                   </button>
                 ) : (
                   <div className="space-y-1">
-                    <p className="text-xs font-medium uppercase tracking-wide text-ink-faint">
+                    <p className="text-[12px] font-medium text-ink-muted">
                       Smaller drill
                     </p>
                     <p className="whitespace-pre-wrap leading-relaxed text-ink">
@@ -720,7 +722,7 @@ function FocusBlockCard({
                 onChange={(e) => handleAnswerChange(e.target.value)}
                 disabled={gradeJobBusy}
                 placeholder="Write your answer in your own words. Focus on concrete trade-offs and decisions."
-                className="w-full min-w-0 rounded-md border border-line-strong bg-canvas px-3 py-2 text-sm leading-relaxed text-ink placeholder:text-ink-faint disabled:opacity-60"
+                className="w-full min-w-0 rounded-[8px] border border-line bg-surface px-3 py-2 text-[14px] leading-relaxed text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none disabled:opacity-60"
               />
             </div>
 
@@ -730,7 +732,7 @@ function FocusBlockCard({
                   type="button"
                   onClick={() => void handleDefer()}
                   disabled={deferring || gradeJobBusy}
-                  className="rounded-md border border-line-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink-muted hover:bg-subtle hover:text-ink disabled:opacity-45"
+                  className="rounded-[8px] border border-line bg-surface px-3.5 py-1.5 text-[13px] font-medium text-ink hover:bg-raised disabled:opacity-40 transition-colors"
                 >
                   {deferring ? 'Deferring...' : 'Not now'}
                 </button>
@@ -738,7 +740,7 @@ function FocusBlockCard({
                   type="button"
                   onClick={() => setShowHint((v) => !v)}
                   disabled={gradeJobBusy}
-                  className="rounded-md border border-line bg-canvas px-3 py-1.5 text-xs font-medium text-ink-muted hover:bg-subtle hover:text-ink disabled:opacity-45"
+                  className="rounded-[8px] border border-line bg-surface px-3.5 py-1.5 text-[13px] font-medium text-ink hover:bg-raised disabled:opacity-40 transition-colors"
                 >
                   {showHint ? 'Hide hint' : 'Hint'}
                 </button>
@@ -747,7 +749,7 @@ function FocusBlockCard({
               <button
                 type="submit"
                 disabled={submitting || gradeJobBusy}
-                className="rounded-md border border-accent bg-accent px-4 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+                className="rounded-[8px] bg-accent px-4 py-2 text-[14px] font-medium text-on-accent hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 transition-opacity"
               >
                 {submitting ? 'Submitting...' : 'Submit'}
               </button>
@@ -792,7 +794,7 @@ function FocusBlockCard({
         {failedResult && (
           <div
             aria-live="polite"
-            className="rise rule-danger space-y-4 rounded-xl border border-line bg-surface p-5"
+            className="rise rule-danger space-y-4 rounded-[12px] border border-line bg-surface p-5"
           >
             <div className="space-y-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -813,14 +815,14 @@ function FocusBlockCard({
                       <span
                         aria-label={r.met ? 'Met' : 'Not met'}
                         className={`mt-0.5 shrink-0 font-semibold ${
-                          r.met ? 'text-[#1f5e3b]' : 'text-[#991b1b]'
+                          r.met ? 'text-success' : 'text-danger'
                         }`}
                       >
                         {r.met ? '✓' : '✗'}
                       </span>
                       <div className="min-w-0 flex-1 space-y-0.5">
                         <p className="font-medium text-ink">{label}</p>
-                        {r.note && <p className="text-xs leading-relaxed text-ink-muted">{r.note}</p>}
+                        {r.note && <p className="text-[12px] leading-relaxed text-ink-muted">{r.note}</p>}
                       </div>
                     </li>
                   );
@@ -832,14 +834,14 @@ function FocusBlockCard({
               <button
                 type="button"
                 onClick={handleTryAgain}
-                className="rounded-md border border-accent bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90"
+                className="rounded-[8px] bg-accent px-4 py-2 text-[13px] font-medium text-on-accent hover:opacity-90 transition-opacity"
               >
                 Try again
               </button>
               <button
                 type="button"
                 onClick={() => setShowHint(true)}
-                className="rounded-md border border-line-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-subtle"
+                className="rounded-[8px] border border-line bg-surface px-3.5 py-2 text-[13px] font-medium text-ink hover:bg-raised transition-colors"
               >
                 Hint
               </button>
@@ -848,7 +850,7 @@ function FocusBlockCard({
                   type="button"
                   onClick={() => void handleLoadHelp()}
                   disabled={loadingHelp}
-                  className="rounded-md border border-line-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-subtle disabled:opacity-50"
+                  className="rounded-[8px] border border-line bg-surface px-3.5 py-2 text-[13px] font-medium text-ink hover:bg-raised disabled:opacity-40 transition-colors"
                 >
                   {loadingHelp ? 'Loading...' : 'See a worked example'}
                 </button>
@@ -983,24 +985,25 @@ export function TodayView({
 
   // Resolve the active focus card (never drops during background refresh while grading or viewing result)
   const focusCard: TodayCard | null = useMemo(() => {
+    const cardList = Array.isArray(cards) ? cards : [];
     if (pinnedCard) {
-      const fromToday = cards.find((c) => c.block.id === pinnedCard.block.id);
+      const fromToday = cardList.find((c) => c.block.id === pinnedCard.block.id);
       if (fromToday) return fromToday;
       const fromPlan = buildCardFromPlan(pinnedCard.block.id, planMeta);
       if (fromPlan) return fromPlan;
       return pinnedCard;
     }
     if (focusedBlockId) {
-      const fromToday = cards.find((c) => c.block.id === focusedBlockId);
+      const fromToday = cardList.find((c) => c.block.id === focusedBlockId);
       if (fromToday) return fromToday;
       const fromPlan = buildCardFromPlan(focusedBlockId, planMeta);
       if (fromPlan) return fromPlan;
     }
-    return cards[0] ?? null;
+    return cardList[0] ?? null;
   }, [pinnedCard, focusedBlockId, cards, planMeta]);
 
   const isCustomFocus = Boolean(
-    !pinnedCard && focusedBlockId && cards[0] && focusedBlockId !== cards[0].block.id,
+    !pinnedCard && focusedBlockId && Array.isArray(cards) && cards[0] && focusedBlockId !== cards[0].block.id,
   );
 
   // Build Up next list (up to 2 items from HomeSummary.up_next, fallback to remaining Today cards)
@@ -1010,7 +1013,8 @@ export function TodayView({
     if (fromHome.length > 0) {
       return fromHome.slice(0, 2);
     }
-    return cards
+    const cardList = Array.isArray(cards) ? cards : [];
+    return cardList
       .filter((c) => c.block.id !== focusId)
       .slice(0, 2)
       .map((c) => ({
@@ -1028,7 +1032,7 @@ export function TodayView({
   const handleSelectUpNext = async (blockId: string) => {
     setPinnedCard(null);
     setFocusedBlockId(blockId);
-    if (!cards.some((c) => c.block.id === blockId) && !planMeta?.blocks?.some((b) => b.id === blockId)) {
+    if (!(Array.isArray(cards) && cards.some((c) => c.block.id === blockId)) && !planMeta?.blocks?.some((b) => b.id === blockId)) {
       try {
         const refreshedPlan = await getPlan();
         setPlanMeta(refreshedPlan);
@@ -1062,7 +1066,7 @@ export function TodayView({
   // Empty state: No plan yet
   if (!hasPlan) {
     return (
-      <section aria-labelledby="today-empty-heading" className="rounded-lg border border-line bg-surface p-6">
+      <section aria-labelledby="today-empty-heading" className="rounded-[12px] border border-line bg-surface p-6">
         <h1 id="today-empty-heading" className="text-2xl font-medium text-ink">
           No plan yet
         </h1>
@@ -1082,7 +1086,7 @@ export function TodayView({
           <button
             type="button"
             onClick={() => navigate('start')}
-            className="rounded-md border border-accent bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90"
+            className="rounded-[8px] bg-accent px-4 py-2 text-[14px] font-medium text-on-accent hover:opacity-90 transition-opacity"
           >
             Build your plan
           </button>
@@ -1162,7 +1166,7 @@ export function TodayView({
         </div>
 
         {week && (
-          <div className="space-y-2.5 rounded-lg border border-line bg-surface p-4 lg:hidden">
+          <div className="space-y-2.5 rounded-[12px] border border-line bg-surface p-4 lg:hidden">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <p className="text-sm font-medium text-ink">
                 Week {week.sprint_index} of {week.sprint_count} · {formatDay(week.start)} –{' '}
@@ -1175,7 +1179,7 @@ export function TodayView({
 
             <div className="space-y-1.5">
               <div
-                className="h-1.5 w-full overflow-hidden rounded-full bg-subtle"
+                className="h-1 w-full overflow-hidden rounded-[4px] bg-raised"
                 role="progressbar"
                 aria-valuenow={week.blocks_done}
                 aria-valuemin={0}
@@ -1183,7 +1187,7 @@ export function TodayView({
                 aria-label="Weekly blocks completed"
               >
                 <div
-                  className="h-full bg-ink transition-all duration-300"
+                  className="h-full bg-accent transition-all duration-[240ms] ease-std"
                   style={{ width: `${blocksPct}%` }}
                 />
               </div>
@@ -1217,7 +1221,7 @@ export function TodayView({
         )}
 
         {/* 2. Time chips + Lighter task toggle */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-line bg-surface px-4 py-3">
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Time available">
             <span className="mr-1 text-xs text-ink-faint">I have:</span>
             {MINUTE_OPTIONS.map((opt) => (
@@ -1230,10 +1234,10 @@ export function TodayView({
                   setFocusedBlockId(null);
                   setMinutes(opt);
                 }}
-                className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                className={`rounded-[4px] border px-2.5 py-1 text-xs font-medium tabular-nums transition-colors ${
                   minutes === opt
-                    ? 'border-accent bg-accent text-white'
-                    : 'border-line bg-canvas text-ink hover:bg-subtle'
+                    ? 'border-ink bg-ink text-surface'
+                    : 'border-line bg-surface text-ink hover:bg-raised'
                 }`}
               >
                 {opt}m
@@ -1249,10 +1253,10 @@ export function TodayView({
               setFocusedBlockId(null);
               setLowEnergy((v) => !v);
             }}
-            className={`rounded-md border px-3 py-1 text-xs font-medium transition-colors ${
+            className={`rounded-[4px] border px-3 py-1 text-xs font-medium transition-colors ${
               lowEnergy
-                ? 'border-[#f0dfb8] bg-[#fbf3e1] text-[#7a5410]'
-                : 'border-line bg-canvas text-ink-muted hover:bg-subtle hover:text-ink'
+                ? 'border-warn bg-warn-soft text-warn'
+                : 'border-line bg-surface text-ink-muted hover:bg-raised hover:text-ink'
             }`}
           >
             {lowEnergy ? 'Lighter task: On' : 'Lighter task'}
@@ -1267,7 +1271,7 @@ export function TodayView({
             <button
               type="button"
               onClick={() => void loadAll()}
-              className="rounded-md border border-[#991b1b] bg-surface px-3 py-1 text-xs font-medium text-[#991b1b] hover:bg-canvas"
+              className="rounded-[8px] border border-danger bg-surface px-3 py-1 text-xs font-medium text-danger hover:bg-danger-soft"
             >
               Retry
             </button>
@@ -1279,7 +1283,7 @@ export function TodayView({
 
       {/* 3. Focus card (only show loading placeholder when nothing has loaded yet) */}
       {loading && !hasLoaded ? (
-        <div className="rounded-lg border border-line bg-surface p-6 text-sm text-ink-muted">
+        <div className="rounded-[12px] border border-line bg-surface p-6 text-sm text-ink-muted">
           Loading today&apos;s block…
         </div>
       ) : focusCard ? (
@@ -1302,7 +1306,7 @@ export function TodayView({
         />
       ) : !error ? (
         /* 6. Specific empty states (never shown when a fetch error occurred) */
-        <div className="space-y-3 rounded-lg border border-line bg-surface p-5 text-sm">
+        <div className="space-y-3 rounded-[12px] border border-line bg-surface p-5 text-sm">
           {preparingCount > 0 ? (
             <>
               <p className="font-medium text-ink">Preparing your next blocks…</p>
@@ -1314,14 +1318,14 @@ export function TodayView({
                 <button
                   type="button"
                   onClick={() => void loadAll()}
-                  className="rounded-md border border-accent bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90"
+                  className="rounded-[8px] border border-accent bg-accent px-3.5 py-1.5 text-xs font-medium text-on-accent hover:opacity-90"
                 >
                   Refresh
                 </button>
                 <button
                   type="button"
                   onClick={() => navigate('plan')}
-                  className="rounded-md border border-line-strong bg-canvas px-3.5 py-1.5 text-xs font-medium text-ink hover:bg-subtle"
+                  className="rounded-[8px] border border-line bg-surface px-3.5 py-1.5 text-xs font-medium text-ink hover:bg-raised"
                 >
                   View plan
                 </button>
@@ -1335,7 +1339,7 @@ export function TodayView({
                 {nextWeekBlock ? 'Want a head start?' : ''}
               </p>
               {nextWeekBlock ? (
-                <div className="space-y-2.5 rounded-md border border-line bg-canvas p-3.5">
+                <div className="space-y-2.5 rounded-[8px] bg-raised p-3.5">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <p className="font-medium text-ink">{nextWeekBlock.title}</p>
                     <span className="text-xs text-ink-faint">
@@ -1346,14 +1350,14 @@ export function TodayView({
                     <button
                       type="button"
                       onClick={() => void handleSelectUpNext(nextWeekBlock.id)}
-                      className="rounded-md border border-accent bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90"
+                      className="rounded-[8px] border border-accent bg-accent px-3.5 py-1.5 text-xs font-medium text-on-accent hover:opacity-90"
                     >
                       Start this block
                     </button>
                     <button
                       type="button"
                       onClick={() => navigate('plan')}
-                      className="rounded-md border border-line-strong bg-surface px-3.5 py-1.5 text-xs font-medium text-ink hover:bg-subtle"
+                      className="rounded-[8px] border border-line bg-surface px-3.5 py-1.5 text-xs font-medium text-ink hover:bg-raised"
                     >
                       View plan
                     </button>
@@ -1364,7 +1368,7 @@ export function TodayView({
                   <button
                     type="button"
                     onClick={() => navigate('plan')}
-                    className="rounded-md border border-line-strong bg-canvas px-3.5 py-1.5 text-xs font-medium text-ink hover:bg-subtle"
+                    className="rounded-[8px] border border-line bg-surface px-3.5 py-1.5 text-xs font-medium text-ink hover:bg-raised"
                   >
                     View plan
                   </button>
@@ -1381,7 +1385,7 @@ export function TodayView({
                 <button
                   type="button"
                   onClick={() => setMinutes(45)}
-                  className="rounded-md border border-accent bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90"
+                  className="rounded-[8px] border border-accent bg-accent px-3.5 py-1.5 text-xs font-medium text-on-accent hover:opacity-90"
                 >
                   Try 45m
                 </button>
@@ -1389,7 +1393,7 @@ export function TodayView({
                   <button
                     type="button"
                     onClick={() => setLowEnergy(false)}
-                    className="rounded-md border border-line-strong bg-canvas px-3.5 py-1.5 text-xs font-medium text-ink hover:bg-subtle"
+                    className="rounded-[8px] border border-line bg-surface px-3.5 py-1.5 text-xs font-medium text-ink hover:bg-raised"
                   >
                     Turn off Lighter task
                   </button>
@@ -1406,7 +1410,7 @@ export function TodayView({
                 <button
                   type="button"
                   onClick={() => setMinutes(90)}
-                  className="rounded-md border border-accent bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90"
+                  className="rounded-[8px] border border-accent bg-accent px-3.5 py-1.5 text-xs font-medium text-on-accent hover:opacity-90"
                 >
                   Try 90m
                 </button>
@@ -1414,7 +1418,7 @@ export function TodayView({
                   <button
                     type="button"
                     onClick={() => setLowEnergy(false)}
-                    className="rounded-md border border-line-strong bg-canvas px-3.5 py-1.5 text-xs font-medium text-ink hover:bg-subtle"
+                    className="rounded-[8px] border border-line bg-surface px-3.5 py-1.5 text-xs font-medium text-ink hover:bg-raised"
                   >
                     Turn off Lighter task
                   </button>
@@ -1431,7 +1435,7 @@ export function TodayView({
                 <button
                   type="button"
                   onClick={() => navigate('plan')}
-                  className="rounded-md border border-line-strong bg-canvas px-3.5 py-1.5 text-xs font-medium text-ink hover:bg-subtle"
+                  className="rounded-[8px] border border-line bg-surface px-3.5 py-1.5 text-xs font-medium text-ink hover:bg-raised"
                 >
                   View plan
                 </button>
@@ -1444,16 +1448,16 @@ export function TodayView({
       {/* 4. Up next */}
       {upNextItems.length > 0 && (
         <section aria-labelledby="up-next-heading" className="space-y-2 lg:hidden">
-          <h2 id="up-next-heading" className="font-sans text-xs font-medium uppercase tracking-wide text-ink-faint">
+          <h2 id="up-next-heading" className="font-sans text-xs font-medium text-ink-muted">
             Up next
           </h2>
-          <div className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
+          <div className="divide-y divide-line overflow-hidden rounded-[12px] border border-line bg-surface">
             {upNextItems.map((item) => (
               <button
                 key={item.block_id}
                 type="button"
                 onClick={() => void handleSelectUpNext(item.block_id)}
-                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-subtle/60"
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-raised"
               >
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-ink">{item.title}</p>
@@ -1472,7 +1476,7 @@ export function TodayView({
 
       {/* 5. Quick recall — only after at least one passed block, collapsed by default, dismiss per week */}
       {hasPassedBlock && retrieval && !recallDismissed && (
-        <details className="rounded-lg border border-line bg-surface px-4 py-3">
+        <details className="rounded-[12px] border border-line bg-surface px-4 py-3">
           <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-sm font-medium text-ink">
             <span>
               Quick recall
@@ -1518,7 +1522,7 @@ export function TodayView({
                 value={recallScratchpad}
                 onChange={(e) => setRecallScratchpad(e.target.value)}
                 placeholder="Recall from memory before checking your notes…"
-                className="w-full min-w-0 rounded-md border border-line-strong bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-faint"
+                className="w-full min-w-0 rounded-[8px] border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
               />
             </div>
 
@@ -1538,7 +1542,7 @@ export function TodayView({
               <button
                 type="button"
                 onClick={handleDismissRecall}
-                className="rounded-md border border-line-strong bg-canvas px-3 py-1 text-xs font-medium text-ink hover:bg-subtle"
+                className="rounded-[8px] border border-line bg-surface px-3 py-1 text-xs font-medium text-ink hover:bg-raised"
               >
                 Done with recall
               </button>

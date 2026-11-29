@@ -12,16 +12,16 @@ export function WeekRail({ home, onSelectUpNext }: WeekRailProps) {
 
   if (!week) {
     return (
-      <div className="bg-surface border border-line rounded-xl p-5 flex flex-col gap-5">
+      <div className="bg-raised rounded-[12px] p-5 flex flex-col gap-5">
         <div className="flex flex-col gap-1.5">
-          <div className="font-serif text-[40px] leading-tight tabular text-ink">
+          <div className="font-serif text-[32px] leading-tight tabular text-ink">
             {must_proven}/{must_total}
           </div>
           <div className="text-[13px] text-ink-muted">must-haves proven</div>
-          <div className="w-full h-1 bg-raised rounded-[2px] overflow-hidden mt-1">
+          <div className="w-full h-1 bg-line rounded-[4px] overflow-hidden mt-1">
             <div
-              className={`w-full h-full fill-bar ${mustRatio >= 1 ? 'bg-success' : 'bg-accent'}`}
-              style={{ transform: `scaleX(${mustRatio})` }}
+              className={`h-full fill-bar rounded-[4px] ${mustRatio >= 1 ? 'bg-success' : 'bg-accent'}`}
+              style={{ width: `${Math.round(mustRatio * 100)}%` }}
             />
           </div>
         </div>
@@ -35,9 +35,9 @@ export function WeekRail({ home, onSelectUpNext }: WeekRailProps) {
       : 0;
 
   return (
-    <div className="bg-surface border border-line rounded-xl p-5 flex flex-col gap-5">
+    <div className="bg-raised rounded-[12px] p-5 flex flex-col gap-5">
       <div className="flex flex-col gap-1">
-        <div className="text-[14px] text-ink-secondary">
+        <div className="text-[14px] font-medium text-ink-secondary">
           Week {week.sprint_index} of {week.sprint_count}
         </div>
         <div className="text-[13px] text-ink-muted">
@@ -46,62 +46,62 @@ export function WeekRail({ home, onSelectUpNext }: WeekRailProps) {
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <div className="font-serif text-[40px] leading-tight tabular text-ink">
+        <div className="text-[16px] font-semibold tabular text-ink">
           {must_proven}/{must_total}
         </div>
         <div className="text-[13px] text-ink-muted">must-haves proven</div>
-        <div className="w-full h-1 bg-raised rounded-[2px] overflow-hidden mt-1">
+        <div className="w-full h-1 bg-line rounded-[4px] overflow-hidden mt-1">
           <div
-            className={`w-full h-full fill-bar ${mustRatio >= 1 ? 'bg-success' : 'bg-accent'}`}
-            style={{ transform: `scaleX(${mustRatio})` }}
+            className={`h-full fill-bar rounded-[4px] ${mustRatio >= 1 ? 'bg-success' : 'bg-accent'}`}
+            style={{ width: `${Math.round(mustRatio * 100)}%` }}
           />
         </div>
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <div className="font-serif text-[40px] leading-tight tabular text-ink">
+        <div className="font-serif text-[32px] leading-tight tabular text-ink">
           {week.minutes_done}
         </div>
         <div className="text-[13px] text-ink-muted">
           of {week.minutes_planned} min this week
         </div>
-        <div className="w-full h-1 bg-raised rounded-[2px] overflow-hidden mt-1">
+        <div className="w-full h-1 bg-line rounded-[4px] overflow-hidden mt-1">
           <div
-            className={`w-full h-full fill-bar ${minutesRatio >= 1 ? 'bg-success' : 'bg-accent'}`}
-            style={{ transform: `scaleX(${minutesRatio})` }}
+            className={`h-full fill-bar rounded-[4px] ${minutesRatio >= 1 ? 'bg-success' : 'bg-accent'}`}
+            style={{ width: `${Math.round(minutesRatio * 100)}%` }}
           />
         </div>
       </div>
 
-      <div className="text-[13px] text-ink-muted">
+      <div className="text-[13px] text-ink-muted tabular">
         {week.blocks_done} of {week.blocks_total} blocks done
         {home.streak_days > 0 && ` · ${home.streak_days}-day streak`}
       </div>
 
       {home.preparing > 0 && (
-        <div className="text-[13px] text-ink-muted">
+        <div className="text-[13px] text-ink-muted tabular">
           Preparing {home.preparing} more blocks
         </div>
       )}
 
       {home.up_next && home.up_next.length > 0 && (
         <div className="flex flex-col gap-2">
-          <div className="text-[14px] font-medium text-ink-secondary">Up next</div>
+          <div className="text-[13px] font-medium text-ink-secondary">Up next</div>
           <div className="flex flex-col gap-1">
             {home.up_next.map((item) => (
               <button
                 key={item.block_id}
                 type="button"
                 onClick={() => onSelectUpNext?.(item.block_id)}
-                className="w-full text-left p-2 rounded-lg hover:bg-raised transition-colors flex items-center justify-between gap-3"
+                className="w-full text-left p-2 rounded-[8px] hover:bg-surface/80 transition-colors flex items-center justify-between gap-3"
               >
                 <div className="flex flex-col min-w-0">
                   <span className="text-[14px] text-ink truncate">{item.title}</span>
-                  <span className="text-[13px] text-ink-muted truncate">
+                  <span className="text-[12px] text-ink-muted truncate">
                     {item.module_title}
                   </span>
                 </div>
-                <span className="text-[13px] text-ink-muted tabular shrink-0">
+                <span className="text-[12px] text-ink-muted tabular shrink-0">
                   {item.minutes} min
                 </span>
               </button>

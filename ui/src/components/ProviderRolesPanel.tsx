@@ -221,14 +221,14 @@ export function ProviderRolesPanel({ currentProvider }: ProviderRolesPanelProps)
 
     return (
       <div key={row.key} className="space-y-1.5">
-        <label htmlFor={selectId} className="block text-sm font-medium text-ink">
+        <label htmlFor={selectId} className="block text-[14px] font-medium text-ink">
           {row.title}
         </label>
         <select
           id={selectId}
           value={d.choice}
           onChange={(e) => chooseProvider(row.key, e.target.value as ProviderName | '')}
-          className="w-full rounded-md border border-line-strong bg-canvas px-3 py-2 text-sm text-ink"
+          className="w-full rounded-[8px] border border-line bg-surface px-3 py-2 text-[14px] text-ink focus:border-accent focus:outline-none"
         >
           <option value="">Same as above</option>
           {readyProbes.map((p) => (
@@ -243,9 +243,9 @@ export function ProviderRolesPanel({ currentProvider }: ProviderRolesPanelProps)
 
         {needsModel(d.choice) && (
           <div>
-            <label htmlFor={modelId} className="block text-xs font-medium text-ink">
+            <label htmlFor={modelId} className="block text-[12px] font-medium text-ink">
               Model{' '}
-              <span className="font-normal text-ink-faint">
+              <span className="font-normal text-ink-muted">
                 {d.choice === 'openai_compat' ? '(required)' : '(optional)'}
               </span>
             </label>
@@ -256,7 +256,7 @@ export function ProviderRolesPanel({ currentProvider }: ProviderRolesPanelProps)
               value={d.model}
               onChange={(e) => updateRole(row.key, { model: e.target.value })}
               placeholder={d.choice === 'openai_compat' ? 'e.g. qwen2.5:14b' : 'e.g. sonnet'}
-              className="mt-1 w-full rounded-md border border-line-strong bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-faint"
+              className="mt-1 w-full rounded-[8px] border border-line bg-surface px-3 py-2 text-[14px] text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
             />
             <datalist id={listId}>
               {modelOptions.map((m) => (
@@ -266,7 +266,7 @@ export function ProviderRolesPanel({ currentProvider }: ProviderRolesPanelProps)
           </div>
         )}
 
-        {problem && <p className="text-xs text-ink-muted">{problem}</p>}
+        {problem && <p className="text-[12px] text-ink-muted">{problem}</p>}
       </div>
     );
   };
@@ -282,7 +282,7 @@ export function ProviderRolesPanel({ currentProvider }: ProviderRolesPanelProps)
             <button
               type="button"
               onClick={retry}
-              className="rounded border border-[#991b1b] bg-surface px-2.5 py-1 text-xs font-medium text-[#991b1b] hover:bg-canvas"
+              className="rounded-[8px] border border-danger bg-surface px-2.5 py-1 text-[12px] font-medium text-danger hover:bg-danger-soft"
             >
               Retry
             </button>
@@ -298,7 +298,7 @@ export function ProviderRolesPanel({ currentProvider }: ProviderRolesPanelProps)
             <button
               type="button"
               onClick={retry}
-              className="rounded border border-[#991b1b] bg-surface px-2.5 py-1 text-xs font-medium text-[#991b1b] hover:bg-canvas"
+              className="rounded-[8px] border border-danger bg-surface px-2.5 py-1 text-[12px] font-medium text-danger hover:bg-danger-soft"
             >
               Retry
             </button>
@@ -308,13 +308,13 @@ export function ProviderRolesPanel({ currentProvider }: ProviderRolesPanelProps)
         </Banner>
       )}
 
-      <details className="rounded-lg border border-line bg-subtle/60 px-3.5 py-2.5 text-sm">
+      <details className="rounded-[12px] border border-line bg-raised p-4 text-[14px]">
         <summary className="cursor-pointer font-medium text-ink">
           Use a different AI for some jobs (optional)
         </summary>
 
         <form onSubmit={handleSave} className="mt-3 space-y-4">
-          <p className="text-sm leading-relaxed text-ink-muted">
+          <p className="text-[13px] leading-relaxed text-ink-secondary">
             Quick research can use a cheaper model; assignments and grading usually deserve a
             stronger one. Leave on &apos;Same as above&apos; to use one AI for everything.
           </p>
@@ -322,7 +322,7 @@ export function ProviderRolesPanel({ currentProvider }: ProviderRolesPanelProps)
           {drafts ? (
             ROWS.map(renderRow)
           ) : (
-            <p className="text-sm text-ink-faint">
+            <p className="text-[13px] text-ink-muted">
               {loading ? 'Loading your AI choices...' : 'Your AI choices are not loaded yet.'}
             </p>
           )}
@@ -334,7 +334,7 @@ export function ProviderRolesPanel({ currentProvider }: ProviderRolesPanelProps)
             <button
               type="submit"
               disabled={!canSave}
-              className="rounded-md border border-accent bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+              className="rounded-[8px] bg-accent px-4 py-2 text-[14px] font-medium text-on-accent hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 transition-opacity"
             >
               {saving ? 'Saving...' : 'Save'}
             </button>

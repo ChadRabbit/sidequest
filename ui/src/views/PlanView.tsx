@@ -203,7 +203,7 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
 
   if (loading && !data) {
     return (
-      <div className="rounded-lg border border-line bg-surface p-6 text-sm text-ink-muted">
+      <div className="rounded-[12px] border border-line bg-surface p-6 text-[14px] text-ink-muted">
         Loading your plan...
       </div>
     );
@@ -211,15 +211,15 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
 
   if (!data?.plan) {
     return (
-      <section className="rounded-lg border border-line bg-surface p-6">
-        <h1 className="font-serif text-2xl font-medium text-ink">Plan</h1>
-        <p className="mt-2 text-sm text-ink-muted">
+      <section className="rounded-[12px] border border-line bg-surface p-6">
+        <h1 className="font-serif text-[24px] font-medium text-ink">Plan</h1>
+        <p className="mt-2 text-[14px] text-ink-muted">
           You haven&apos;t built a plan yet. Complete onboarding to generate your sprints and modules.
         </p>
         <button
           type="button"
           onClick={() => navigate('start')}
-          className="mt-4 rounded-md border border-accent bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90"
+          className="mt-4 rounded-[8px] bg-accent px-4 py-2 text-[14px] font-medium text-on-accent hover:opacity-90 transition-opacity"
         >
           Start onboarding
         </button>
@@ -278,10 +278,10 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
     <section aria-labelledby="plan-heading" className="space-y-6 text-ink">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 id="plan-heading" className="font-serif text-2xl font-medium text-ink">
+          <h1 id="plan-heading" className="font-serif text-[24px] font-medium text-ink">
             Plan
           </h1>
-          <p className="mt-0.5 text-xs text-ink-muted">
+          <p className="mt-0.5 text-[12px] text-ink-muted">
             Version {plan.version} · Created {formatDay(plan.created_at)}
           </p>
         </div>
@@ -292,7 +292,7 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
               type="button"
               onClick={() => void handleRebalance()}
               disabled={rebalancing || Boolean(adjustJobId)}
-              className="rounded-md border border-line-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-subtle disabled:opacity-45"
+              className="rounded-[8px] border border-line bg-surface px-3.5 py-2 text-[13px] font-medium text-ink hover:bg-raised disabled:opacity-40 transition-colors"
             >
               {rebalancing ? 'Moving blocks...' : 'Move unfinished blocks forward'}
             </button>
@@ -302,7 +302,7 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
             type="button"
             onClick={() => void handleStartStandingCheck()}
             disabled={startingStanding || Boolean(adjustJobId)}
-            className="rounded-md border border-accent bg-accent px-3 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-45"
+            className="rounded-[8px] bg-accent px-4 py-2 text-[13px] font-medium text-on-accent hover:opacity-90 disabled:opacity-40 transition-opacity"
           >
             {startingStanding ? 'Checking...' : 'Already know some of this? Test out'}
           </button>
@@ -316,7 +316,7 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
             <button
               type="button"
               onClick={() => void loadPlan()}
-              className="rounded-md border border-[#991b1b] bg-surface px-3 py-1 text-xs font-medium text-[#991b1b] hover:bg-canvas"
+              className="rounded-[8px] border border-danger bg-surface px-3 py-1 text-[12px] font-medium text-danger hover:bg-danger-soft transition-colors"
             >
               Retry
             </button>
@@ -339,24 +339,24 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
 
       {/* Summary card in plain words */}
       <div
-        className={`rounded-lg border p-4 text-sm ${
+        className={`rounded-[12px] border p-5 text-[14px] ${
           showAsFits
             ? 'border-line bg-surface'
-            : 'border-[#f2dca8] bg-[#fdf3df]'
+            : 'border-line border-l-2 border-l-warn bg-warn-soft'
         }`}
       >
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <p
             className={`font-medium ${
-              showAsFits ? 'text-ink' : 'text-[#854d0e]'
+              showAsFits ? 'text-ink' : 'text-warn'
             }`}
           >
             {feasibilitySummary}
           </p>
-          <span className="text-xs text-ink-faint">~ marks estimated hours</span>
+          <span className="text-[12px] text-ink-muted">~ marks estimated hours</span>
         </div>
         {provisional && (
-          <p className="mt-2 text-xs text-ink-muted">
+          <p className="mt-2 text-[13px] text-ink-muted">
             Your first weeks are ready. Sidequest is still finding resources for the remaining skills, so these
             totals will grow in a few minutes.
           </p>
@@ -371,7 +371,7 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
                 type="button"
                 disabled={adjusting || Boolean(adjustJobId)}
                 onClick={() => void handleAdjust({ choice: act.choice, value: act.value })}
-                className="rounded-md border border-[#854d0e] bg-surface px-3 py-1.5 text-xs font-medium text-[#854d0e] hover:bg-canvas disabled:opacity-45"
+                className="rounded-[8px] border border-warn bg-surface px-3 py-1.5 text-[12px] font-medium text-warn hover:bg-warn-soft disabled:opacity-40 transition-colors"
               >
                 {act.label}
               </button>
@@ -381,15 +381,15 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
       </div>
 
       {(data.covered?.length ?? 0) > 0 && (
-        <details className="rounded-lg border border-line bg-surface px-4 py-3 text-sm">
+        <details className="rounded-[12px] border border-line bg-surface px-4 py-3 text-[14px]">
           <summary className="cursor-pointer font-medium text-ink">
             Already covered ({data.covered?.length}): skipped in your plan
           </summary>
-          <p className="mt-2 text-xs text-ink-muted">
+          <p className="mt-2 text-[13px] text-ink-muted">
             Your target jobs ask for these and your background already meets the bar, so they are not in the schedule.
             Use Test out if you want to prove any of them.
           </p>
-          <ul className="mt-2 flex flex-wrap gap-1.5">
+          <ul className="mt-2.5 flex flex-wrap gap-1.5">
             {data.covered?.map((c) => (
               <li key={c.skill_id}>
                 <Tag tone="stone">
@@ -403,7 +403,7 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
 
       {/* Schedule: this week expanded, every other week one quiet line */}
       <section aria-labelledby="schedule-heading" className="space-y-4">
-        <h2 id="schedule-heading" className="font-serif text-2xl font-normal text-ink">
+        <h2 id="schedule-heading" className="font-serif text-[20px] font-normal text-ink">
           Your journey
         </h2>
         <JourneyTimeline
@@ -429,7 +429,7 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
                   hoursEstimated: !mod.hours_measured,
                   must: mod.must,
                   status: mod.error ? 'error' : mod.status,
-                  skills: mod.skills.map((sid) => gaps.find((g) => g.skill_id === sid)?.name ?? sid),
+                  skills: (mod.skills || []).map((sid) => gaps.find((g) => g.skill_id === sid)?.name ?? sid),
                   url: safeExternalUrl(resource?.url) ?? undefined,
                   host: resource?.url ? hostOf(resource.url) : undefined,
                   passed: modBlocks.length > 0 && modBlocks.every((bk) => bk.status === 'passed'),
@@ -454,7 +454,7 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
 
       {/* Skills section rendered below the schedule via SkillsPanel */}
       <section aria-labelledby="skills-section-heading" className="border-t border-line pt-8">
-        <h2 id="skills-section-heading" className="mb-4 font-serif text-2xl font-medium text-ink">
+        <h2 id="skills-section-heading" className="mb-4 font-serif text-[24px] font-medium text-ink">
           Skills & Proof
         </h2>
         <SkillsPanel onSwitchProvider={onSwitchProvider} />
@@ -507,20 +507,20 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
         onClose={() => setShowAddResourceModal(false)}
       >
         <form onSubmit={(e) => void handleAddResource(e)} className="space-y-3">
-          <p className="text-xs text-ink-muted">
+          <p className="text-[13px] text-ink-muted">
             Attach a custom course, book, or outline to close a skill gap in your plan.
           </p>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label htmlFor="res-skill" className="block text-xs font-medium text-ink-muted">
+              <label htmlFor="res-skill" className="block text-[12px] font-medium text-ink-muted">
                 Skill gap
               </label>
               <select
                 id="res-skill"
                 value={resSkillId}
                 onChange={(e) => setResSkillId(e.target.value)}
-                className="mt-1 w-full rounded-md border border-line-strong bg-canvas px-2.5 py-1.5 text-sm text-ink"
+                className="mt-1 w-full rounded-[8px] border border-line bg-surface px-3 py-2 text-[14px] text-ink focus:border-accent focus:outline-none"
               >
                 {gaps.map((g) => (
                   <option key={g.skill_id} value={g.skill_id}>
@@ -530,7 +530,7 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
               </select>
             </div>
             <div>
-              <label htmlFor="res-title" className="block text-xs font-medium text-ink-muted">
+              <label htmlFor="res-title" className="block text-[12px] font-medium text-ink-muted">
                 Title (optional)
               </label>
               <input
@@ -539,13 +539,13 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
                 value={resTitle}
                 onChange={(e) => setResTitle(e.target.value)}
                 placeholder="Course, handbook, or tutorial title"
-                className="mt-1 w-full rounded-md border border-line-strong bg-canvas px-2.5 py-1.5 text-sm text-ink"
+                className="mt-1 w-full rounded-[8px] border border-line bg-surface px-3 py-2 text-[14px] text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
               />
             </div>
           </div>
 
           <div>
-            <label htmlFor="res-url" className="block text-xs font-medium text-ink-muted">
+            <label htmlFor="res-url" className="block text-[12px] font-medium text-ink-muted">
               URL (optional)
             </label>
             <input
@@ -554,12 +554,12 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
               value={resUrl}
               onChange={(e) => setResUrl(e.target.value)}
               placeholder="https://..."
-              className="mt-1 w-full rounded-md border border-line-strong bg-canvas px-2.5 py-1.5 text-sm text-ink"
+              className="mt-1 w-full rounded-[8px] border border-line bg-surface px-3 py-2 text-[14px] text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
             />
           </div>
 
           <div>
-            <label htmlFor="res-text" className="block text-xs font-medium text-ink-muted">
+            <label htmlFor="res-text" className="block text-[12px] font-medium text-ink-muted">
               Or paste syllabus / notes
             </label>
             <textarea
@@ -568,7 +568,7 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
               value={resText}
               onChange={(e) => setResText(e.target.value)}
               placeholder="Paste table of contents, syllabus, or study notes."
-              className="mt-1 w-full rounded-md border border-line-strong bg-canvas px-2.5 py-1.5 text-sm text-ink"
+              className="mt-1 w-full rounded-[8px] border border-line bg-surface px-3 py-2 text-[14px] text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
             />
           </div>
 
@@ -576,14 +576,14 @@ export function PlanView({ planVersion, onSwitchProvider }: PlanViewProps) {
             <button
               type="button"
               onClick={() => setShowAddResourceModal(false)}
-              className="rounded-md border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink-muted hover:bg-subtle"
+              className="rounded-[8px] border border-line bg-surface px-3.5 py-1.5 text-[13px] font-medium text-ink hover:bg-raised transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={addingRes}
-              className="rounded-md border border-accent bg-accent px-4 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-45"
+              className="rounded-[8px] bg-accent px-4 py-1.5 text-[13px] font-medium text-on-accent hover:opacity-90 disabled:opacity-40 transition-opacity"
             >
               {addingRes ? 'Saving...' : 'Save resource'}
             </button>

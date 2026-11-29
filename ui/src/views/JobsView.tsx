@@ -27,7 +27,6 @@ import { Tag } from '../components/Tag';
 import {
   applicationStatusTone,
   gapTypeTone,
-  proofStatusTone,
 } from '../components/tagTones';
 import { GAP_LABEL, PROOF_LABEL, formatDay } from '../lib/labels';
 import { loadDraft, navigate, saveDraft } from '../lib/router';
@@ -216,7 +215,7 @@ function TargetJobCard({ target, onRefresh, onSwitchProvider, defaultExpanded = 
     .map((it) => it.requirement.name);
 
   return (
-    <article className="space-y-4 rounded-xl border border-line bg-surface p-6 text-ink">
+    <article className="space-y-4 rounded-[12px] border border-line bg-surface p-5 text-ink">
       {/* Top summary row: Title, company, stage pill, match line, fit bar */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 space-y-1">
@@ -266,7 +265,7 @@ function TargetJobCard({ target, onRefresh, onSwitchProvider, defaultExpanded = 
             <h4 className="font-serif text-sm font-medium text-ink">What they ask for</h4>
 
             {decoded && decoded.items.length > 0 ? (
-              <div className="space-y-2 rounded-md border border-line bg-canvas/60 p-3">
+              <div className="space-y-2 rounded-[8px] bg-raised p-3">
                 <ul className="divide-y divide-line">
                   {decoded.items.map((item, idx) => (
                     <li key={idx} className="space-y-1.5 py-2.5 first:pt-0 last:pb-0">
@@ -280,32 +279,32 @@ function TargetJobCard({ target, onRefresh, onSwitchProvider, defaultExpanded = 
                         <Tag tone={gapTypeTone(item.gap_type)}>
                           {GAP_LABEL[item.gap_type]}
                         </Tag>
-                        <Tag tone={proofStatusTone(item.proof)}>
+                        <Tag proofStatus={item.proof}>
                           {PROOF_LABEL[item.proof]}
                         </Tag>
                       </div>
 
                       {!item.requirement.quote && (
-                        <p className="text-[11px] text-ink-faint">
+                        <p className="text-[12px] text-ink-muted">
                           Inferred from the role; not quoted in the posting.
                         </p>
                       )}
 
                       {item.requirement.quote && (
-                        <p className="text-xs leading-relaxed text-ink-muted">
+                        <p className="text-[13px] leading-relaxed text-ink-secondary">
                           “{item.requirement.quote}”{' '}
-                          <span className="text-[11px] text-ink-faint">
+                          <span className="text-[11px] text-ink-muted">
                             {item.quote_verified ? '(verified quote)' : '(paraphrased)'}
                           </span>
                         </p>
                       )}
 
                       {item.gap_type === 'unproven_claim' && (!item.module_ids || item.module_ids.length === 0) && (
-                        <div className="text-xs text-ink-faint">
+                        <div className="text-[12px] text-ink-muted">
                           <button
                             type="button"
                             onClick={() => navigate('plan')}
-                            className="font-medium text-ink underline decoration-line-strong underline-offset-2 hover:text-ink-muted"
+                            className="font-medium text-ink underline decoration-line underline-offset-2 hover:text-ink-secondary"
                           >
                             Prove it with a quick Test out →
                           </button>
@@ -313,12 +312,12 @@ function TargetJobCard({ target, onRefresh, onSwitchProvider, defaultExpanded = 
                       )}
 
                       {item.module_ids && item.module_ids.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-1 text-xs text-ink-faint">
+                        <div className="flex flex-wrap items-center gap-1 text-[12px] text-ink-muted">
                           <span>In your plan:</span>
                           <button
                             type="button"
                             onClick={() => navigate('plan')}
-                            className="font-medium text-ink underline decoration-line-strong underline-offset-2 hover:text-ink-muted"
+                            className="font-medium text-ink underline decoration-line underline-offset-2 hover:text-ink-secondary"
                           >
                             View module in plan →
                           </button>
@@ -329,7 +328,7 @@ function TargetJobCard({ target, onRefresh, onSwitchProvider, defaultExpanded = 
                 </ul>
 
                 {decoded.gates && decoded.gates.length > 0 && (
-                  <div className="mt-2 rounded-md border border-[#f0dfb8] bg-[#fbf3e1] p-2.5 text-xs text-[#7a5410]">
+                  <div className="mt-2 rounded-[8px] border-l-2 border-warn bg-warn-soft p-3 text-[13px] text-warn">
                     <span className="font-medium">Hard requirements (license or years of experience): </span>
                     {decoded.gates.join(', ')}
                   </div>
@@ -337,12 +336,12 @@ function TargetJobCard({ target, onRefresh, onSwitchProvider, defaultExpanded = 
 
                 {wordsToUse.length > 0 && (
                   <div className="space-y-1 border-t border-line pt-2">
-                    <p className="text-[11px] font-medium uppercase tracking-wide text-ink-faint">
+                    <p className="text-[12px] font-medium text-ink-muted">
                       Words to use
                     </p>
                     <div className="flex flex-wrap gap-1.5">
                       {wordsToUse.map((phrase) => (
-                        <Tag key={phrase} tone="sage">
+                        <Tag key={phrase} tone="stone">
                           {phrase}
                         </Tag>
                       ))}
@@ -358,7 +357,7 @@ function TargetJobCard({ target, onRefresh, onSwitchProvider, defaultExpanded = 
           {/* Section 2: Resume & interview kit */}
           <section
             aria-label="Resume and interview kit"
-            className="space-y-3 rounded-md border border-line bg-canvas/60 p-3"
+            className="space-y-3 rounded-[8px] bg-raised p-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -374,7 +373,7 @@ function TargetJobCard({ target, onRefresh, onSwitchProvider, defaultExpanded = 
                 type="button"
                 onClick={() => void handleGenerateKit()}
                 disabled={generatingKit || Boolean(kitJobId)}
-                className="rounded-md border border-accent bg-accent px-3 py-1 text-xs font-medium text-white hover:opacity-90 disabled:opacity-45"
+                className="rounded-[8px] bg-accent px-3 py-1.5 text-[13px] font-medium text-on-accent hover:opacity-90 disabled:opacity-45"
               >
                 {generatingKit
                   ? 'Starting...'
@@ -404,8 +403,8 @@ function TargetJobCard({ target, onRefresh, onSwitchProvider, defaultExpanded = 
                   tailored resume bullets.
                 </p>
                 {unprovenMustHaves.length > 0 && (
-                  <div className="rounded border border-line bg-surface p-2.5 text-ink-faint">
-                    <p className="font-medium text-ink-muted">
+                  <div className="rounded-[8px] bg-raised p-2.5 text-ink-muted">
+                    <p className="font-medium text-ink">
                       Must-haves still unproven for this posting:
                     </p>
                     <p className="mt-0.5">{unprovenMustHaves.join(', ')}</p>
@@ -418,55 +417,55 @@ function TargetJobCard({ target, onRefresh, onSwitchProvider, defaultExpanded = 
               <div className="space-y-3 border-t border-line pt-3">
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-[11px] font-medium uppercase tracking-wide text-ink-faint">
+                    <p className="text-[12px] font-medium text-ink-muted">
                       Resume bullets
                     </p>
                     {kit.resume_bullets.length > 0 && (
                       <button
                         type="button"
                         onClick={() => void handleCopyBullets()}
-                        className="text-xs text-ink-muted underline hover:text-ink"
+                        className="text-[12px] text-ink-muted underline hover:text-ink"
                       >
                         {copiedBullets ? 'Copied' : 'Copy bullets'}
                       </button>
                     )}
                   </div>
                   {kit.resume_bullets.length > 0 ? (
-                    <ul className="list-disc space-y-1 pl-4 text-xs leading-relaxed text-ink">
+                    <ul className="list-disc space-y-1 pl-4 text-[13px] leading-relaxed text-ink">
                       {kit.resume_bullets.map((bullet, idx) => (
                         <li key={idx}>{bullet}</li>
                       ))}
                     </ul>
                   ) : (
-                    <p className="text-xs text-ink-faint">
+                    <p className="text-[12px] text-ink-muted">
                       Defend more blocks to unlock evidence-backed resume bullets.
                     </p>
                   )}
                 </div>
 
                 <div className="space-y-1.5 border-t border-line pt-2">
-                  <p className="text-[11px] font-medium uppercase tracking-wide text-ink-faint">
+                  <p className="text-[12px] font-medium text-ink-muted">
                     Talking points
                   </p>
                   {kit.talking_points.length > 0 ? (
-                    <ul className="list-disc space-y-1 pl-4 text-xs leading-relaxed text-ink">
+                    <ul className="list-disc space-y-1 pl-4 text-[13px] leading-relaxed text-ink">
                       {kit.talking_points.map((point, idx) => (
                         <li key={idx}>{point}</li>
                       ))}
                     </ul>
                   ) : (
-                    <p className="text-xs text-ink-faint">No talking points generated yet.</p>
+                    <p className="text-[12px] text-ink-muted">No talking points generated yet.</p>
                   )}
                 </div>
 
                 {kit.words_to_use.length > 0 && (
                   <div className="space-y-1 border-t border-line pt-2">
-                    <p className="text-[11px] font-medium uppercase tracking-wide text-ink-faint">
+                    <p className="text-[12px] font-medium text-ink-muted">
                       Words to use
                     </p>
                     <div className="flex flex-wrap gap-1.5">
                       {kit.words_to_use.map((phrase) => (
-                        <Tag key={phrase} tone="sage">
+                        <Tag key={phrase} tone="stone">
                           {phrase}
                         </Tag>
                       ))}
@@ -485,7 +484,7 @@ function TargetJobCard({ target, onRefresh, onSwitchProvider, defaultExpanded = 
                 <button
                   type="button"
                   onClick={() => setShowApplicationForm(true)}
-                  className="rounded-md border border-line-strong bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:bg-subtle"
+                  className="rounded-[8px] border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:bg-raised"
                 >
                   Track application
                 </button>
@@ -497,7 +496,7 @@ function TargetJobCard({ target, onRefresh, onSwitchProvider, defaultExpanded = 
             {showApplicationForm && (
               <form
                 onSubmit={(e) => void handleTrackOrSave(e)}
-                className="space-y-3 rounded-md border border-line bg-canvas/70 p-3"
+                className="space-y-3 rounded-[8px] bg-raised p-3"
               >
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
@@ -511,7 +510,7 @@ function TargetJobCard({ target, onRefresh, onSwitchProvider, defaultExpanded = 
                       id={`app-status-${target.posting_id}`}
                       value={status}
                       onChange={(e) => setStatus(e.target.value as ApplicationStatus)}
-                      className="mt-1 w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-sm text-ink"
+                      className="mt-1 w-full rounded-[8px] border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
                     >
                       {PIPELINE_STATUSES.map((st) => (
                         <option key={st} value={st}>
@@ -533,7 +532,7 @@ function TargetJobCard({ target, onRefresh, onSwitchProvider, defaultExpanded = 
                       type="date"
                       value={appliedOn}
                       onChange={(e) => setAppliedOn(e.target.value)}
-                      className="mt-1 w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-sm text-ink"
+                      className="mt-1 w-full rounded-[8px] border border-line bg-surface px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
                     />
                   </div>
                 </div>
@@ -558,12 +557,12 @@ function TargetJobCard({ target, onRefresh, onSwitchProvider, defaultExpanded = 
                         }
                       }}
                       placeholder="e.g. system design, SQL joins"
-                      className="min-w-0 flex-1 rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-sm text-ink placeholder:text-ink-faint"
+                      className="min-w-0 flex-1 rounded-[8px] border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
                     />
                     <button
                       type="button"
                       onClick={handleAddTopic}
-                      className="rounded-md border border-line-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-subtle"
+                      className="rounded-[8px] border border-line bg-surface px-3 py-2 text-xs font-medium text-ink hover:bg-raised"
                     >
                       Add
                     </button>
@@ -573,7 +572,7 @@ function TargetJobCard({ target, onRefresh, onSwitchProvider, defaultExpanded = 
                       {topics.map((topic) => (
                         <span
                           key={topic}
-                          className="inline-flex items-center gap-1 rounded-full border border-line-strong bg-surface px-2.5 py-0.5 text-xs text-ink"
+                          className="inline-flex items-center gap-1 rounded-[4px] border border-line bg-surface px-2 py-0.5 text-[12px] text-ink"
                         >
                           {topic}
                           <button
@@ -603,7 +602,7 @@ function TargetJobCard({ target, onRefresh, onSwitchProvider, defaultExpanded = 
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                     placeholder="Recruiter feedback, interview timeline, or prep notes."
-                    className="mt-1 w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-sm text-ink placeholder:text-ink-faint"
+                    className="mt-1 w-full rounded-[8px] border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
                   />
                 </div>
 
@@ -611,7 +610,7 @@ function TargetJobCard({ target, onRefresh, onSwitchProvider, defaultExpanded = 
                   <button
                     type="submit"
                     disabled={savingApp}
-                    className="rounded-md border border-accent bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-45"
+                    className="rounded-[8px] bg-accent px-3.5 py-1.5 text-xs font-medium text-on-accent hover:opacity-90 disabled:opacity-45"
                   >
                     {savingApp
                       ? 'Saving...'
@@ -770,7 +769,7 @@ export function JobsView({ planVersion, onOpenUpdates, onSwitchProvider }: JobsV
         <button
           type="button"
           onClick={() => setShowAddModal(true)}
-          className="rounded-md border border-accent bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90"
+          className="rounded-[8px] bg-accent px-4 py-2 text-[14px] font-medium text-on-accent hover:opacity-90"
         >
           + Add target job
         </button>
@@ -784,7 +783,7 @@ export function JobsView({ planVersion, onOpenUpdates, onSwitchProvider }: JobsV
             <button
               type="button"
               onClick={() => void loadJobs()}
-              className="rounded-md border border-[#991b1b] bg-surface px-3 py-1 text-xs font-medium text-[#991b1b] hover:bg-canvas"
+              className="rounded-[8px] border border-danger bg-surface px-3 py-1 text-[12px] font-medium text-danger hover:bg-danger-soft transition-colors"
             >
               Retry
             </button>
@@ -805,7 +804,7 @@ export function JobsView({ planVersion, onOpenUpdates, onSwitchProvider }: JobsV
               <button
                 type="button"
                 onClick={onOpenUpdates}
-                className="rounded-md border border-[#cfe0ef] bg-surface px-3 py-1 text-xs font-medium text-[#1e4466] hover:bg-canvas"
+                className="rounded-[8px] border border-accent bg-surface px-3 py-1 text-[12px] font-medium text-accent hover:bg-accent-soft transition-colors"
               >
                 Review in Updates
               </button>
@@ -818,7 +817,7 @@ export function JobsView({ planVersion, onOpenUpdates, onSwitchProvider }: JobsV
 
       {/* Reading… card while addPosting job runs */}
       {readingJobId && (
-        <div className="space-y-2 rounded-lg border border-line-strong bg-surface p-4">
+        <div className="space-y-2 rounded-[12px] border border-line bg-surface p-4">
           <div className="flex items-center gap-2">
             <span className="font-medium text-ink">Reading…</span>
             <Tag tone="sky">Adding target job</Tag>
@@ -838,21 +837,21 @@ export function JobsView({ planVersion, onOpenUpdates, onSwitchProvider }: JobsV
           {openAdvisories.map((adv) => (
             <div
               key={adv.id}
-              className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-[#f2dca8] bg-[#fdf3df] p-4 text-[#854d0e]"
+              className="flex flex-wrap items-start justify-between gap-3 rounded-[8px] border-l-2 border-warn bg-warn-soft p-4 text-warn"
             >
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <Tag tone="amber">{ADVISORY_ACTION_LABELS[adv.action]}</Tag>
-                  <span className="text-[11px] text-[#854d0e]">
+                  <span className="text-[11px] text-warn">
                     {formatDay(adv.created_at)}
                   </span>
                 </div>
-                <p className="text-sm leading-relaxed">{adv.text}</p>
+                <p className="text-[13px] leading-relaxed text-ink">{adv.text}</p>
                 {adv.action === 'review_targets' && (
                   <button
                     type="button"
                     onClick={() => navigate('jobs')}
-                    className="text-xs font-medium underline hover:opacity-80"
+                    className="text-[12px] font-medium underline text-ink hover:text-ink-secondary"
                   >
                     Review target jobs →
                   </button>
@@ -862,7 +861,7 @@ export function JobsView({ planVersion, onOpenUpdates, onSwitchProvider }: JobsV
                   <button
                     type="button"
                     onClick={() => navigate('plan')}
-                    className="text-xs font-medium underline hover:opacity-80"
+                    className="text-[12px] font-medium underline text-ink hover:text-ink-secondary"
                   >
                     Review schedule & interview prep in Plan →
                   </button>
@@ -873,7 +872,7 @@ export function JobsView({ planVersion, onOpenUpdates, onSwitchProvider }: JobsV
                 type="button"
                 disabled={dismissingId === adv.id}
                 onClick={() => void handleDismissAdvisory(adv.id)}
-                className="shrink-0 rounded-md border border-[#854d0e] bg-surface px-2.5 py-1 text-xs font-medium text-[#854d0e] hover:bg-canvas disabled:opacity-45"
+                className="shrink-0 rounded-[8px] border border-warn bg-surface px-2.5 py-1 text-[12px] font-medium text-warn hover:bg-warn-soft disabled:opacity-40 transition-colors"
               >
                 Dismiss
               </button>
@@ -893,10 +892,10 @@ export function JobsView({ planVersion, onOpenUpdates, onSwitchProvider }: JobsV
             type="button"
             aria-pressed={statusFilter === 'all'}
             onClick={() => setStatusFilter('all')}
-            className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+            className={`rounded-[4px] border px-2.5 py-1 text-[12px] font-medium transition-colors ${
               statusFilter === 'all'
-                ? 'border-accent bg-accent text-white'
-                : 'border-line bg-surface text-ink-muted hover:bg-subtle hover:text-ink'
+                ? 'border-accent bg-accent text-on-accent'
+                : 'border-line bg-surface text-ink-muted hover:bg-raised hover:text-ink'
             }`}
           >
             All ({targets.length})
@@ -910,10 +909,10 @@ export function JobsView({ planVersion, onOpenUpdates, onSwitchProvider }: JobsV
                 type="button"
                 aria-pressed={statusFilter === st}
                 onClick={() => setStatusFilter(st)}
-                className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                className={`rounded-[4px] border px-2.5 py-1 text-[12px] font-medium transition-colors ${
                   statusFilter === st
-                    ? 'border-accent bg-accent text-white'
-                    : 'border-line bg-surface text-ink-muted hover:bg-subtle hover:text-ink'
+                    ? 'border-accent bg-accent text-on-accent'
+                    : 'border-line bg-surface text-ink-muted hover:bg-raised hover:text-ink'
                 }`}
               >
                 {APPLICATION_STATUS_LABELS[st]} ({count})
@@ -925,11 +924,11 @@ export function JobsView({ planVersion, onOpenUpdates, onSwitchProvider }: JobsV
 
       {/* Targets list */}
       {loading && targets.length === 0 ? (
-        <div className="rounded-lg border border-line bg-surface p-6 text-sm text-ink-muted">
+        <div className="rounded-[12px] border border-line bg-surface p-6 text-sm text-ink-muted">
           Loading target jobs...
         </div>
       ) : filteredTargets.length === 0 ? (
-        <div className="rounded-lg border border-line bg-surface p-6 text-sm text-ink-muted">
+        <div className="rounded-[12px] border border-line bg-surface p-6 text-sm text-ink-muted">
           {targets.length === 0
             ? 'No target jobs saved yet. Click "+ Add target job" to add a posting by text or URL.'
             : 'No applications in this pipeline stage.'}
@@ -957,7 +956,7 @@ export function JobsView({ planVersion, onOpenUpdates, onSwitchProvider }: JobsV
         <form onSubmit={(e) => void handleAddPosting(e)} className="space-y-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label htmlFor="modal-job-title" className="block text-xs font-medium text-ink-muted">
+              <label htmlFor="modal-job-title" className="block text-[12px] font-medium text-ink-muted">
                 Role title <span className="font-normal text-ink-faint">(optional)</span>
               </label>
               <input
@@ -969,11 +968,11 @@ export function JobsView({ planVersion, onOpenUpdates, onSwitchProvider }: JobsV
                   saveDraft('jobs_new_posting_title', e.target.value);
                 }}
                 placeholder="e.g. Staff Platform Engineer"
-                className="mt-1 w-full rounded-md border border-line-strong bg-canvas px-2.5 py-1.5 text-sm text-ink placeholder:text-ink-faint"
+                className="mt-1 w-full rounded-[8px] border border-line bg-surface px-3 py-2 text-[14px] text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
               />
             </div>
             <div>
-              <label htmlFor="modal-job-company" className="block text-xs font-medium text-ink-muted">
+              <label htmlFor="modal-job-company" className="block text-[12px] font-medium text-ink-muted">
                 Company <span className="font-normal text-ink-faint">(optional)</span>
               </label>
               <input
@@ -985,14 +984,14 @@ export function JobsView({ planVersion, onOpenUpdates, onSwitchProvider }: JobsV
                   saveDraft('jobs_new_posting_company', e.target.value);
                 }}
                 placeholder="e.g. Acme Cloud"
-                className="mt-1 w-full rounded-md border border-line-strong bg-canvas px-2.5 py-1.5 text-sm text-ink placeholder:text-ink-faint"
+                className="mt-1 w-full rounded-[8px] border border-line bg-surface px-3 py-2 text-[14px] text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
               />
             </div>
           </div>
 
           {/* Paste text FIRST (big textarea) */}
           <div>
-            <label htmlFor="modal-job-text" className="block text-xs font-medium text-ink-muted">
+            <label htmlFor="modal-job-text" className="block text-[12px] font-medium text-ink-muted">
               Posting text
             </label>
             <textarea
@@ -1004,13 +1003,13 @@ export function JobsView({ planVersion, onOpenUpdates, onSwitchProvider }: JobsV
                 saveDraft('jobs_new_posting_text', e.target.value);
               }}
               placeholder="Paste the full job description here (responsibilities, requirements, qualifications)..."
-              className="mt-1 w-full rounded-md border border-line-strong bg-canvas px-2.5 py-2 text-sm leading-relaxed text-ink placeholder:text-ink-faint"
+              className="mt-1 w-full rounded-[8px] border border-line bg-surface px-3 py-2 text-[14px] leading-relaxed text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
             />
           </div>
 
           {/* Optional URL SECOND with note */}
           <div>
-            <label htmlFor="modal-job-url" className="block text-xs font-medium text-ink-muted">
+            <label htmlFor="modal-job-url" className="block text-[12px] font-medium text-ink-muted">
               Posting URL <span className="font-normal text-ink-faint">(optional)</span>
             </label>
             <input
@@ -1022,7 +1021,7 @@ export function JobsView({ planVersion, onOpenUpdates, onSwitchProvider }: JobsV
                 saveDraft('jobs_new_posting_url', e.target.value);
               }}
               placeholder="https://company.com/careers/role"
-              className="mt-1 w-full rounded-md border border-line-strong bg-canvas px-2.5 py-1.5 text-sm text-ink placeholder:text-ink-faint"
+              className="mt-1 w-full rounded-[8px] border border-line bg-surface px-3 py-2 text-[14px] text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none"
             />
             <p className="mt-1 text-[11px] text-ink-muted">
               Not LinkedIn, Naukri or Indeed; paste the text instead.
@@ -1033,14 +1032,14 @@ export function JobsView({ planVersion, onOpenUpdates, onSwitchProvider }: JobsV
             <button
               type="button"
               onClick={() => setShowAddModal(false)}
-              className="rounded-md border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink-muted hover:bg-subtle"
+              className="rounded-[8px] border border-line bg-surface px-3.5 py-1.5 text-[13px] font-medium text-ink hover:bg-raised transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={addingPosting}
-              className="rounded-md border border-accent bg-accent px-4 py-1.5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-45"
+              className="rounded-[8px] bg-accent px-4 py-1.5 text-[13px] font-medium text-on-accent hover:opacity-90 disabled:opacity-40 transition-opacity"
             >
               {addingPosting ? 'Adding job...' : 'Save target job'}
             </button>

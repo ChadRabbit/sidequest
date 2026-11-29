@@ -13,6 +13,7 @@ export interface JobProgressProps {
   onSwitchProvider?: () => void;
   onRetried?: (newJob: Job) => void;
   compact?: boolean;
+  borderless?: boolean;
 }
 
 const KIND_LABELS: Record<Job['kind'], string> = {
@@ -72,6 +73,7 @@ export function JobProgress({
   onSwitchProvider,
   onRetried,
   compact = false,
+  borderless = false,
 }: JobProgressProps) {
   const [internalJobId, setInternalJobId] = useState<string | null>(null);
   const [localOverride, setLocalOverride] = useState<Job | null>(null);
@@ -185,17 +187,11 @@ export function JobProgress({
     <section
       aria-live="polite"
       aria-label={heading}
-      className={`rounded-lg border border-line bg-surface ${compact ? 'p-3' : 'p-4'}`}
+      className={borderless ? 'w-full' : `rounded-[12px] border border-line bg-surface ${compact ? 'p-3.5' : 'p-5'}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          {isActive && (
-            <span
-              aria-hidden="true"
-              className="h-2 w-2 shrink-0 rounded-full bg-ink animate-pulse motion-reduce:animate-none"
-            />
-          )}
-          <span className={`${compact ? 'text-xs' : 'text-sm'} font-medium text-ink`}>
+          <span className={`${compact ? 'text-[13px]' : 'text-[14px]'} font-medium text-ink`}>
             {heading}
           </span>
           {status === 'paused' && <Tag tone="amber">Paused</Tag>}
@@ -205,13 +201,13 @@ export function JobProgress({
         </div>
 
         <div className="flex shrink-0 items-center gap-2.5">
-          <span className="text-xs tabular-nums text-ink-faint">{elapsedText}</span>
+          <span className="text-[12px] tabular text-ink-muted">{elapsedText}</span>
           {isActive && (
             <button
               type="button"
               onClick={() => void handleCancel()}
               disabled={actionBusy !== null}
-              className="rounded-md border border-line-strong bg-canvas px-2 py-0.5 text-xs font-medium text-ink-muted hover:bg-subtle hover:text-ink disabled:opacity-50"
+              className="rounded-[8px] border border-line bg-surface px-2.5 py-1 text-[12px] font-medium text-ink-secondary hover:bg-raised hover:text-ink disabled:opacity-40 transition-colors"
             >
               {actionBusy === 'cancel' ? 'Cancelling...' : 'Cancel'}
             </button>
@@ -220,7 +216,7 @@ export function JobProgress({
       </div>
 
       <div
-        className={`${compact ? 'mt-2' : 'mt-2.5'} h-1.5 w-full overflow-hidden rounded-full bg-subtle`}
+        className={`${compact ? 'mt-2' : 'mt-3'} h-1 w-full overflow-hidden rounded-[4px] bg-raised`}
         role="progressbar"
         aria-valuenow={pct}
         aria-valuemin={0}
@@ -228,27 +224,27 @@ export function JobProgress({
         aria-label={heading}
       >
         <div
-          className={`h-full transition-all duration-300 ${
+          className={`h-full rounded-[4px] fill-bar ${
             status === 'failed'
-              ? 'bg-[#991b1b]'
+              ? 'bg-danger'
               : status === 'paused'
-                ? 'bg-[#b45309]'
+                ? 'bg-warn'
                 : status === 'cancelled'
                   ? 'bg-ink-faint'
-                  : 'bg-ink'
+                  : 'bg-accent'
           }`}
           style={{ width: `${Math.max(pct, isActive ? 6 : 0)}%` }}
         />
       </div>
 
       {job?.step && (
-        <p className={`${compact ? 'mt-1.5 text-xs' : 'mt-2 text-sm'} text-ink-muted`}>
+        <p className={`${compact ? 'mt-1.5 text-[12px]' : 'mt-2 text-[13px]'} text-ink-muted`}>
           {job.step}
         </p>
       )}
 
       {isActive && (
-        <p className={`${compact ? 'mt-1' : 'mt-1.5'} text-xs text-ink-faint`}>
+        <p className={`${compact ? 'mt-1' : 'mt-1.5'} text-[12px] text-ink-faint`}>
           Local models usually take 1–3 minutes. You can leave this tab; work continues on your machine.
         </p>
       )}
@@ -262,31 +258,31 @@ export function JobProgress({
                 <button
                   type="button"
                   onClick={() => void resume()}
-                  className="rounded-md border border-accent bg-accent px-3 py-1 text-xs font-medium text-white hover:opacity-90"
+                  className="rounded-[8px] bg-accent px-3 py-1.5 text-[12px] font-medium text-on-accent hover:opacity-90 transition-opacity"
                 >
                   Resume
                 </button>
                 <button
                   type="button"
                   onClick={handleSwitchProvider}
-                  className="rounded-md border border-line-strong bg-surface px-3 py-1 text-xs font-medium text-ink hover:bg-subtle"
+                  className="rounded-[8px] border border-line bg-surface px-3 py-1.5 text-[12px] font-medium text-ink hover:bg-raised transition-colors"
                 >
                   Switch provider
                 </button>
               </div>
             }
           >
-            <p>
+            <p className="text-[13px] font-medium text-ink">
               {pauseInfo
                 ? pauseInfo.summary
                 : 'Paused because your AI provider reached a usage or rate limit.'}
             </p>
             {pauseInfo?.details && (
               <details className="mt-2">
-                <summary className="cursor-pointer text-xs font-medium underline underline-offset-2">
+                <summary className="cursor-pointer text-[12px] font-medium underline underline-offset-2 text-ink-secondary">
                   Technical details
                 </summary>
-                <pre className="mt-1.5 overflow-x-auto whitespace-pre-wrap break-words rounded border border-line bg-surface p-2 text-xs text-ink-muted">
+                <pre className="mt-1.5 overflow-x-auto whitespace-pre-wrap break-words rounded-[8px] border border-line bg-surface p-2 text-[11px] text-ink-muted">
                   {pauseInfo.details}
                 </pre>
               </details>
@@ -306,14 +302,14 @@ export function JobProgress({
                     type="button"
                     onClick={() => void handleRetry()}
                     disabled={actionBusy !== null}
-                    className="rounded-md border border-accent bg-accent px-3 py-1 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
+                    className="rounded-[8px] bg-accent px-3 py-1.5 text-[12px] font-medium text-on-accent hover:opacity-90 disabled:opacity-40 transition-opacity"
                   >
                     {actionBusy === 'retry' ? 'Retrying...' : 'Retry'}
                   </button>
                   <button
                     type="button"
                     onClick={handleSwitchProvider}
-                    className="rounded-md border border-line-strong bg-surface px-3 py-1 text-xs font-medium text-ink hover:bg-subtle"
+                    className="rounded-[8px] border border-line bg-surface px-3 py-1.5 text-[12px] font-medium text-ink hover:bg-raised transition-colors"
                   >
                     Switch provider
                   </button>
@@ -322,16 +318,16 @@ export function JobProgress({
             }
           >
             {status === 'cancelled' && !error ? (
-              <p>Cancelled before finishing.</p>
+              <p className="text-[13px]">Cancelled before finishing.</p>
             ) : (
               <>
-                <p>{errorInfo?.summary}</p>
+                <p className="text-[13px] font-medium text-danger">{errorInfo?.summary}</p>
                 {errorInfo?.details && (
                   <details className="mt-2">
-                    <summary className="cursor-pointer text-xs font-medium underline underline-offset-2">
+                    <summary className="cursor-pointer text-[12px] font-medium underline underline-offset-2 text-ink-secondary">
                       Technical details
                     </summary>
-                    <pre className="mt-1.5 overflow-x-auto whitespace-pre-wrap break-words rounded border border-line bg-surface p-2 text-xs text-ink-muted">
+                    <pre className="mt-1.5 overflow-x-auto whitespace-pre-wrap break-words rounded-[8px] border border-line bg-surface p-2 text-[11px] text-ink-muted">
                       {errorInfo.details}
                     </pre>
                   </details>

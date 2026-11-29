@@ -25,20 +25,20 @@ export function FitMeter({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-baseline gap-2">
-        <span className="font-serif text-[36px] leading-tight tabular text-ink">
+        <span className="font-serif text-[32px] leading-tight tabular text-ink">
           {rounded}%
         </span>
         <span className="text-[13px] text-ink-muted">of must-haves proven</span>
       </div>
 
-      <div className="w-full h-1 bg-raised rounded-[2px] overflow-hidden">
+      <div className="w-full h-1 bg-raised rounded-[4px] overflow-hidden">
         <div
-          className={`w-full h-full fill-bar ${isFull ? 'bg-success' : 'bg-accent'}`}
-          style={{ transform: `scaleX(${ratio})` }}
+          className={`h-full fill-bar rounded-[4px] ${isFull ? 'bg-success' : 'bg-accent'}`}
+          style={{ width: `${Math.round(ratio * 100)}%` }}
         />
       </div>
 
-      <div className="text-[13px] text-ink-muted">
+      <div className="text-[13px] text-ink-muted tabular">
         {provenCount} of {totalMust} must-haves proven
       </div>
 

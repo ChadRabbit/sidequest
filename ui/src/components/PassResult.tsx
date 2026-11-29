@@ -18,7 +18,6 @@ export function PassResult({
   skillName,
   note,
   criteria,
-  attempts: _attempts,
   onContinue,
   onRetry,
 }: PassResultProps) {
@@ -30,10 +29,10 @@ export function PassResult({
 
   return (
     <div
-      className={`bg-surface border border-line rounded-xl p-6 rise flex flex-col gap-5 ${ruleClass}`}
+      className={`bg-surface border border-line rounded-[12px] p-6 rise flex flex-col gap-5 ${ruleClass}`}
     >
       <div className="flex flex-col gap-2">
-        <h2 className="font-serif text-[28px] leading-tight text-ink font-normal">
+        <h2 className="font-serif text-[24px] leading-tight text-ink font-normal">
           {passed ? `${skillName} is now ${PROOF_LABEL[proofLabel]}` : 'Not met yet'}
         </h2>
         {passed && (
@@ -41,10 +40,10 @@ export function PassResult({
             {PROOF_MEANING[proofLabel]}
           </p>
         )}
-        {note && <p className="text-[15px] text-ink">{note}</p>}
+        {note && <p className="text-[14px] text-ink">{note}</p>}
       </div>
 
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-2.5">
         {criteria.map((criterion, idx) => (
           <div key={idx} className="flex items-start gap-2">
             <div className="w-[20px] shrink-0 pt-0.5 flex items-center justify-center">
@@ -80,7 +79,7 @@ export function PassResult({
             <div className="flex flex-col min-w-0">
               <div className="text-[14px] text-ink">{criterion.text}</div>
               {criterion.note && (
-                <div className="text-[13px] text-ink-muted mt-0.5">
+                <div className="text-[12px] text-ink-muted mt-0.5">
                   {criterion.note}
                 </div>
               )}
@@ -95,7 +94,7 @@ export function PassResult({
             <button
               type="button"
               onClick={onContinue}
-              className="bg-accent text-white rounded-lg px-4 py-2 text-sm font-medium hover:opacity-90 transition-opacity"
+              className="bg-accent text-on-accent rounded-[8px] h-9 px-4 text-[14px] font-medium hover:opacity-90 transition-opacity"
             >
               Next block
             </button>
@@ -104,7 +103,7 @@ export function PassResult({
             <button
               type="button"
               onClick={onRetry}
-              className="bg-accent text-white rounded-lg px-4 py-2 text-sm font-medium hover:opacity-90 transition-opacity"
+              className="bg-accent text-on-accent rounded-[8px] h-9 px-4 text-[14px] font-medium hover:opacity-90 transition-opacity"
             >
               Try again
             </button>

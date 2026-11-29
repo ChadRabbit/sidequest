@@ -131,12 +131,12 @@ export function TestoutPanel({
           )}
         </div>
         {moduleTitle && (
-          <span className="text-xs font-medium text-ink-muted">{moduleTitle}</span>
+          <span className="text-[12px] font-medium text-ink-muted">{moduleTitle}</span>
         )}
       </div>
 
       {loading && (
-        <p className="text-sm text-ink-muted">Loading test-out scenario...</p>
+        <p className="text-[14px] text-ink-muted">Loading test-out scenario...</p>
       )}
 
       {genJobId && (
@@ -153,18 +153,18 @@ export function TestoutPanel({
       {block && (
         <div className="space-y-4">
           <div className="space-y-1.5">
-            <p className="text-xs font-medium uppercase tracking-wide text-ink-faint">
+            <p className="text-[12px] font-medium text-ink-muted">
               {block.title || 'Applied Scenario'}
             </p>
-            <p className="text-sm leading-relaxed text-ink">{block.prompt}</p>
+            <p className="text-[14px] leading-relaxed text-ink">{block.prompt}</p>
           </div>
 
           {block.rubric.criteria.length > 0 && (
-            <details className="rounded-md border border-line bg-canvas/70 px-3 py-2 text-xs text-ink-muted">
+            <details className="rounded-[8px] border border-line bg-raised px-3.5 py-2.5 text-[13px] text-ink-muted">
               <summary className="cursor-pointer font-medium text-ink">
                 What a good answer covers ({block.rubric.criteria.length} criteria)
               </summary>
-              <ul className="mt-2 list-disc space-y-1 pl-4">
+              <ul className="mt-2 list-disc space-y-1 pl-4 text-ink-secondary">
                 {block.rubric.criteria.map((c, idx) => (
                   <li key={idx}>
                     {c.text}
@@ -188,7 +188,7 @@ export function TestoutPanel({
                   onChange={(e) => setAnswer(e.target.value)}
                   disabled={Boolean(gradeJobId) || submitting}
                   placeholder="Answer directly in your own words. Passing skips this module and updates your skill proof."
-                  className="w-full rounded-md border border-line-strong bg-canvas px-3 py-2 text-sm leading-relaxed text-ink placeholder:text-ink-faint disabled:opacity-60"
+                  className="w-full rounded-[8px] border border-line bg-surface px-3 py-2 text-[14px] leading-relaxed text-ink placeholder:text-ink-faint focus:border-accent focus:outline-none disabled:opacity-60"
                 />
               </div>
 
@@ -198,7 +198,7 @@ export function TestoutPanel({
                     type="button"
                     onClick={onNext}
                     disabled={Boolean(gradeJobId)}
-                    className="rounded-md border border-line-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink-muted hover:bg-subtle hover:text-ink disabled:opacity-45"
+                    className="rounded-[8px] border border-line bg-surface px-3.5 py-2 text-[13px] font-medium text-ink hover:bg-raised disabled:opacity-40 transition-colors"
                   >
                     Skip module
                   </button>
@@ -206,7 +206,7 @@ export function TestoutPanel({
                 <button
                   type="submit"
                   disabled={submitting || Boolean(gradeJobId)}
-                  className="rounded-md border border-accent bg-accent px-4 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+                  className="rounded-[8px] bg-accent px-4 py-2 text-[14px] font-medium text-on-accent hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 transition-opacity"
                 >
                   {submitting ? 'Submitting...' : 'Submit test-out'}
                 </button>
@@ -226,7 +226,7 @@ export function TestoutPanel({
           {attempt && (
             <div
               aria-live="polite"
-              className="space-y-3 rounded-md border border-line bg-canvas p-3.5"
+              className="space-y-3 rounded-[8px] border border-line bg-raised p-4"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Tag tone={attempt.passed ? 'sage' : 'rose'}>
@@ -236,7 +236,7 @@ export function TestoutPanel({
                 </Tag>
               </div>
 
-              <p className="text-sm leading-relaxed text-ink">{attempt.feedback}</p>
+              <p className="text-[14px] leading-relaxed text-ink">{attempt.feedback}</p>
 
               {attempt.results.length > 0 && (
                 <ul className="space-y-2 border-t border-line pt-2.5">
@@ -244,7 +244,7 @@ export function TestoutPanel({
                     const criterion = criterionLookup.get(r.criterion_id);
                     const criterionText = r.text || criterion?.text || 'Criterion';
                     return (
-                      <li key={idx} className="space-y-0.5 text-xs">
+                      <li key={idx} className="space-y-0.5 text-[12px]">
                         <div className="flex flex-wrap items-center gap-2">
                           <Tag tone={r.met ? 'sage' : 'rose'}>
                             {r.met ? 'Met' : 'Not met'}
@@ -263,7 +263,7 @@ export function TestoutPanel({
                   <button
                     type="button"
                     onClick={() => setAttempt(null)}
-                    className="rounded-md border border-line-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-subtle"
+                    className="rounded-[8px] border border-line bg-surface px-3.5 py-1.5 text-[13px] font-medium text-ink hover:bg-raised transition-colors"
                   >
                     Try again
                   </button>
@@ -272,7 +272,7 @@ export function TestoutPanel({
                   <button
                     type="button"
                     onClick={onNext}
-                    className="rounded-md border border-accent bg-accent px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90"
+                    className="rounded-[8px] bg-accent px-4 py-1.5 text-[13px] font-medium text-on-accent hover:opacity-90 transition-opacity"
                   >
                     {nextLabel}
                   </button>
@@ -281,7 +281,7 @@ export function TestoutPanel({
                     <button
                       type="button"
                       onClick={onClose}
-                      className="rounded-md border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink-muted hover:bg-subtle hover:text-ink"
+                      className="rounded-[8px] border border-line bg-surface px-3.5 py-1.5 text-[13px] font-medium text-ink hover:bg-raised transition-colors"
                     >
                       Done
                     </button>

@@ -219,7 +219,21 @@ class Weakness(BaseModel):
 # ---------- background jobs and UI views ----------
 class Job(BaseModel):
     id: str
-    kind: Literal["onboard", "plan", "generate_module", "grade", "hint", "testout", "watch", "positioning", "add_posting", "explore", "plan_rest"]
+    kind: Literal[
+        "onboard",
+        "plan",
+        "generate_module",
+        "grade",
+        "hint",
+        "testout",
+        "watch",
+        "positioning",
+        "add_posting",
+        "explore",
+        "plan_rest",
+        "skill_test_step",
+        "skill_test_finish",
+    ]
     status: Literal["queued", "running", "paused", "done", "failed", "cancelled"] = "queued"
     step: str = ""
     progress: float = 0.0
