@@ -236,8 +236,15 @@ class CachedLLM(LLM):
                 return [SearchHit.model_validate(item) for item in raw_list]
 
             _t0 = time.monotonic()
-            hits = self.provider.search(clean_query, max_results=max_results)
+            try:
+                hits = self.provider.search(clean_query, max_results=max_results)
+            except NotImplementedError:
+                hits = []
+            if not hits:  # this AI cannot search: use the built-in search so every provider behaves the same
+                from . import websearch
+
+                hits = websearch.search(clean_query, max_results=max_results)
             _LOG.info("llm search %.1fs", time.monotonic() - _t0)
-            serialized = json.dumps([h.model_dump() for h in hits])
-            self._cache_set(key, serialized)
+            if hits:  # never cache an empty result
+                self._cache_set(key, json.dumps([h.model_dump() for h in hits]))
             return hits

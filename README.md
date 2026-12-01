@@ -61,6 +61,16 @@ and prompts go only to the AI you chose.
 - Pasted postings, web pages and community posts are treated as untrusted text. Providers run with no tools in an empty folder with a scrubbed environment, and a startup check refuses a provider that can read your files.
 - Reddit and Telegram are optional and read-only. Their text is processed by plain code and never given to an AI. Community signals inform you; only official sources can change your plan.
 
+## Optional: openings from company career pages
+
+If you use [career-site-scraper](https://github.com/ChadRabbit/career-site-scraper) and have companies onboarded, point Sidequest at its folder and the market check reads those companies' current openings first (the web search still runs too):
+
+```bash
+SIDEQUEST_CAREER_SCRAPER=~/path/to/career-site-scraper sidequest
+```
+
+Refresh the lists any time with `python -m scraper scrape` in that folder. Sidequest only reads the results; it never signs in or scrapes by itself.
+
 ## Develop
 
 ```bash

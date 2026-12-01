@@ -66,7 +66,7 @@ class OnboardingRequest(BaseModel):
     region: str = ""
     hours_per_week: float = Field(6.0, gt=0)
     deadline: date | None = None
-    postings: list[OnboardingPostingIn] = Field(min_length=1)
+    postings: list[OnboardingPostingIn] = Field(default_factory=list)  # empty = Explore start: the market check supplies postings
 
 
 class SkillPatchRequest(BaseModel):
@@ -235,7 +235,7 @@ def create_app(
     @api.post("/onboarding", response_model=Job)
     def start_onboarding(body: OnboardingRequest) -> Job:
         has_content = any((p.text.strip() or p.url.strip()) for p in body.postings)
-        if not has_content:
+        if body.postings and not has_content:
             raise HTTPException(
                 status_code=400,
                 detail="Provide at least one posting with text or a URL.",
@@ -269,6 +269,11 @@ def create_app(
     def create_plan() -> Job:
         if service.store_get(db_store, "profile", "me", Profile) is None:
             raise HTTPException(status_code=400, detail="Complete onboarding before building a plan.")
+        if not service.store_all(db_store, "skill_state", SkillState):
+            raise HTTPException(
+                status_code=400,
+                detail="No skills were found yet, so there is nothing to plan. Finish choosing a direction first.",
+            )
         return job_queue.submit("plan", {})
 
     @api.get("/jobs/{job_id}", response_model=Job)

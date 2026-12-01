@@ -184,7 +184,7 @@ def onboard(
             )
         )
 
-    if not postings:
+    if not postings and payload.get("postings"):
         raise ValueError("Provide at least one job posting (text or readable URL).")
 
     req_names: list[str] = []
@@ -217,6 +217,34 @@ def onboard(
         raise
     except Exception:  # the market check only adds evidence; it must never block onboarding
         market_postings = []
+    if not postings and not market_postings:
+        # Explore start on an AI without web search: build a labelled baseline from the AI's own knowledge.
+        cb("No live postings available, writing a typical-requirements baseline", 0.52)
+        role = str(payload.get("role") or profile.role or "").strip()
+        seniority = str(payload.get("seniority") or "").strip()
+        region = str(payload.get("region") or "").strip()
+        baseline = llm.text(
+            "You write what employers typically require for a role. Plain text, no preamble.",
+            f"Write a realistic job posting for a {seniority} {role}" + (f" in {region}" if region else "")
+            + ". Include responsibilities, 'Required skills', 'Nice to have', tools and typical experience. "
+            "Reflect what most real postings for this role ask for, not one company.",
+            task="baseline_posting",
+        ).strip()
+        if len(baseline) < 200:
+            raise ValueError("Could not build a baseline for this direction. Paste one or two real job postings and try again.")
+        base_posting = Posting(
+            id="post_baseline", source="pasted", title=f"Typical {role} requirements (AI-written baseline, not a live posting)",
+            company="", text=baseline,
+        )
+        if has_extract_with_meta:
+            b_reqs, _t, _c = targets_req.extract_with_meta(llm, base_posting)
+            base_posting.requirements = list(b_reqs)
+        else:
+            base_posting.requirements = list(targets_req.extract(llm, base_posting))
+        for req in base_posting.requirements:
+            if req.name and req.name not in req_names:
+                req_names.append(req.name)
+        postings.append(base_posting)
     for midx, mposting in enumerate(market_postings, start=1):
         cb(f"Reading market posting ({midx}/{len(market_postings)})", 0.5 + 0.05 * (midx / max(len(market_postings), 1)))
         try:

@@ -109,11 +109,23 @@ def find_postings(
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
 
+    # Openings from companies you scraped with career-site-scraper (optional) are read first and tagged by company.
+    company_of: dict[str, str] = {}
+    try:
+        from . import company_scraper
+
+        scraped = company_scraper.candidates(profile, exclude_urls)
+    except Exception:
+        scraped = []
+    for d in scraped:
+        company_of[d["apply url"]] = d.get("company", "")
+    urls = [d["apply url"] for d in scraped] + [u for u in urls if u not in company_of]
+
     postings: list[Posting] = []
     titles: set[str] = set()
     pool = ThreadPoolExecutor(max_workers=6)
     try:
-        futs2 = {pool.submit(extract.read, u): u for u in urls[:MAX_FETCH]}
+        futs2 = {pool.submit(extract.read, u): u for u in urls[:MAX_FETCH + len(scraped)]}
         try:
             for fut in as_completed(futs2, timeout=max(1.0, deadline - time.monotonic())):
                 try:
@@ -133,7 +145,7 @@ def find_postings(
                 titles.add(key)
                 postings.append(
                     Posting(id=f"mkt_{len(postings) + 1}", source="market", url=res.url, title=res.title,
-                            company="", text=text)
+                            company=company_of.get(futs2[fut], ""), text=text)
                 )
                 if len(postings) >= limit:
                     break
